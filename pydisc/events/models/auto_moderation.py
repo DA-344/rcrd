@@ -77,7 +77,9 @@ class AutoModActionExecution(EventModel):
 
         self.rule_id: int = int(data["rule_id"])
         """The rule ID the action belongs to."""
-        self.rule_trigger_type: AutoModTriggerType = try_enum(AutoModTriggerType, data["rule_trigger_type"])
+        self.rule_trigger_type: AutoModTriggerType = try_enum(
+            AutoModTriggerType, data["rule_trigger_type"]
+        )
         """The trigger type of the rule."""
         self.user_id: int = int(data["user_id"])
         """The user ID that actioned the auto mod rule."""
@@ -87,7 +89,9 @@ class AutoModActionExecution(EventModel):
         """The message ID which had the content blocked. This may be ``None`` if the message was blocked
         by Auto Mod or the content that actioned the rule was not a message.
         """
-        self.alert_system_message_id: int | None = _get_snowflake("alert_system_message_id", data)
+        self.alert_system_message_id: int | None = _get_snowflake(
+            "alert_system_message_id", data
+        )
         """The ID of the system message generated as a result of this auto mod rule execution."""
         self.content: str = data["content"]
         """The content that actioned the rule."""

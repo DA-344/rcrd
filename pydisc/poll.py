@@ -48,7 +48,9 @@ class PollMedia:
 
     def __init__(self, *, text: str, emoji: Emoji | str | None = None) -> None:
         self.text: str = text
-        self.emoji: Emoji | None = Emoji.from_str(emoji) if isinstance(emoji, str) else emoji
+        self.emoji: Emoji | None = (
+            Emoji.from_str(emoji) if isinstance(emoji, str) else emoji
+        )
 
     def to_dict(self) -> dict[str, Any]:
         pd: dict[str, Any] = {"text": self.text}
@@ -81,7 +83,9 @@ class PollAnswer:
         self._victor: bool = False
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], cache: CacheProtocol, poll: Poll) -> PollAnswer:
+    def from_dict(
+        cls, data: dict[str, Any], cache: CacheProtocol, poll: Poll
+    ) -> PollAnswer:
         self = PollAnswer(
             media=PollMedia.from_dict(data["media"], cache),
             id=int(data["answer_id"]),
@@ -137,7 +141,9 @@ class PollAnswer:
         elif isinstance(value, Emoji):
             self.media.emoji = value
         else:
-            raise TypeError(f"expected Emoji, str or None, got {value.__class__.__name__} instead.")
+            raise TypeError(
+                f"expected Emoji, str or None, got {value.__class__.__name__} instead."
+            )
 
     @property
     def poll(self) -> Poll:
@@ -270,7 +276,9 @@ class Poll:
         expiry: datetime.datetime = parse_time(expiry_dt)
         # duration = expiry - message.created_at
         # as this may be a few nanos away from the actual duration, we should round it
-        duration = datetime.timedelta(hours=round((expiry - message.created_at).total_seconds() / 3600))
+        duration = datetime.timedelta(
+            hours=round((expiry - message.created_at).total_seconds() / 3600)
+        )
 
         self = Poll(
             duration=duration,
@@ -279,7 +287,8 @@ class Poll:
             multiple_answers=multiselect,
         )
         self._answers = {
-            int(answer["answer_id"]): PollAnswer.from_dict(answer, message._cache, self) for answer in data["answers"]
+            int(answer["answer_id"]): PollAnswer.from_dict(answer, message._cache, self)
+            for answer in data["answers"]
         }
         self._message = message
         self._expiry = expiry

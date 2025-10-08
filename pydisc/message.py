@@ -40,7 +40,13 @@ from .channels import Thread
 from .channels.factory import channel_factory
 from .components import Component, _pd_to_component
 from .embed import Embed
-from .enums import InteractionType, MessageActivityType, MessageReferenceType, MessageType, try_enum
+from .enums import (
+    InteractionType,
+    MessageActivityType,
+    MessageReferenceType,
+    MessageType,
+    try_enum,
+)
 from .file import File
 from .flags import MessageFlags
 from .http import handle_message_parameters
@@ -215,7 +221,9 @@ class PartialMessage(Hashable):
         )
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Self | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> Self | None:
         if data is None:
             return None
         return cls(data, cache)
@@ -231,7 +239,9 @@ class MessageReference(PartialMessage):
 
     def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
         super().__init__(data, cache)
-        self.type: MessageReferenceType = try_enum(MessageReferenceType, data.get("type", 0))
+        self.type: MessageReferenceType = try_enum(
+            MessageReferenceType, data.get("type", 0)
+        )
         """The type of message reference."""
         self.fail_if_not_exists: bool = data.get("fail_if_not_exists", True)
         """Whether message requests should fail if the referenced message no longer exists."""
@@ -271,7 +281,9 @@ class Message(PartialMessage):
 
     if TYPE_CHECKING:
 
-        @deprecated("Message.interaction is deprecated in favor of Message.interaction_metadata")
+        @deprecated(
+            "Message.interaction is deprecated in favor of Message.interaction_metadata"
+        )
         @property
         def interaction(self) -> MessageInteraction | None:
             """The interaction data bound to this message.
@@ -298,22 +310,33 @@ class Message(PartialMessage):
         """The contents of this message."""
         self.created_at: datetime.datetime = parse_time(data["timestamp"])
         """When this message was created."""
-        self.edited_at: datetime.datetime | None = parse_time(data.get("edited_timestamp"))
+        self.edited_at: datetime.datetime | None = parse_time(
+            data.get("edited_timestamp")
+        )
         """When this message has been edited, if applicable."""
         self.tts: bool = data.get("tts", False)
         """Whether this message is TTS."""
         self.mention_everyone: bool = data.get("mention_everyone", False)
         """Whether this message mentions ``@everyone``."""
-        self._user_mentions: dict[int, User] = {int(d["id"]): User(d, cache) for d in data.get("mentions", [])}
-        self._channel_mentions: dict[int, Channel] = {
-            int(d["id"]): channel_factory(d, cache) for d in data.get("mention_channels", [])
+        self._user_mentions: dict[int, User] = {
+            int(d["id"]): User(d, cache) for d in data.get("mentions", [])
         }
-        self._role_mentions: dict[int, Role] = {int(d["id"]): Role(d, cache) for d in data.get("mention_roles", [])}
-        self.attachments: list[Attachment] = Attachment.from_dict_array(data.get("attachments"), cache)
+        self._channel_mentions: dict[int, Channel] = {
+            int(d["id"]): channel_factory(d, cache)
+            for d in data.get("mention_channels", [])
+        }
+        self._role_mentions: dict[int, Role] = {
+            int(d["id"]): Role(d, cache) for d in data.get("mention_roles", [])
+        }
+        self.attachments: list[Attachment] = Attachment.from_dict_array(
+            data.get("attachments"), cache
+        )
         """The attachments of this message."""
         self.embeds: list[Embed] = Embed.from_dict_array(data.get("embeds"))
         """The embeds of this message."""
-        self.reactions: list[Reaction] = Reaction.from_dict_array(data.get("reactions"), cache, self)
+        self.reactions: list[Reaction] = Reaction.from_dict_array(
+            data.get("reactions"), cache, self
+        )
         """The reactions of this message."""
         self.nonce: int | str | None = data.get("nonce")
         """The nonce used for validating this message."""
@@ -323,14 +346,20 @@ class Message(PartialMessage):
         """The webhook ID author of this message, if applicable."""
         self.type: MessageType = try_enum(MessageType, data["type"])
         """The type of this message."""
-        self.activity: MessageActivity | None = MessageActivity.from_dict(data.get("activity"))
+        self.activity: MessageActivity | None = MessageActivity.from_dict(
+            data.get("activity")
+        )
         """The activity of this message."""
-        self.application: ApplicationInfo | None = ApplicationInfo.from_dict(data.get("application"), cache)
+        self.application: ApplicationInfo | None = ApplicationInfo.from_dict(
+            data.get("application"), cache
+        )
         """A partial application object related to :attr:`activity`."""
         self.application_id: int | None = _get_snowflake("application_id", data)
         """For interaction-bound messages (responses and followups), this represents the ID of the application."""
         self._flags: int = data.get("flags", 0)
-        self.message_reference: MessageReference | None = MessageReference.from_dict(data.get("message_reference"), cache)
+        self.message_reference: MessageReference | None = MessageReference.from_dict(
+            data.get("message_reference"), cache
+        )
         """The referenced message. This may be applicable for crossposts, channel follow adds, pins, or replies."""
         self.message_snapshots: list[MessageSnapshot] = MessageSnapshot.from_dict_array(
             data.get("message_snapshots"), cache, self.message_reference
@@ -338,19 +367,25 @@ class Message(PartialMessage):
         """The snapshots of this message. This is only applicable when :attr:`message_reference` is not :data:`None` and
         :attr:`Message.message_reference.type <MessageReference.type>` is :attr:`MessageReferenceType.forward`.
         """
-        self.referenced_message: Message | None = Message.from_dict(data.get("referenced_message"), cache)
+        self.referenced_message: Message | None = Message.from_dict(
+            data.get("referenced_message"), cache
+        )
         """The resolved referenced message. This is only applicable when :attr:`message_reference` is not :data:`None` and
         :attr:`Message.message_reference.type <MessageReference.type>` is :attr:`MessageReferenceType.default`.
         """
-        self.interaction_metadata: MessageInteractionMetadata | None = MessageInteractionMetadata.from_dict(
-            data.get("interaction_metadata"),
-            cache,
-            self,
+        self.interaction_metadata: MessageInteractionMetadata | None = (
+            MessageInteractionMetadata.from_dict(
+                data.get("interaction_metadata"),
+                cache,
+                self,
+            )
         )
         """The interaction metadata bound to this message."""
 
         thread: dict[str, Any] | None = data.get("thread")
-        self.thread: Thread | None = cache.get_thread(_get_snowflake("id", thread or {}))
+        self.thread: Thread | None = cache.get_thread(
+            _get_snowflake("id", thread or {})
+        )
         """The thread this message was sent to."""
 
         if self.thread is None:
@@ -360,24 +395,30 @@ class Message(PartialMessage):
             if thread:
                 self.thread._update(thread)
 
-        self.components: list[Component] = [_pd_to_component(c, cache) for c in data.get("components", [])]
+        self.components: list[Component] = [
+            _pd_to_component(c, cache) for c in data.get("components", [])
+        ]
         """The components of this message.
 
         This does not include subclasses nor callbacks.
         """
-        self.sticker_items: list[StickerItem] = StickerItem.from_dict_array(data.get("sticker_items"), cache)
+        self.sticker_items: list[StickerItem] = StickerItem.from_dict_array(
+            data.get("sticker_items"), cache
+        )
         """The sticker items of this message."""
         self.position: int | None = data.get("position")
         """The estimated position of this message in its :attr:`thread`."""
-        self.role_subscription_data: RoleSubscriptionData | None = RoleSubscriptionData.from_dict(
-            data.get("role_subscription_data")
+        self.role_subscription_data: RoleSubscriptionData | None = (
+            RoleSubscriptionData.from_dict(data.get("role_subscription_data"))
         )
         """The role subscription data of this message. This is only applicable when :attr:`type` is
         :attr:`MessageType.role_subscription_purchase`.
         """
         self.poll: Poll | None = Poll.from_dict(data.get("poll"), self)
         """The poll attached to this message."""
-        self.call: MessageCall | None = MessageCall.from_dict(data.get("call"), self._cache)
+        self.call: MessageCall | None = MessageCall.from_dict(
+            data.get("call"), self._cache
+        )
         """This message's call data."""
 
         # i don't really like this solution but if we don't do this then
@@ -394,7 +435,9 @@ class Message(PartialMessage):
 
             This attribute is deprecated, consider using :attr:`interaction_metadata`.
             """
-            self.stickers: list[Sticker] = Sticker.from_dict_array(data.get("stickers"), cache)
+            self.stickers: list[Sticker] = Sticker.from_dict_array(
+                data.get("stickers"), cache
+            )
             """The stickers of this message.
 
             This attribute is deprecated, consider using :attr:`sticker_items` instead.
@@ -420,17 +463,41 @@ class Message(PartialMessage):
 
         for key, factory in (  # type: ignore
             ("embeds", Embed.from_dict_array),
-            ("reactions", partial(Reaction.from_dict_array, cache=self._cache, message=self)),
+            (
+                "reactions",
+                partial(Reaction.from_dict_array, cache=self._cache, message=self),
+            ),
             ("attachments", partial(Attachment.from_dict_array, cache=self._cache)),
             ("activity", MessageActivity.from_dict),
-            ("message_reference", partial(MessageReference.from_dict, cache=self._cache)),
-            ("message_snapshots", partial(MessageSnapshot.from_dict_array, cache=self._cache)),
+            (
+                "message_reference",
+                partial(MessageReference.from_dict, cache=self._cache),
+            ),
+            (
+                "message_snapshots",
+                partial(MessageSnapshot.from_dict_array, cache=self._cache),
+            ),
             ("referenced_message", partial(Message.from_dict, cache=self._cache)),
-            ("interaction_metadata", partial(MessageInteractionMetadata.from_dict, cache=self._cache, message=self)),
-            ("components", lambda cs: [_pd_to_component(c, self._cache) for c in (cs or [])]),  # type: ignore
+            (
+                "interaction_metadata",
+                partial(
+                    MessageInteractionMetadata.from_dict,
+                    cache=self._cache,
+                    message=self,
+                ),
+            ),
+            (
+                "components",
+                lambda cs: [_pd_to_component(c, self._cache) for c in (cs or [])],
+            ),  # type: ignore
             ("role_subscription_data", RoleSubscriptionData.from_dict),
             ("sticker_items", partial(StickerItem.from_dict_array, cache=self._cache)),
-            ("interaction", partial(MessageInteraction.from_dict, cache=self._cache, guild=self.guild)),  # type: ignore
+            (
+                "interaction",
+                partial(
+                    MessageInteraction.from_dict, cache=self._cache, guild=self.guild
+                ),
+            ),  # type: ignore
             ("stickers", partial(Sticker.from_dict_array, cache=self._cache)),
             ("poll", partial(Poll.from_dict, message=self)),
             ("call", partial(MessageCall.from_dict, cache=self._cache)),
@@ -439,7 +506,9 @@ class Message(PartialMessage):
                 # this depends on message_reference, and as it is called in order, we couldn't use the
                 # old reference object
                 if key == "referenced_message":
-                    setattr(self, key, factory(data[key], reference=self.message_reference))  # type: ignore
+                    setattr(
+                        self, key, factory(data[key], reference=self.message_reference)
+                    )  # type: ignore
                 else:
                     setattr(self, key, factory(data[key]))  # type: ignore
 
@@ -533,7 +602,9 @@ class MessageCall:
     def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
         self._cache: CacheProtocol = cache
         self._participants: dict[int, Snowflake] = {}
-        self.ended_at: datetime.datetime | None = parse_time(data.get("ended_timestamp"))
+        self.ended_at: datetime.datetime | None = parse_time(
+            data.get("ended_timestamp")
+        )
         """When this call ended, or ``None`` if it has not yet ended."""
 
         for uid in data["participants"]:
@@ -556,7 +627,9 @@ class MessageCall:
         return self._participants.get(id)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> MessageCall | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> MessageCall | None:
         if data is None:
             return None
         return MessageCall(data, cache)
@@ -592,7 +665,9 @@ class MessageSnapshot(PartialMessage):
 
     if TYPE_CHECKING:
 
-        @deprecated("MessageSnapshot.stickers is deprecated in favor of MessageSnapshot.sticker_items")
+        @deprecated(
+            "MessageSnapshot.stickers is deprecated in favor of MessageSnapshot.sticker_items"
+        )
         @property
         def stickers(self) -> list[Sticker]:
             """The stickers of this message.
@@ -601,7 +676,9 @@ class MessageSnapshot(PartialMessage):
             """
             return NotImplemented
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, reference: MessageReference) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, reference: MessageReference
+    ) -> None:
         msg = data["message"]
 
         super().__init__(
@@ -621,21 +698,34 @@ class MessageSnapshot(PartialMessage):
         """The contents of this message."""
         self.embeds: list[Embed] = [Embed.from_dict(e) for e in data.get("embeds", [])]
         """The embeds of this message."""
-        self.attachments: list[Attachment] = [Attachment(a, cache) for a in data.get("attachments", [])]
+        self.attachments: list[Attachment] = [
+            Attachment(a, cache) for a in data.get("attachments", [])
+        ]
         """The attachments of this message."""
         self.created_at: datetime.datetime = parse_time(data["timestamp"])
         """When this message was created."""
-        self.edited_at: datetime.datetime | None = parse_time(data.get("edited_timestamp"))
+        self.edited_at: datetime.datetime | None = parse_time(
+            data.get("edited_timestamp")
+        )
         """When this message has been edited, if applicable."""
         self._flags: int = data.get("flags", 0)
-        self._user_mentions: dict[int, User] = {int(d["id"]): User(d, cache) for d in data.get("mentions", [])}
-        self._channel_mentions: dict[int, Channel] = {
-            int(d["id"]): channel_factory(d, cache) for d in data.get("mention_channels", [])
+        self._user_mentions: dict[int, User] = {
+            int(d["id"]): User(d, cache) for d in data.get("mentions", [])
         }
-        self._role_mentions: dict[int, Role] = {int(d["id"]): Role(d, cache) for d in data.get("mention_roles", [])}
-        self.sticker_items: list[StickerItem] = [StickerItem(d, cache) for d in data.get("sticker_items", [])]
+        self._channel_mentions: dict[int, Channel] = {
+            int(d["id"]): channel_factory(d, cache)
+            for d in data.get("mention_channels", [])
+        }
+        self._role_mentions: dict[int, Role] = {
+            int(d["id"]): Role(d, cache) for d in data.get("mention_roles", [])
+        }
+        self.sticker_items: list[StickerItem] = [
+            StickerItem(d, cache) for d in data.get("sticker_items", [])
+        ]
         """The sticker items of this message."""
-        self.components: list[Component] = [_pd_to_component(c, cache) for c in data.get("components", [])]
+        self.components: list[Component] = [
+            _pd_to_component(c, cache) for c in data.get("components", [])
+        ]
         """The components of this message.
 
         This does not include subclasses nor callbacks.
@@ -644,7 +734,9 @@ class MessageSnapshot(PartialMessage):
         if TYPE_CHECKING:
             pass
         else:
-            self.stickers: list[Sticker] = Sticker.from_dict_array(data.get("stickers"), cache)
+            self.stickers: list[Sticker] = Sticker.from_dict_array(
+                data.get("stickers"), cache
+            )
             """The stickers of this message.
 
             This attribute is deprecated, consider using :attr:`sticker_items` instead.
@@ -666,7 +758,10 @@ class MessageSnapshot(PartialMessage):
 
     @classmethod
     def from_dict_array(
-        cls, data: list[dict[str, Any]] | None, cache: CacheProtocol, reference: MessageReference | None
+        cls,
+        data: list[dict[str, Any]] | None,
+        cache: CacheProtocol,
+        reference: MessageReference | None,
     ) -> list[MessageSnapshot]:
         if not data or not reference:
             return []
@@ -676,7 +771,9 @@ class MessageSnapshot(PartialMessage):
 class MessageInteractionMetadata(Hashable):
     """Represents the metadata information of an interaction."""
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, message: Message) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, message: Message
+    ) -> None:
         self._message: Message = message
         self._cache: CacheProtocol = cache
         self.id: int = int(data["id"])
@@ -691,17 +788,24 @@ class MessageInteractionMetadata(Hashable):
             self.user._update(data["user"])
 
         self._integration_owners: dict[int, int] = {
-            int(k): int(v) for k, v in data.get("authorizing_integration_owners", {}).items()
+            int(k): int(v)
+            for k, v in data.get("authorizing_integration_owners", {}).items()
         }
-        self.original_response_id: int | None = _get_snowflake("original_response_id", data)
+        self.original_response_id: int | None = _get_snowflake(
+            "original_response_id", data
+        )
         """The ID of the original response message."""
-        self.interacted_message_id: int | None = _get_snowflake("interaction_message_id", data)
+        self.interacted_message_id: int | None = _get_snowflake(
+            "interaction_message_id", data
+        )
         """The ID of the message that contained the interactive component. In case :attr:`type`
         is :attr:`InteractionType.component`.
         """
 
         target_user: dict[str, Any] | None = data.get("target_user")
-        self.target_user: User | None = cache.get_user(_get_snowflake("id", target_user or {}))
+        self.target_user: User | None = cache.get_user(
+            _get_snowflake("id", target_user or {})
+        )
         """The user the command was executed on. In case :attr:`type` is :attr:`InteractionType.command`
         and the command is a user context menu.
         """
@@ -717,10 +821,12 @@ class MessageInteractionMetadata(Hashable):
         """The message ID the command was executed on. In case :attr:`type` is :attr:`InteractionType.command`
         and the command is a message context menu.
         """
-        self.trigger_interaction_metadata: MessageInteractionMetadata | None = MessageInteractionMetadata.from_dict(
-            data.get("triggering_interaction_metadata"),
-            cache,
-            message,
+        self.trigger_interaction_metadata: MessageInteractionMetadata | None = (
+            MessageInteractionMetadata.from_dict(
+                data.get("triggering_interaction_metadata"),
+                cache,
+                message,
+            )
         )
         """The metadata of the interaction that was used to invoke this. In case :attr:`type`
         is :attr:`InteractionType.modal`.
@@ -770,7 +876,9 @@ class MessageInteraction(Hashable):
     This is deprecated in favor of :attr:`Message.interaction_metadata`.
     """
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, guild: Guild | None) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, guild: Guild | None
+    ) -> None:
         self.id: int = int(data["id"])
         """The ID of the interaction."""
         self.type: InteractionType = try_enum(InteractionType, data["type"])
@@ -801,7 +909,9 @@ class MessageInteraction(Hashable):
                 self.member._update(member, guild)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol, guild: Guild | None) -> MessageInteraction | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol, guild: Guild | None
+    ) -> MessageInteraction | None:
         if data is None:
             return None
         return MessageInteraction(data, cache, guild)

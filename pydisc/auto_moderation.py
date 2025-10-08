@@ -28,7 +28,13 @@ import datetime
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from .abc import Channel
-from .enums import AutoModActionType, AutoModEventType, AutoModKeywordPresetType, AutoModTriggerType, try_enum
+from .enums import (
+    AutoModActionType,
+    AutoModEventType,
+    AutoModKeywordPresetType,
+    AutoModTriggerType,
+    try_enum,
+)
 from .missing import MISSING, MissingOr
 from .mixins import Hashable
 from .object import Object
@@ -103,12 +109,16 @@ class AutoModTriggerMetadata:
         mention_limit: MissingOr[int] = MISSING,
         mention_raid_protection: MissingOr[bool] = MISSING,
     ) -> None:
-        unique = (keywords or regex_patterns, keyword_presets, mention_limit or mention_raid_protection)
+        unique = (
+            keywords or regex_patterns,
+            keyword_presets,
+            mention_limit or mention_raid_protection,
+        )
         if sum(bool(u) for u in unique) > 1:
             raise ValueError(
                 "You can only pass a defined combination of keywords to AutoModTriggerMetadata:",
                 "keywords or regex_patterns, and allow;",
-                "keyword_presets, and allow;" "mention_limit or mention_raid_protection.",
+                "keyword_presets, and allow;mention_limit or mention_raid_protection.",
             )
 
         self.keywords: list[str] = keywords or []
@@ -151,7 +161,10 @@ class AutoModTriggerMetadata:
 
         keywords = data.get("keyword_filter", MISSING)
         regex_patterns = data.get("regex_patterns", MISSING)
-        keyword_presets = [try_enum(AutoModKeywordPresetType, kp) for kp in data.get("keyword_presets", [])]
+        keyword_presets = [
+            try_enum(AutoModKeywordPresetType, kp)
+            for kp in data.get("keyword_presets", [])
+        ]
         allow = data.get("allow_list", MISSING)
         mention_limit = data.get("mention_total_limit", MISSING)
         mention_raid_protection = data.get("mention_raid_protection_enabled", MISSING)
@@ -209,7 +222,9 @@ class AutoModAction:
     ) -> None:
         p_sum = sum(bool(p) for p in (channel_id, timeout_duration))
         if p_sum > 1:
-            raise ValueError("only up to one parameter other from type can be passed per AutoModAction instance")
+            raise ValueError(
+                "only up to one parameter other from type can be passed per AutoModAction instance"
+            )
         if p_sum <= 0:  # doubtful it ends up being negative but, check anyways
             raise ValueError("you must provide a parameter other than type")
 
@@ -217,9 +232,13 @@ class AutoModAction:
         """The type of auto mod action."""
 
         if type is AutoModActionType.send_alert_message and channel_id is MISSING:
-            raise ValueError("when type is send_alert_message, you must provide a channel_id")
+            raise ValueError(
+                "when type is send_alert_message, you must provide a channel_id"
+            )
         elif type is AutoModActionType.timeout and timeout_duration is MISSING:
-            raise ValueError("when type is timeout, you must provide a timeout_duration")
+            raise ValueError(
+                "when type is timeout, you must provide a timeout_duration"
+            )
 
         self.channel_id: int | None = channel_id or None
         """The channel ID in which the messages will be sent.
@@ -238,7 +257,10 @@ class AutoModAction:
         """
 
     def to_dict(self) -> dict[str, Any]:
-        if self.type is AutoModActionType.block_message and self.custom_message is not None:
+        if (
+            self.type is AutoModActionType.block_message
+            and self.custom_message is not None
+        ):
             metadata = {"custom_message": self.custom_message}
         elif self.type is AutoModActionType.timeout:
             assert self.timeout_duration is not None
@@ -266,7 +288,9 @@ class AutoModAction:
             return AutoModAction(type=typ, custom_message=custom_message)
         elif typ is AutoModActionType.timeout:
             duration = data["metadata"]["duration_seconds"]
-            return AutoModAction(type=typ, timeout_duration=datetime.timedelta(seconds=duration))
+            return AutoModAction(
+                type=typ, timeout_duration=datetime.timedelta(seconds=duration)
+            )
         return AutoModAction(type=typ)
 
 
@@ -304,7 +328,9 @@ class PartialAutoModRule:
 
     def is_exempt(self, object: abc.Snowflake, /) -> bool:
         """Whether ``object`` is exempt of this auto mod rule."""
-        return object.id not in self.exempt_roles and object.id not in self.exempt_channels
+        return (
+            object.id in self.exempt_role_ids or object.id in self.exempt_channel_ids
+        )
 
     def is_partial(self) -> bool:
         """Whether this auto mod rule is partial.
@@ -340,11 +366,17 @@ class AutoModRule(PartialAutoModRule, Hashable):
             name=data["name"],
             event_type=try_enum(AutoModEventType, data["event_type"]),
             trigger_type=try_enum(AutoModTriggerType, data["trigger_type"]),
-            trigger_metadata=AutoModTriggerMetadata.from_dict(data.get("trigger_metadata")),
+            trigger_metadata=AutoModTriggerMetadata.from_dict(
+                data.get("trigger_metadata")
+            ),
             actions=[AutoModAction.from_dict(a) for a in data["actions"]],
             enabled=data["enabled"],
-            exempt_role_ids=list(map(lambda i: Object(id=int(i), type=Channel), data["exempt_roles"])),
-            exempt_channel_ids=list(map(lambda i: Object(id=int(i), type=Channel), data["exempt_channels"])),
+            exempt_role_ids=list(
+                map(lambda i: Object(id=int(i), type=Channel), data["exempt_roles"])
+            ),
+            exempt_channel_ids=list(
+                map(lambda i: Object(id=int(i), type=Channel), data["exempt_channels"])
+            ),
         )
 
         self.guild_id: int = int(data["guild_id"])
@@ -380,5 +412,7 @@ class AutoModRule(PartialAutoModRule, Hashable):
         """The cached version of the :attr:`exempt_channels`."""
         if self.guild is None:
             return []
-        channels = filter(None, {self.guild.get_channel(c) for c in self.exempt_channel_ids})
+        channels = filter(
+            None, {self.guild.get_channel(c) for c in self.exempt_channel_ids}
+        )
         return list(channels)

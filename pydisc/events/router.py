@@ -66,7 +66,9 @@ class EventRouter:
     def cache(self) -> CacheProtocol:
         return self.client.cache
 
-    async def _invoke(self, coros: list[Coro[Any]], args: Any, kwargs: dict[str, Any]) -> None:
+    async def _invoke(
+        self, coros: list[Coro[Any]], args: Any, kwargs: dict[str, Any]
+    ) -> None:
         loop = asyncio.get_running_loop()
         tasks = [loop.create_task(coro(*args, **kwargs)) for coro in coros]
         await asyncio.gather(*tasks)
@@ -109,7 +111,13 @@ class EventRouter:
         args = args or ()
         kwargs = kwargs or {}
 
-        _log.debug("Invoking event %s (locked: %s) with args %s and kwargs %s", event, async_invoke, args, kwargs)
+        _log.debug(
+            "Invoking event %s (locked: %s) with args %s and kwargs %s",
+            event,
+            async_invoke,
+            args,
+            kwargs,
+        )
 
         if async_invoke is True:
             return self._invoke(coros, args, kwargs)
@@ -151,7 +159,9 @@ class EventRouter:
         event = event.lower()
 
         try:
-            parser: Callable[[dict[str, Any], ConnectionState], EventModel] = getattr(self, f"parse_{event}")
+            parser: Callable[[dict[str, Any], ConnectionState], EventModel] = getattr(
+                self, f"parse_{event}"
+            )
         except AttributeError:
             _log.warning(
                 "Could not parse event %s with data %s. This is a library bug, consider opening "

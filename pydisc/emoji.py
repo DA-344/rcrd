@@ -35,7 +35,9 @@ if TYPE_CHECKING:
     from .cache._types import CacheProtocol
     from .user import User
 
-CUSTOM_EMOJI_PATTERN = re.compile(r"<?(?:(?P<animated>a)?:)?(?P<name>[A-Za-z0-9\_]+):(?P<id>[0-9]{13,20})>?")
+CUSTOM_EMOJI_PATTERN = re.compile(
+    r"<?(?:(?P<animated>a)?:)?(?P<name>[A-Za-z0-9\_]+):(?P<id>[0-9]{13,20})>?"
+)
 
 __all__ = ("Emoji",)
 

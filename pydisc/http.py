@@ -36,7 +36,14 @@ import aiohttp
 
 from . import __version__, utils
 from .embed import Embed
-from .errors import DiscordServerError, Forbidden, HTTPException, ImproperToken, NotFound, RateLimited
+from .errors import (
+    DiscordServerError,
+    Forbidden,
+    HTTPException,
+    ImproperToken,
+    NotFound,
+    RateLimited,
+)
 from .file import File
 from .flags import MessageFlags
 from .missing import MISSING, MissingOr
@@ -236,13 +243,20 @@ def handle_message_parameters(
 class Route:
     BASE: ClassVar[str] = "https://discord.com/api/v10"
 
-    def __init__(self, method: str, path: str, *, metadata: str | None = None, **parameters: Any) -> None:
+    def __init__(
+        self, method: str, path: str, *, metadata: str | None = None, **parameters: Any
+    ) -> None:
         self.path: str = path
         self.method: str = method
         self.metadata: str | None = metadata
         url = self.BASE + self.path
         if parameters:
-            url = url.format_map({k: _uriquote(v, safe="") if isinstance(v, str) else v for k, v in parameters.items()})
+            url = url.format_map(
+                {
+                    k: _uriquote(v, safe="") if isinstance(v, str) else v
+                    for k, v in parameters.items()
+                }
+            )
         self.url: str = url
 
         self.channel_id: str | int | None = parameters.get("channel_id")
@@ -259,7 +273,14 @@ class Route:
     @property
     def major_params(self) -> str:
         return "+".join(
-            str(k) for k in (self.channel_id, self.guild_id, self.webhook_id, self.webhook_token) if k is not None
+            str(k)
+            for k in (
+                self.channel_id,
+                self.guild_id,
+                self.webhook_id,
+                self.webhook_token,
+            )
+            if k is not None
         )
 
 
@@ -332,7 +353,9 @@ class RESTHandler:
 
     def _get_bucket(self, key: str) -> RateLimiter:
         if key not in self._buckets:
-            self._buckets[key] = RateLimiter(5, 1, name=key, max_ratelimit_timeout=self.max_ratelimit_timeout)
+            self._buckets[key] = RateLimiter(
+                5, 1, name=key, max_ratelimit_timeout=self.max_ratelimit_timeout
+            )
         return self._buckets[key]
 
     # route methods
@@ -399,7 +422,13 @@ class RESTHandler:
 
                 try:
                     async with self.session.request(method, url, **kwargs) as response:
-                        _log.debug("%s %s sent %s returned %s", method, url, kwargs.get("data"), response.status)
+                        _log.debug(
+                            "%s %s sent %s returned %s",
+                            method,
+                            url,
+                            kwargs.get("data"),
+                            response.status,
+                        )
 
                         data = await json_or_text(response)
 
@@ -409,16 +438,27 @@ class RESTHandler:
                             if bucket_hash != rl_hash:
                                 if bucket_hash is not None:
                                     _log.debug(
-                                        "The route %s has changed bucket hashes: %s -> %s", route_key, bucket_hash, rl_hash
+                                        "The route %s has changed bucket hashes: %s -> %s",
+                                        route_key,
+                                        bucket_hash,
+                                        rl_hash,
                                     )
 
                                     self._bucket_hashes[route_key] = rl_hash
-                                    self._buckets[f"{rl_hash}:{route.major_params}"] = ratelimit
+                                    self._buckets[f"{rl_hash}:{route.major_params}"] = (
+                                        ratelimit
+                                    )
                                     self._buckets.pop(key, None)
                                 elif route_key not in self._bucket_hashes:
-                                    _log.debug("Received a new bucket hash for route %s: %s", route_key, rl_hash)
+                                    _log.debug(
+                                        "Received a new bucket hash for route %s: %s",
+                                        route_key,
+                                        rl_hash,
+                                    )
                                     self._bucket_hashes[route_key] = rl_hash
-                                    self._buckets[f"{rl_hash}:{route.major_params}"] = ratelimit
+                                    self._buckets[f"{rl_hash}:{route.major_params}"] = (
+                                        ratelimit
+                                    )
 
                         if has_rl_headers:
                             if response.status != 429:
@@ -430,7 +470,9 @@ class RESTHandler:
                                     )
 
                         if 300 > response.status >= 200:
-                            _log.debug("%s %s has received %s", route.method, route.path, data)
+                            _log.debug(
+                                "%s %s has received %s", route.method, route.path, data
+                            )
                             return data
 
                         if response.status == 429:
@@ -446,7 +488,10 @@ class RESTHandler:
                                 )
 
                             retry_after: float = data["retry_after"]
-                            if self.max_ratelimit_timeout and retry_after > self.max_ratelimit_timeout:
+                            if (
+                                self.max_ratelimit_timeout
+                                and retry_after > self.max_ratelimit_timeout
+                            ):
                                 _log.warning(
                                     "We are being rate limited. %s %s returned a 429 status code. Waiting %.2f seconds exceeded the ratelimit timeout threshold.",
                                     route.method,
@@ -469,11 +514,16 @@ class RESTHandler:
 
                             is_global = data.get("global", False)
                             if is_global:
-                                _log.warning("Global rate limit has been hit. Retrying in %.2f seconds.", retry_after)
+                                _log.warning(
+                                    "Global rate limit has been hit. Retrying in %.2f seconds.",
+                                    retry_after,
+                                )
                                 self._global_rl_over.clear()
 
                             await asyncio.sleep(retry_after)
-                            _log.debug("Rate limit has been slept and should be cleared. Retrying request...")
+                            _log.debug(
+                                "Rate limit has been slept and should be cleared. Retrying request..."
+                            )
 
                             if is_global:
                                 self._global_rl_over.set()
@@ -481,7 +531,10 @@ class RESTHandler:
                             continue
 
                         if response.status in (500, 502, 503, 524):
-                            _log.debug("Recieved a %s status code, retrying request...", response.status)
+                            _log.debug(
+                                "Recieved a %s status code, retrying request...",
+                                response.status,
+                            )
                             await asyncio.sleep(1 + attempt * 2)
                             continue
 
@@ -605,3 +658,37 @@ class RESTHandler:
             guild_id=guild_id,
         )
         return self.request(route, form=form, files=[file], reason=reason)
+
+    # messages
+
+    def send_message(self, channel_id: int | str, *, params: MultipartParameters) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/messages",
+            channel_id=channel_id,
+        )
+
+        if params.files:
+            return self.request(route, files=params.files, form=params.multipart)
+        else:
+            return self.request(route, json=params.payload)
+
+    # application
+
+    def get_current_application(self) -> Coro[dict[str, Any]]:
+        route = Route(
+            "GET",
+            "/applications/@me",
+        )
+        return self.request(route)
+
+    def edit_current_application(
+        self,
+        *,
+        payload: dict[str, Any],
+    ) -> Coro[dict[str, Any]]:
+        route = Route(
+            "PATCH",
+            "/applications/@me",
+        )
+        return self.request(route, json=payload)

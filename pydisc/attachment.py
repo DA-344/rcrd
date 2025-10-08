@@ -86,7 +86,9 @@ class Attachment(AssetMixin, Hashable):
 
     def is_spoiler(self) -> bool:
         """Whether this attachment is an spoiler."""
-        return AttachmentFlags.spoiler in self.flags or self.filename.startswith("SPOILER_")
+        return AttachmentFlags.spoiler in self.flags or self.filename.startswith(
+            "SPOILER_"
+        )
 
     def is_voice_message(self) -> bool:
         """Whether the current attachment is a voice message."""
@@ -116,7 +118,9 @@ class Attachment(AssetMixin, Hashable):
                 return await response.read()
         return await super().read()
 
-    async def save(self, fp: IO[bytes], *, seek: bool = True, use_proxied: bool = False) -> int:
+    async def save(
+        self, fp: IO[bytes], *, seek: bool = True, use_proxied: bool = False
+    ) -> int:
         """Writes the data of this asset into a buffer.
 
         This buffer can be any object that can be perfomed IO operations.
@@ -203,7 +207,9 @@ class Attachment(AssetMixin, Hashable):
         return pd
 
     @classmethod
-    def from_dict_array(cls, data: list[dict[str, Any]] | None, cache: CacheProtocol) -> list[Attachment]:
+    def from_dict_array(
+        cls, data: list[dict[str, Any]] | None, cache: CacheProtocol
+    ) -> list[Attachment]:
         if not data:
             return []
         return [Attachment(d, cache) for d in data]

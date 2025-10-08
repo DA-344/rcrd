@@ -42,11 +42,15 @@ class Collectibles:
     """Represents a user's collectibles available at :attr:`abc.User.collectibles`."""
 
     def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
-        self.nameplate: Nameplate | None = Nameplate.from_dict(data.get("nameplate"), cache)
+        self.nameplate: Nameplate | None = Nameplate.from_dict(
+            data.get("nameplate"), cache
+        )
         """The nameplate of this user."""
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Collectibles | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> Collectibles | None:
         if data is None:
             return None
         return Collectibles(data, cache)
@@ -66,7 +70,9 @@ class Nameplate:
         """The background color of the nameplate."""
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Nameplate | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> Nameplate | None:
         if data is None:
             return None
         return Nameplate(data, cache)

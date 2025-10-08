@@ -34,7 +34,12 @@ from typing_extensions import TypeVar
 from .backoff import ExponentialBackoff
 from .cache import CacheProtocol, DefaultCache
 from .connection import ConnectionState
-from .errors import GatewayConnectionClosed, GatewayReconnectNeeded, HTTPException, PriviligedIntentsRequired
+from .errors import (
+    GatewayConnectionClosed,
+    GatewayReconnectNeeded,
+    HTTPException,
+    PriviligedIntentsRequired,
+)
 from .events import EventRouter
 from .flags import Intents
 from .http import RESTHandler
@@ -185,7 +190,10 @@ class Client(Generic[C]):
                 while True:
                     await self._ws.poll_event()
             except GatewayReconnectNeeded as exc:
-                _log.debug("Websocket asks for a reconnect when receiving an OP code of %s", exc)
+                _log.debug(
+                    "Websocket asks for a reconnect when receiving an OP code of %s",
+                    exc,
+                )
                 self.events.invoke("disconnect")
                 resume = exc.resume
                 continue
@@ -221,7 +229,10 @@ class Client(Generic[C]):
                         raise
 
                 retry = backoff.delay()
-                _log.exception("An error ocurred while connecting to the websocket, attempting a reconnect in %.2f", retry)
+                _log.exception(
+                    "An error ocurred while connecting to the websocket, attempting a reconnect in %.2f",
+                    retry,
+                )
                 await asyncio.sleep(retry)
                 resume = True
                 continue

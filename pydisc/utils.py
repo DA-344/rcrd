@@ -31,7 +31,17 @@ from collections.abc import AsyncIterable, Callable, Coroutine, Iterable
 from enum import Flag
 from functools import partial
 from operator import attrgetter
-from typing import TYPE_CHECKING, Any, ClassVar, ForwardRef, Generic, Literal, TypeVar, Union, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    ForwardRef,
+    Generic,
+    Literal,
+    TypeVar,
+    Union,
+    overload,
+)
 
 try:
     from orjson import dumps as __to_json, loads as _from_json  # type: ignore
@@ -121,30 +131,34 @@ def evaluate_annotation(
     if implicit_str and isinstance(tp, str):
         if tp in cache:
             return cache[tp]
-        evaluated = evaluate_annotation(eval(tp, globals, locals), globals, locals, cache)
+        evaluated = evaluate_annotation(
+            eval(tp, globals, locals), globals, locals, cache
+        )
         cache[tp] = evaluated
         return evaluated
 
-    if getattr(tp.__repr__, '__objclass__', None) is typing.TypeAliasType:  # type: ignore
+    if getattr(tp.__repr__, "__objclass__", None) is typing.TypeAliasType:  # type: ignore
         temp_locals = dict(**locals, **{t.__name__: t for t in tp.__type_params__})
-        annotation = evaluate_annotation(tp.__value__, globals, temp_locals, cache.copy())
-        if hasattr(tp, '__args__'):
+        annotation = evaluate_annotation(
+            tp.__value__, globals, temp_locals, cache.copy()
+        )
+        if hasattr(tp, "__args__"):
             annotation = annotation[tp.__args__]
         return annotation
 
-    if hasattr(tp, '__supertype__'):
+    if hasattr(tp, "__supertype__"):
         return evaluate_annotation(tp.__supertype__, globals, locals, cache)
 
-    if hasattr(tp, '__metadata__'):
+    if hasattr(tp, "__metadata__"):
         # Annotated[X, Y] can access Y via __metadata__
         metadata = tp.__metadata__[0]
         return evaluate_annotation(metadata, globals, locals, cache)
 
-    if hasattr(tp, '__args__'):
+    if hasattr(tp, "__args__"):
         implicit_str = True
         is_literal = False
         args = tp.__args__
-        if not hasattr(tp, '__origin__'):
+        if not hasattr(tp, "__origin__"):
             return tp
         if tp.__origin__ is Union:
             try:
@@ -157,10 +171,17 @@ def evaluate_annotation(
             implicit_str = False
             is_literal = True
 
-        evaluated_args = tuple(evaluate_annotation(arg, globals, locals, cache, implicit_str=implicit_str) for arg in args)
+        evaluated_args = tuple(
+            evaluate_annotation(arg, globals, locals, cache, implicit_str=implicit_str)
+            for arg in args
+        )
 
-        if is_literal and not all(isinstance(x, (str, int, bool, type(None))) for x in evaluated_args):
-            raise TypeError('Literal arguments must be of type str, int, bool, or NoneType.')
+        if is_literal and not all(
+            isinstance(x, (str, int, bool, type(None))) for x in evaluated_args
+        ):
+            raise TypeError(
+                "Literal arguments must be of type str, int, bool, or NoneType."
+            )
 
         try:
             return tp.copy_with(evaluated_args)
@@ -189,7 +210,9 @@ def resolve_annotation(
 
 def _iter_proto_names(proto: type) -> set[str]:
     anns = set(ProtocolMeta.__get_annotations__(proto))
-    dict_names = {k for k in proto.__dict__.keys() if not k.startswith("__")}  # no dunders
+    dict_names = {
+        k for k in proto.__dict__.keys() if not k.startswith("__")
+    }  # no dunders
     return anns | dict_names
 
 
@@ -204,7 +227,9 @@ class ProtocolMeta(type):
 
     def __instancecheck__(self, instance: Any, /) -> bool:
         if not self.__runtime_checkable__:
-            raise RuntimeError("Protocols that are checked must be marked with the checkable_protocol decorator")
+            raise RuntimeError(
+                "Protocols that are checked must be marked with the checkable_protocol decorator"
+            )
 
         for name in _iter_proto_names(self):
             if not hasattr(instance, name):
@@ -213,7 +238,9 @@ class ProtocolMeta(type):
 
     def __subclasscheck__(self, subclass: type, /) -> bool:
         if not self.__runtime_checkable__:
-            raise RuntimeError("Protocols that are checked must be marked with the checkable_protocol decorator")
+            raise RuntimeError(
+                "Protocols that are checked must be marked with the checkable_protocol decorator"
+            )
 
         other = _iter_proto_names(subclass)
         for name in _iter_proto_names(self):
@@ -223,7 +250,6 @@ class ProtocolMeta(type):
 
 
 class Protocol(metaclass=ProtocolMeta):
-
     @classmethod
     def is_instance(cls, other: object) -> bool:
         return isinstance(other, cls)
@@ -307,7 +333,9 @@ def _find(iter: Iterable[T], pred: Callable[[T], bool], count: int | None) -> li
     return ret
 
 
-async def _afind(iter: AsyncIterable[T], pred: Callable[[T], bool], count: int | None) -> list[T]:
+async def _afind(
+    iter: AsyncIterable[T], pred: Callable[[T], bool], count: int | None
+) -> list[T]:
     ret: list[T] = []
     async for item in iter:
         if pred(item):
@@ -324,20 +352,29 @@ def _get_pred(item: Any, attrs: dict[str, Any]) -> bool:
         pred = attrgetter(k.replace("__", "."))
         return pred(item) == v
 
-    conv = [(attrgetter(attr.replace("__", ".")), value) for attr, value in attrs.items()]
+    conv = [
+        (attrgetter(attr.replace("__", ".")), value) for attr, value in attrs.items()
+    ]
     return all(pred(item) == value for pred, value in conv)
 
 
 @overload
-def find(predicate: Callable[[T], bool], iterable: Iterable[T], *, count: int = ...) -> list[T]: ...
+def find(
+    predicate: Callable[[T], bool], iterable: Iterable[T], *, count: int = ...
+) -> list[T]: ...
 
 
 @overload
-async def find(predicate: Callable[[T], bool], iterable: AsyncIterable[T], *, count: int = ...) -> list[T]: ...
+async def find(
+    predicate: Callable[[T], bool], iterable: AsyncIterable[T], *, count: int = ...
+) -> list[T]: ...
 
 
 def find(
-    predicate: Callable[[T], bool], iterable: Iterable[T] | AsyncIterable[T], *, count: int | None = None
+    predicate: Callable[[T], bool],
+    iterable: Iterable[T] | AsyncIterable[T],
+    *,
+    count: int | None = None,
 ) -> list[T] | Coroutine[None, None, list[T]]:
     """Returns ``count`` (or all) items in ``iterable`` that meet ``predicate``.
 
@@ -371,7 +408,9 @@ def get(iterable: Iterable[T], /, **attrs: Any) -> T | None: ...
 async def get(iterable: AsyncIterable[T], /, **attrs: Any) -> T | None: ...
 
 
-def get(iterable: Iterable[T] | AsyncIterable[T], /, **attrs: Any) -> (T | None) | Coroutine[None, None, T | None]:
+def get(iterable: Iterable[T] | AsyncIterable[T], /, **attrs: Any) -> (
+    T | None
+) | Coroutine[None, None, T | None]:
     """A shortcut of :func:`find` that passes a predicate that gets attributes from the items in ``iterable``
     and matches them with the attribute names.
 

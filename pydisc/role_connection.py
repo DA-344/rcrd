@@ -76,7 +76,9 @@ class ApplicationRoleConnectionMetadata:
         """A mapping of :class:`Locale` and :class:`str` that represent the available localizations for
         this role connection metadata name.
         """
-        self.description_localizations: MissingOr[dict[Locale, str]] = description_localizations
+        self.description_localizations: MissingOr[dict[Locale, str]] = (
+            description_localizations
+        )
         """A mapping of :class:`Locale` and :class:`str` that represent the available localizations for
         this role connection metadata description.
         """
@@ -100,7 +102,11 @@ class ApplicationRoleConnectionMetadata:
             "description": self.description,
         }
         if self.name_localizations is not MISSING:
-            pd["name_localizations"] = {k.value: v for k, v in self.name_localizations.items()}
+            pd["name_localizations"] = {
+                k.value: v for k, v in self.name_localizations.items()
+            }
         if self.description_localizations is not MISSING:
-            pd["description_localizations"] = {k.value: v for k, v in self.description_localizations.items()}
+            pd["description_localizations"] = {
+                k.value: v for k, v in self.description_localizations.items()
+            }
         return pd

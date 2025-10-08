@@ -67,7 +67,9 @@ class PartialUser(BaseUser):
         self.name = data["name"]
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Self | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> Self | None:
         if data is None:
             return None
         return cls(data, cache)
@@ -109,9 +111,21 @@ class PartialUser(BaseUser):
             self._public_flags = flags or 0
 
         for key, attr, factory in (
-            ("avatar_decoration_data", "avatar_decoration", partial(AvatarDecoration.from_dict, cache=self._cache)),
-            ("collectibles", "collectibles", partial(Collectibles.from_dict, cache=self._cache)),
-            ("primary_guild", "primary_guild", partial(PrimaryGuild.from_dict, cache=self._cache)),
+            (
+                "avatar_decoration_data",
+                "avatar_decoration",
+                partial(AvatarDecoration.from_dict, cache=self._cache),
+            ),
+            (
+                "collectibles",
+                "collectibles",
+                partial(Collectibles.from_dict, cache=self._cache),
+            ),
+            (
+                "primary_guild",
+                "primary_guild",
+                partial(PrimaryGuild.from_dict, cache=self._cache),
+            ),
         ):
             if key in data:
                 setattr(self, attr, factory(data[key]))
@@ -125,7 +139,9 @@ class User(PartialUser):
 
         self._accent_color = data.get("accent_color")
         self._public_flags = data.get("public_flags", 0)
-        self.avatar_decoration = AvatarDecoration.from_dict(data.get("avatar_decoration_data"), cache)
+        self.avatar_decoration = AvatarDecoration.from_dict(
+            data.get("avatar_decoration_data"), cache
+        )
         self.collectibles = Collectibles.from_dict(data.get("collectibles"), cache)
         self.primary_guild = PrimaryGuild.from_dict(data.get("primary_guild"), cache)
 
@@ -212,7 +228,9 @@ class AvatarDecoration:
         )
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> AvatarDecoration | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> AvatarDecoration | None:
         if data is None:
             return None
         return AvatarDecoration(data, cache)
@@ -254,7 +272,9 @@ class PrimaryGuild:
         return self._cache.get_guild(self.guild_id)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> PrimaryGuild | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> PrimaryGuild | None:
         if data is None:
             return None
         return PrimaryGuild(data, cache)

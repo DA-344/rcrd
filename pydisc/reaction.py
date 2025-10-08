@@ -39,10 +39,14 @@ __all__ = ("Reaction",)
 class Reaction:
     """Represents a message reaction."""
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, message: Message) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, message: Message
+    ) -> None:
         self.count: int = data["count"]
         """The total number of times this emoji has been reacted to. Includes burst reactions."""
-        self.count_details: ReactionCountDetails = ReactionCountDetails(data["count_details"])
+        self.count_details: ReactionCountDetails = ReactionCountDetails(
+            data["count_details"]
+        )
         """The details of the total count of reactions."""
         self.reacted: bool = data["me"]
         """Whether the current user has added this reaction to the message."""
@@ -50,7 +54,9 @@ class Reaction:
         """Whether the current user has added this super reaction to the message."""
         self.emoji: Emoji = Emoji.from_dict(data["emoji"], cache)
         """A partial Emoji this reaction is from."""
-        self.burst_colors: list[Color] = [Color.from_str(c) for c in data.get("burst_colors", [])]
+        self.burst_colors: list[Color] = [
+            Color.from_str(c) for c in data.get("burst_colors", [])
+        ]
         """The colors used for the burst reactions."""
         self.message: Message = message
         """The message this reaction is from."""
@@ -66,7 +72,9 @@ class Reaction:
         return self.count_details.burst
 
     @classmethod
-    def from_dict_array(cls, data: list[dict[str, Any]] | None, cache: CacheProtocol, message: Message) -> list[Reaction]:
+    def from_dict_array(
+        cls, data: list[dict[str, Any]] | None, cache: CacheProtocol, message: Message
+    ) -> list[Reaction]:
         if not data:
             return []
         return [Reaction(r, cache, message) for r in data]

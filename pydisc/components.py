@@ -194,7 +194,9 @@ class ActionRow(Component):
         if len(components) > 5:
             raise ValueError("action rows can have up to 5 children")
         if sum(c.weight for c in components) > 5:
-            raise ValueError("maximum children weight exceeded, this can take only up 5 buttons OR 1 select (of any type)")
+            raise ValueError(
+                "maximum children weight exceeded, this can take only up 5 buttons OR 1 select (of any type)"
+            )
 
         super().__init__()
         self.id = id
@@ -252,7 +254,9 @@ class ActionRow(Component):
         """
 
         if not isinstance(component, Component):
-            raise TypeError(f"expected a Component instance, got {component.__class__.__name__!r}")
+            raise TypeError(
+                f"expected a Component instance, got {component.__class__.__name__!r}"
+            )
 
         if self.current_weight + component.weight > 5:
             raise ValueError(
@@ -288,7 +292,9 @@ class ActionRow(Component):
 class _CustomIdComponent(Component):
     def __init__(self, custom_id: str | None) -> None:
         self._provided_custom_id: bool = custom_id is not None
-        self._custom_id: str = custom_id if custom_id is not None else self._generate_custom_id()
+        self._custom_id: str = (
+            custom_id if custom_id is not None else self._generate_custom_id()
+        )
 
     def _generate_custom_id(self) -> str:
         return os.urandom(16).hex()

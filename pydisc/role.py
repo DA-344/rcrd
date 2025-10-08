@@ -81,8 +81,12 @@ class RoleColors:
     def to_dict(self) -> dict[str, Any]:
         return {
             "primary_color": self.primary.value,
-            "secondary_color": self.secondary.value if self.secondary is not None else None,
-            "tertiary_color": self.tertiary.value if self.tertiary is not None else None,
+            "secondary_color": self.secondary.value
+            if self.secondary is not None
+            else None,
+            "tertiary_color": self.tertiary.value
+            if self.tertiary is not None
+            else None,
         }
 
 
@@ -94,12 +98,20 @@ class RoleTags:
         """The bot ID that manages the role."""
         self.integration_id: int | None = _get_snowflake("integration_id", data)
         """The integration ID that manages the role."""
-        self.subscription_listing_id: int | None = _get_snowflake("subscription_listing_id", data)
+        self.subscription_listing_id: int | None = _get_snowflake(
+            "subscription_listing_id", data
+        )
         """The subscription SKU ID this role is bound to."""
 
-        self._premium_subscriber: MissingOr[None] = data.get("premium_subscriber", MISSING)
-        self._available_for_purchase: MissingOr[None] = data.get("available_for_purchase", MISSING)
-        self._guild_connections: MissingOr[None] = data.get("guild_connections", MISSING)
+        self._premium_subscriber: MissingOr[None] = data.get(
+            "premium_subscriber", MISSING
+        )
+        self._available_for_purchase: MissingOr[None] = data.get(
+            "available_for_purchase", MISSING
+        )
+        self._guild_connections: MissingOr[None] = data.get(
+            "guild_connections", MISSING
+        )
 
     @property
     def premium_subscriber(self) -> bool:

@@ -85,7 +85,9 @@ class PartialIntegration(Hashable):
 class Integration(PartialIntegration):
     """Represents an integration."""
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, guild: Guild) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, guild: Guild
+    ) -> None:
         super().__init__(data, cache)
 
         self._guild: Guild = guild
@@ -114,7 +116,9 @@ class Integration(PartialIntegration):
         """The subscriber count of this integration."""
         self.revoked: bool = data.get("revoked", False)
         """Whether this integration has been revoked."""
-        self.application: IntegrationApplication | None = IntegrationApplication.from_dict(data.get("application"), cache)
+        self.application: IntegrationApplication | None = (
+            IntegrationApplication.from_dict(data.get("application"), cache)
+        )
         """The bot/OAuth2 application for this integration.
 
         Only applicable if :attr:`type` if :attr:`IntegrationType.discord`.
@@ -147,7 +151,9 @@ class IntegrationApplication(Hashable):
         """The bot associated with this application."""
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> IntegrationApplication | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> IntegrationApplication | None:
         if data is None:
             return None
         return IntegrationApplication(data, cache)

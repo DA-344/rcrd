@@ -55,7 +55,9 @@ __all__ = (
 class PartialMember:
     """Represents a partial member from a :class:`Guild`."""
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, guild: Guild | None) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, guild: Guild | None
+    ) -> None:
         self._roles: dict[int, Snowflake] = {}
         self._guild: Guild | None = guild
         self.joined_at: datetime.datetime | None = parse_time(data.get("joined_at"))
@@ -113,7 +115,9 @@ class PartialMember:
         return self._guild
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol, guild: Guild | None) -> Self | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol, guild: Guild | None
+    ) -> Self | None:
         if data is None:
             return None
         return cls(data, cache, guild)
@@ -136,7 +140,9 @@ class Member(PartialMember, Hashable):
     if TYPE_CHECKING:
         _guild: Guild
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, guild: Guild) -> None:
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, guild: Guild
+    ) -> None:
         super().__init__(data, cache, guild)
 
         # this key will always be present, either because received via the API or because
@@ -157,18 +163,22 @@ class Member(PartialMember, Hashable):
         """The nickname of the user in this guild."""
         self._avatar: str | None = data.get("avatar")
         self._banner: str | None = data.get("banner")
-        self.premium_since: datetime.datetime | None = parse_time(data.get("premium_since"))
+        self.premium_since: datetime.datetime | None = parse_time(
+            data.get("premium_since")
+        )
         """Since when this member has been boosting the guild."""
         self.pending: bool = data.get("pending", False)
         """Whether this member has not yet completed the Membership Screening"""
         self._permissions: int = int(data.get("permissions", 0))
-        self.timed_out_until: datetime.datetime | None = parse_time(data.get("communication_disabled_until"))
+        self.timed_out_until: datetime.datetime | None = parse_time(
+            data.get("communication_disabled_until")
+        )
         """When the user's timeout will expire.
 
         To check whether a user is still timed out, you should use :meth:`is_timed_out`.
         """
-        self.guild_avatar_decoration: AvatarDecoration | None = AvatarDecoration.from_dict(
-            data.get("avatar_decoration_data"), cache
+        self.guild_avatar_decoration: AvatarDecoration | None = (
+            AvatarDecoration.from_dict(data.get("avatar_decoration_data"), cache)
         )
         """The guild avatar decoration data of this member."""
 
@@ -197,7 +207,11 @@ class Member(PartialMember, Hashable):
                 parse_time,
             ),
             ("communication_disabled_until", "timed_out_until", parse_time),
-            ("avatar_decoration_data", "guild_avatar_decoration", partial(AvatarDecoration.from_dict, cache=self._cache)),
+            (
+                "avatar_decoration_data",
+                "guild_avatar_decoration",
+                partial(AvatarDecoration.from_dict, cache=self._cache),
+            ),
         ):
             attr = attr or key
             if key in data:
@@ -364,7 +378,9 @@ class VoiceState:
         """Whether the user is currently using their camera."""
         self.suppress: bool = data.get("suppress", False)
         """Whether the user's speak permission is denied."""
-        self.requested_to_speak_at: datetime.datetime | None = parse_time(data.get("request_to_speak_timestamp"))
+        self.requested_to_speak_at: datetime.datetime | None = parse_time(
+            data.get("request_to_speak_timestamp")
+        )
         """When this user requested to speak, in a stage channel."""
 
         self._cache: CacheProtocol = cache
@@ -377,12 +393,22 @@ class VoiceState:
         if (session := data.get("session_id")) is not None:
             self.session_id = session
 
-        for key in ("deaf", "mute", "self_deaf", "self_mute", "self_stream", "self_video", "suppress"):
+        for key in (
+            "deaf",
+            "mute",
+            "self_deaf",
+            "self_mute",
+            "self_stream",
+            "self_video",
+            "suppress",
+        ):
             if key in data:
                 setattr(self, key, data[key] or False)
 
         if "requested_to_speak_timestamp" in data:
-            self.requested_to_speak_at = parse_time(data["requested_to_speak_timestamp"])
+            self.requested_to_speak_at = parse_time(
+                data["requested_to_speak_timestamp"]
+            )
 
     @property
     def guild(self) -> Guild | None:

@@ -56,15 +56,11 @@ if _HAS_ZSTD:
         COMPRESSION_TYPE: str = "zstd-stream"
 
         def __init__(self) -> None:
-            decompressor = (
-                zstandard.ZstdDecompressor()
-            )  # pyright: ignore[reportUnknownMemberType, reportPossiblyUnboundVariable, reportUnknownVariableType]
+            decompressor = zstandard.ZstdDecompressor()  # pyright: ignore[reportUnknownMemberType, reportPossiblyUnboundVariable, reportUnknownVariableType]
             self.context = decompressor.decompressobj()  # pyright: ignore[reportUnknownMemberType]
 
         def decompress(self, data: bytes, /) -> str | None:
-            return self.context.decompress(data).decode(
-                "utf-8"
-            )  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            return self.context.decompress(data).decode("utf-8")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
     ActiveDecompressor = _ZstdDecompressionContext
 else:

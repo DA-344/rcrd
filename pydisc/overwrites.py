@@ -50,7 +50,9 @@ class PermissionOverwrite:
         self.deny: Permissions = deny
 
     @classmethod
-    def from_member(cls, id: int, *, allow: Permissions, deny: Permissions) -> PermissionOverwrite:
+    def from_member(
+        cls, id: int, *, allow: Permissions, deny: Permissions
+    ) -> PermissionOverwrite:
         """Creates a PermissionOverwrite object passing ``type`` as :attr:`PermissionOverwriteType.member`
         by default.
         """
@@ -62,7 +64,9 @@ class PermissionOverwrite:
         )
 
     @classmethod
-    def from_role(cls, id: int, *, allow: Permissions, deny: Permissions) -> PermissionOverwrite:
+    def from_role(
+        cls, id: int, *, allow: Permissions, deny: Permissions
+    ) -> PermissionOverwrite:
         """Creates a PermissionOverwrite object passing ``type`` as :attr:`PermissionOverwriteType.role`
         by default.
         """
@@ -103,7 +107,9 @@ class PermissionOverwrite:
         )
 
     @classmethod
-    def from_dict_array(cls, data: list[dict[str, Any]], guild_id: int) -> list[PermissionOverwrite]:
+    def from_dict_array(
+        cls, data: list[dict[str, Any]], guild_id: int
+    ) -> list[PermissionOverwrite]:
         if not data:
             return []
         ows = [PermissionOverwrite.from_dict(ow) for ow in data]

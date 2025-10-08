@@ -94,12 +94,16 @@ class GuildChannel(PartialChannel):
         """The parent (aka category) ID of this channel."""
         self.last_message_id: int | None = _get_snowflake("last_message_id", data)
         """The ID of the last message sent or last thread created in this channel."""
-        self.last_pinned_at: datetime.datetime | None = parse_time(data.get("last_pin_timestamp"))
+        self.last_pinned_at: datetime.datetime | None = parse_time(
+            data.get("last_pin_timestamp")
+        )
         """The timestamp of when the last message was pinned."""
         self.position: int = data["position"]
         """The position of this channel in the guild."""
-        self._overwrites: list[PermissionOverwrite] = PermissionOverwrite.from_dict_array(
-            data.get("permission_overwrites", []), self.guild_id
+        self._overwrites: list[PermissionOverwrite] = (
+            PermissionOverwrite.from_dict_array(
+                data.get("permission_overwrites", []), self.guild_id
+            )
         )
         self._flags: int = data.get("flags", 0)
 
@@ -115,8 +119,16 @@ class GuildChannel(PartialChannel):
         """
         ret: dict[Object | Role | User, PermissionOverwrite] = {}
 
-        get_role = self.guild.get_role if self.guild else (lambda rid: Object(id=rid, type=Role))
-        get_member = self.guild.get_member if self.guild else (lambda mid: Object(id=mid, type=User))
+        get_role = (
+            self.guild.get_role
+            if self.guild
+            else (lambda rid: Object(id=rid, type=Role))
+        )
+        get_member = (
+            self.guild.get_member
+            if self.guild
+            else (lambda mid: Object(id=mid, type=User))
+        )
 
         for ow in self._overwrites:
             target = None
@@ -138,10 +150,14 @@ class GuildChannel(PartialChannel):
 
         pred: Callable[[PermissionOverwrite], bool]
 
-        if isinstance(obj, User) or (isinstance(obj, Object) and issubclass(obj.type, User)):
+        if isinstance(obj, User) or (
+            isinstance(obj, Object) and issubclass(obj.type, User)
+        ):
             pred = lambda p: p.is_member()
             typ = PermissionOverwriteType.member
-        elif isinstance(obj, Role) or (isinstance(obj, Object) and issubclass(obj.type, Role)):
+        elif isinstance(obj, Role) or (
+            isinstance(obj, Object) and issubclass(obj.type, Role)
+        ):
             pred = lambda p: p.is_role()
             typ = PermissionOverwriteType.role
         else:

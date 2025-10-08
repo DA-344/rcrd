@@ -120,7 +120,10 @@ class Command(Generic[P, T]):
                 )
 
         cache = {}
-        options = [Option.from_parameter(parameter, globals(), locals(), cache) for parameter in params_iter]
+        options = [
+            Option.from_parameter(parameter, globals(), locals(), cache)
+            for parameter in params_iter
+        ]
         return options
 
 
@@ -195,6 +198,8 @@ class ContextMenu(Command[P, T]):
         elif issubclass(ann, Message):
             self._type = CommandType.message
         else:
-            raise TypeError(f"invalid annotation provided {ann}, expected Message, abc.User, User, Member, User | Member")
+            raise TypeError(
+                f"invalid annotation provided {ann}, expected Message, abc.User, User, Member, User | Member"
+            )
 
         return []

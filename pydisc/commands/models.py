@@ -27,7 +27,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from pydisc.abc import Mentionable
-from pydisc.enums import CommandPermissionOverwriteType, CommandType, EntryPointHandlerType, Locale, try_enum
+from pydisc.enums import (
+    CommandPermissionOverwriteType,
+    CommandType,
+    EntryPointHandlerType,
+    Locale,
+    try_enum,
+)
 from pydisc.flags import Permissions
 from pydisc.mixins import Hashable
 from pydisc.utils import _get_snowflake
@@ -91,7 +97,9 @@ class ApplicationCommand(Hashable, Mentionable):
         self.nsfw: bool = data.get("nsfw", False)
         self.version: int = int(data["version"])
         self.handler_type: EntryPointHandlerType | None = (
-            try_enum(EntryPointHandlerType, data["handler"]) if data.get("handler") is not None else None
+            try_enum(EntryPointHandlerType, data["handler"])
+            if data.get("handler") is not None
+            else None
         )
         self.options: list[Option] = Option.from_dict_array(data.get("options"))
         self.name_localizations: dict[Locale, str] = dict(
@@ -125,7 +133,9 @@ class ApplicationCommand(Hashable, Mentionable):
 class ApplicationCommandPermissionOverwrite(Hashable):
     """Represents an application command permission overwrite for an object."""
 
-    def __init__(self, data: dict[str, Any], guild_id: int, cache: CacheProtocol) -> None:
+    def __init__(
+        self, data: dict[str, Any], guild_id: int, cache: CacheProtocol
+    ) -> None:
         self.id: int = int(data["id"])
         """The ID of the role, user, or channel this overwrite belongs it.
 
@@ -166,8 +176,12 @@ class ApplicationCommandPermissionOverwrite(Hashable):
         guild = self._cache.get_guild(self._guild)
         methods = {
             CommandPermissionOverwriteType.user: self._cache.get_user,
-            CommandPermissionOverwriteType.role: guild.get_role if guild is not None else (lambda i: None),
-            CommandPermissionOverwriteType.channel: guild.get_channel if guild is not None else (lambda i: None),
+            CommandPermissionOverwriteType.role: guild.get_role
+            if guild is not None
+            else (lambda i: None),
+            CommandPermissionOverwriteType.channel: guild.get_channel
+            if guild is not None
+            else (lambda i: None),
         }
         return methods[self.type](self.id)
 

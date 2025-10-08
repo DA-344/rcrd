@@ -78,7 +78,9 @@ class Channel(Snowflake):
 @checkable_protocol
 class Mentionable(Snowflake):
     def _get_mention_string(self) -> str:
-        raise NotImplementedError(f"mention property is not implemented for {self.__class__.__name__!r}")
+        raise NotImplementedError(
+            f"mention property is not implemented for {self.__class__.__name__!r}"
+        )
 
     @property
     def mention(self) -> str:

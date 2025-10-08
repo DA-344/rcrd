@@ -78,7 +78,9 @@ class StickerItem(Hashable):
         """The ID of the sticker."""
         self.name: str = data["name"]
         """The name of this sticker."""
-        self.format: StickerFormatType = try_enum(StickerFormatType, data["format_type"])
+        self.format: StickerFormatType = try_enum(
+            StickerFormatType, data["format_type"]
+        )
         """The sticker's image format."""
         self._cache: CacheProtocol = cache
 
@@ -101,7 +103,9 @@ class StickerItem(Hashable):
         return sticker
 
     @classmethod
-    def from_dict_array(cls, data: list[dict[str, Any]] | None, cache: CacheProtocol) -> list[Self]:
+    def from_dict_array(
+        cls, data: list[dict[str, Any]] | None, cache: CacheProtocol
+    ) -> list[Self]:
         if not data:
             return []
         return [cls(d, cache) for d in data]
@@ -144,13 +148,17 @@ class Sticker(StickerItem):
         """
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Sticker | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> Sticker | None:
         if data is None:
             return None
         return Sticker(data, cache)
 
     @classmethod
-    def from_dict_array(cls, data: list[dict[str, Any]] | None, cache: CacheProtocol) -> list[Sticker]:
+    def from_dict_array(
+        cls, data: list[dict[str, Any]] | None, cache: CacheProtocol
+    ) -> list[Sticker]:
         if not data:
             return []
         return [Sticker(s, cache) for s in data]

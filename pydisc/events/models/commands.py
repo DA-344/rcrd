@@ -47,5 +47,7 @@ else:
         def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
             from pydisc.commands import ApplicationCommandPermissions
 
-            self.data: ApplicationCommandPermissions = ApplicationCommandPermissions(data, cache)
+            self.data: ApplicationCommandPermissions = ApplicationCommandPermissions(
+                data, cache
+            )
             """The data of this event."""

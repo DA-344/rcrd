@@ -38,8 +38,8 @@ __all__ = (
     "Permissions",
     "EmbedFlags",
     "ActivityFlags",
-    "UserFlags",
     "MemberFlags",
+    "ApplicationFlags",
 )
 
 
@@ -420,7 +420,9 @@ class Permissions(Flag):
             elif toggle is False:
                 self &= ~f
             else:
-                raise TypeError(f"expected True or False for permission {perm}, got {toggle} instead")
+                raise TypeError(
+                    f"expected True or False for permission {perm}, got {toggle} instead"
+                )
 
     def __lt__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
@@ -522,7 +524,11 @@ class Permissions(Flag):
     @classmethod
     def apps(cls) -> Permissions:
         """Returns a Permissions object with all the UI "Apps" section permissions enabled."""
-        return Permissions.use_application_commands | Permissions.use_embedded_activities | Permissions.use_external_apps
+        return (
+            Permissions.use_application_commands
+            | Permissions.use_embedded_activities
+            | Permissions.use_external_apps
+        )
 
     @classmethod
     def stage_channels(cls) -> Permissions:
@@ -665,3 +671,18 @@ class ActivityFlags(Flag):
     party_privacy_friends = 1 << 6
     party_privacy_voice_channel = 1 << 7
     embedded = 1 << 8
+
+
+class ApplicationFlags(Flag):
+    """Represents an Application's flags."""
+
+    auto_moderation_rule_create_badge = 1 << 6
+    gateway_presence = 1 << 12
+    gateway_presence_limited = 1 << 13
+    gateway_guild_members = 1 << 14
+    gateway_guild_members_limited = 1 << 15
+    verification_pending_guild_limit = 1 << 16
+    embedded = 1 << 17
+    gateway_message_content = 1 << 18
+    gateway_message_content_limited = 1 << 19
+    application_command_badge = 1 << 23

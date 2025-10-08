@@ -27,7 +27,12 @@ from __future__ import annotations
 import datetime
 from typing import TYPE_CHECKING, Any
 
-from .enums import ScheduledEventEntityType, ScheduledEventPrivacyLevel, ScheduledEventStatus, try_enum
+from .enums import (
+    ScheduledEventEntityType,
+    ScheduledEventPrivacyLevel,
+    ScheduledEventStatus,
+    try_enum,
+)
 from .mixins import Hashable
 from .user import User
 from .utils import _get_snowflake, parse_time
@@ -98,7 +103,9 @@ class ScheduledEvent(Hashable):
         self.status = try_enum(ScheduledEventStatus, data["status"])
         self.entity_type = try_enum(ScheduledEventEntityType, data["entity_type"])
         self.entity_id = _get_snowflake("entity_id", data)
-        self.entity_metadata = ScheduledEventEntityMetadata.from_dict(data.get("entity_metadata"))
+        self.entity_metadata = ScheduledEventEntityMetadata.from_dict(
+            data.get("entity_metadata")
+        )
 
         user = data.get("user")
         user_id = _get_snowflake("id", user or {})
@@ -117,7 +124,9 @@ class ScheduledEvent(Hashable):
 
         self.user_count = data.get("user_count")
         self._image = data.get("image")
-        self.recurrence_rule = ScheduledEventRecurrenceRule.from_dict(data.get("recurrence_rule"))
+        self.recurrence_rule = ScheduledEventRecurrenceRule.from_dict(
+            data.get("recurrence_rule")
+        )
 
 
 class ScheduledEventEntityMetadata:
@@ -128,7 +137,9 @@ class ScheduledEventEntityMetadata:
         """The location of the event."""
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> ScheduledEventEntityMetadata | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None
+    ) -> ScheduledEventEntityMetadata | None:
         if data is None:
             return None
         return ScheduledEventEntityMetadata(data)
@@ -137,7 +148,15 @@ class ScheduledEventEntityMetadata:
 class ScheduledEventRecurrenceRule:
     """Represents the recurrence rule for a scheduled event."""
 
+    def __init__(
+        self,
+        *,
+        start: datetime.datetime,
+    ) -> None: ...
+
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> ScheduledEventRecurrenceRule | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None
+    ) -> ScheduledEventRecurrenceRule | None:
         if data is None:
             return None

@@ -208,7 +208,9 @@ class Embed:
         elif value is None:
             self._timestamp = None
         else:
-            raise TypeError(f"expected a datetime.datetime object or None, got {value.__class__.__name__}")
+            raise TypeError(
+                f"expected a datetime.datetime object or None, got {value.__class__.__name__}"
+            )
 
     @property
     def flags(self) -> EmbedFlags:
@@ -227,7 +229,9 @@ class Embed:
         elif isinstance(value, Color):
             self._color = value
         else:
-            raise TypeError(f"expected a Color object or None, got {value.__class__.__name__}")
+            raise TypeError(
+                f"expected a Color object or None, got {value.__class__.__name__}"
+            )
 
     @property
     def footer(self) -> _EmbedFooterProxy:
@@ -352,7 +356,9 @@ class Embed:
             self._fields = [field]
         return self
 
-    def insert_field_at(self, index: int, *, name: str, value: str, inline: bool = True) -> Self:
+    def insert_field_at(
+        self, index: int, *, name: str, value: str, inline: bool = True
+    ) -> Self:
         """Inserts a new field at index ``index``."""
 
         field = {
@@ -375,7 +381,9 @@ class Embed:
             pass
         return self
 
-    def set_field_at(self, index: int, *, name: str, value: str, inline: bool = True) -> Self:
+    def set_field_at(
+        self, index: int, *, name: str, value: str, inline: bool = True
+    ) -> Self:
         """Updates a field at index ``index``."""
         try:
             field = self._fields[index]
@@ -398,7 +406,11 @@ class Embed:
     def to_dict(self) -> dict[str, Any]:
         """Converts this embed object into a dict."""
 
-        result = {key[1:]: getattr(self, key) for key in Embed.__fields__ if hasattr(self, key)}
+        result = {
+            key[1:]: getattr(self, key)
+            for key in Embed.__fields__
+            if hasattr(self, key)
+        }
 
         try:
             color = result.pop("color")
@@ -415,9 +427,13 @@ class Embed:
         else:
             if timestamp:
                 if timestamp.tzinfo:
-                    result["timestamp"] = timestamp.astimezone(tz=datetime.timezone.utc).isoformat()
+                    result["timestamp"] = timestamp.astimezone(
+                        tz=datetime.timezone.utc
+                    ).isoformat()
                 else:
-                    result["timestamp"] = timestamp.replace(tzinfo=datetime.timezone.utc).isoformat()
+                    result["timestamp"] = timestamp.replace(
+                        tzinfo=datetime.timezone.utc
+                    ).isoformat()
 
         # add in the non raw attribute ones
         if self.type:
@@ -463,11 +479,19 @@ class Embed:
             pass
 
         try:
-            self._timestamp = utils.parse_time(data['timestamp'])
+            self._timestamp = utils.parse_time(data["timestamp"])
         except KeyError:
             pass
 
-        for attr in ("thumbnail", "video", "provider", "author", "fields", "image", "footer"):
+        for attr in (
+            "thumbnail",
+            "video",
+            "provider",
+            "author",
+            "fields",
+            "image",
+            "footer",
+        ):
             try:
                 value = data[attr]
             except KeyError:

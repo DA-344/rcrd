@@ -52,7 +52,9 @@ class Team(Hashable):
         self.owner_id: int = int(data["owner_user_id"])
         """The user ID of the owner of the team."""
         self._cache: CacheProtocol = cache
-        self.members: list[TeamMember] = TeamMember.from_dict_array(data["members"], cache, self)
+        self.members: list[TeamMember] = TeamMember.from_dict_array(
+            data["members"], cache, self
+        )
         """The members of the team."""
 
     @property
@@ -74,7 +76,9 @@ class Team(Hashable):
         )
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Team | None:
+    def from_dict(
+        cls, data: dict[str, Any] | None, cache: CacheProtocol
+    ) -> Team | None:
         if data is None:
             return None
         return Team(data, cache)
@@ -83,8 +87,12 @@ class Team(Hashable):
 class TeamMember:
     """Represents a member from a team."""
 
-    def __init__(self, data: dict[str, Any], cache: CacheProtocol, parent: Team) -> None:
-        self.membership_state: TeamMembershipState = try_enum(TeamMembershipState, data["membership_state"])
+    def __init__(
+        self, data: dict[str, Any], cache: CacheProtocol, parent: Team
+    ) -> None:
+        self.membership_state: TeamMembershipState = try_enum(
+            TeamMembershipState, data["membership_state"]
+        )
         """The user's invitation state on the team."""
         self.team_id: int = int(data["team_id"])
         """The ID of the team this member is part of."""
@@ -105,7 +113,9 @@ class TeamMember:
             self.role = try_enum(TeamMemberRole, data["role"])
 
     @classmethod
-    def from_dict_array(cls, array: list[dict[str, Any]], cache: CacheProtocol, parent: Team) -> list[TeamMember]:
+    def from_dict_array(
+        cls, array: list[dict[str, Any]], cache: CacheProtocol, parent: Team
+    ) -> list[TeamMember]:
         if not array:
             return []
         return [TeamMember(data, cache, parent) for data in array]

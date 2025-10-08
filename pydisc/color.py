@@ -27,7 +27,9 @@ from __future__ import annotations
 import colorsys
 import re
 
-RGB_REGEX = re.compile(r"rgb\s*\((?P<r>[0-9.]+%?)\s*,\s*(?P<g>[0-9.]+%?)\s*,\s*(?P<b>[0-9.]+%?)\s*\)")
+RGB_REGEX = re.compile(
+    r"rgb\s*\((?P<r>[0-9.]+%?)\s*,\s*(?P<g>[0-9.]+%?)\s*,\s*(?P<b>[0-9.]+%?)\s*\)"
+)
 
 __all__ = (
     "Color",
@@ -130,7 +132,7 @@ class Color:
 
 
 def parse_hex_number(argument: str) -> Color:
-    arg = ''.join(i * 2 for i in argument) if len(argument) == 3 else argument
+    arg = "".join(i * 2 for i in argument) if len(argument) == 3 else argument
 
     try:
         value = int(arg, base=16)

@@ -61,7 +61,11 @@ class ActivityTimestamps:
             except KeyError:
                 pass
             else:
-                setattr(self, key, datetime.datetime.fromtimestamp(value, datetime.timezone.utc))
+                setattr(
+                    self,
+                    key,
+                    datetime.datetime.fromtimestamp(value, datetime.timezone.utc),
+                )
 
     @classmethod
     def from_data(cls, data: dict[str, Any] | None) -> ActivityTimestamps | None:
@@ -126,7 +130,9 @@ class ActivityParty:
 class ActivityAssets:
     """Represents the assets of an activity."""
 
-    def __init__(self, data: dict[str, Any], parent: Activity, cache: CacheProtocol) -> None:
+    def __init__(
+        self, data: dict[str, Any], parent: Activity, cache: CacheProtocol
+    ) -> None:
         self._parent: Activity = parent
         self._cache: CacheProtocol = cache
         self._large_image: str | None = data.get("large_image")
@@ -173,7 +179,9 @@ class ActivityAssets:
         )
 
     @classmethod
-    def from_data(cls, data: dict[str, Any] | None, parent: Activity, cache: CacheProtocol) -> ActivityAssets | None:
+    def from_data(
+        cls, data: dict[str, Any] | None, parent: Activity, cache: CacheProtocol
+    ) -> ActivityAssets | None:
         if data is None:
             return None
         return ActivityAssets(data, parent, cache)
@@ -208,9 +216,13 @@ class Activity:
 
         self.url: str | None = data.get("url")
         """The URL of this activity. This usually points to the stream when :attr:`type` is :attr:`ActivityType.streaming`."""
-        self.created_at: datetime.datetime = datetime.datetime.fromtimestamp(data["created_at"], datetime.timezone.utc)
+        self.created_at: datetime.datetime = datetime.datetime.fromtimestamp(
+            data["created_at"], datetime.timezone.utc
+        )
         """The timestamp on which this activity was added to the user's session."""
-        self.timestamps: ActivityTimestamps | None = ActivityTimestamps.from_data(data.get("timestamps"))
+        self.timestamps: ActivityTimestamps | None = ActivityTimestamps.from_data(
+            data.get("timestamps")
+        )
         """The start and end timestamps of this activity."""
         self.application_id: int | None = _get_snowflake("application_id", data)
         """The application ID of the game."""
@@ -242,12 +254,16 @@ class Activity:
         if cache is not None:
             self.assets = ActivityAssets.from_data(data.get("assets"), self, cache)
 
-        self.secrets: ActivitySecrets | None = ActivitySecrets.from_data(data.get("secrets"))
+        self.secrets: ActivitySecrets | None = ActivitySecrets.from_data(
+            data.get("secrets")
+        )
         """The secrets of the rich presence joining and spectating."""
         self.instance: bool = data.get("instance", False)
         """Whether this activity is an instanced game session."""
         self._flags: int = data.get("flags", 0)
-        self.buttons: list[ActivityButton] = ActivityButton.from_dict_array(data.get("buttons"))
+        self.buttons: list[ActivityButton] = ActivityButton.from_dict_array(
+            data.get("buttons")
+        )
         """The buttons of this activity."""
 
     @property
@@ -258,7 +274,9 @@ class Activity:
     @classmethod
     def create_custom(cls, *, name: str, state: str) -> Activity:
         """Creates a custom activity for setting it to a presence."""
-        return Activity({"name": name, "type": ActivityType.custom.value, "state": state}, None)
+        return Activity(
+            {"name": name, "type": ActivityType.custom.value, "state": state}, None
+        )
 
     @classmethod
     def create_watching(cls, *, name: str) -> Activity:
@@ -273,7 +291,15 @@ class Activity:
     @classmethod
     def create_streaming(cls, *, name: str, details: str, url: str) -> Activity:
         """Creates a "Streaming <details>" activity."""
-        return Activity({"name": name, "type": ActivityType.streaming.value, "details": details, "url": url}, None)
+        return Activity(
+            {
+                "name": name,
+                "type": ActivityType.streaming.value,
+                "details": details,
+                "url": url,
+            },
+            None,
+        )
 
     @classmethod
     def create_playing(cls, *, name: str) -> Activity:

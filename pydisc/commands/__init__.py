@@ -10,7 +10,11 @@ from .dataclasses import (
     ContextMenu,
     Group,
 )
-from .models import ApplicationCommand, ApplicationCommandPermissionOverwrite, ApplicationCommandPermissions
+from .models import (
+    ApplicationCommand,
+    ApplicationCommandPermissionOverwrite,
+    ApplicationCommandPermissions,
+)
 from .options import Choice, Option
 
 __all__ = (

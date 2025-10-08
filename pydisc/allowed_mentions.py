@@ -46,9 +46,13 @@ class AllowedMentions:
     ) -> None:
         self._everyone: MissingOr[bool] = everyone or MISSING
         self._users: MissingOr[bool] = bool(users) or MISSING
-        self._user_ids: MissingOr[Sequence[Snowflake]] = users if isinstance(users, Sequence) else MISSING
+        self._user_ids: MissingOr[Sequence[Snowflake]] = (
+            users if isinstance(users, Sequence) else MISSING
+        )
         self._roles: MissingOr[bool] = bool(roles) or MISSING
-        self._role_ids: MissingOr[Sequence[Snowflake]] = roles if isinstance(roles, Sequence) else MISSING
+        self._role_ids: MissingOr[Sequence[Snowflake]] = (
+            roles if isinstance(roles, Sequence) else MISSING
+        )
         self._replied_user: MissingOr[bool] = replied_user or MISSING
 
     @property

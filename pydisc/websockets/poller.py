@@ -37,7 +37,11 @@ import aiohttp
 import yarl
 
 from pydisc.activity import Activity
-from pydisc.errors import GatewayConnectionClosed, GatewayReconnectNeeded, WebSocketClosure
+from pydisc.errors import (
+    GatewayConnectionClosed,
+    GatewayReconnectNeeded,
+    WebSocketClosure,
+)
 from pydisc.utils import _from_json, _to_json
 
 from .decompressor import ActiveDecompressor, Decompressor
@@ -194,7 +198,6 @@ class GatewayRatelimiter:
 
 
 class DiscordWebSocketPoller:
-
     DEFAULT_GATEWAY_URL = yarl.URL("wss://gateway.discord.gg/")
 
     if TYPE_CHECKING:
@@ -232,10 +235,14 @@ class DiscordWebSocketPoller:
         from pydisc.http import API_VERSION
 
         if not compress:
-            self.gateway_url = self.gateway_url.with_query(v=API_VERSION, encoding=encoding)
+            self.gateway_url = self.gateway_url.with_query(
+                v=API_VERSION, encoding=encoding
+            )
         else:
             self.gateway_url = self.gateway_url.with_query(
-                v=API_VERSION, encoding=encoding, compress=ActiveDecompressor.COMPRESSION_TYPE
+                v=API_VERSION,
+                encoding=encoding,
+                compress=ActiveDecompressor.COMPRESSION_TYPE,
             )
 
     def has_started(self) -> bool:
@@ -386,7 +393,9 @@ class DiscordWebSocketPoller:
         if self.connection.intents:
             payload["d"]["intents"] = self.connection.intents.value
 
-        await self.event_router.invoke(event="before_identify", async_invoke=True, args=(self.initial_identify,))
+        await self.event_router.invoke(
+            event="before_identify", async_invoke=True, args=(self.initial_identify,)
+        )
         await self.send_as_json(payload)
         _log.debug("Sent IDENTIFY payload: %s", payload)
 
@@ -428,7 +437,9 @@ class DiscordWebSocketPoller:
         event = msg.get("t")
         if event:
             # this is only present when op is 0
-            self.event_router.invoke("socket_event_type", async_invoke=False, args=(event,))
+            self.event_router.invoke(
+                "socket_event_type", async_invoke=False, args=(event,)
+            )
 
         op = msg.get("op")
         data = msg.get("d")
@@ -475,7 +486,11 @@ class DiscordWebSocketPoller:
             self.sequence = msg["s"]
             self.session_id = data["session_id"]
             self.gateway_url = yarl.URL(data["resume_gateway_url"])
-            _log.info("Connected to Gateway (Sequence %d, Session ID %s)", self.sequence, self.session_id)
+            _log.info(
+                "Connected to Gateway (Sequence %d, Session ID %s)",
+                self.sequence,
+                self.session_id,
+            )
         elif event == "RESUMED":
             _log.info("Successfully RESUME'd session %s", self.session_id)
 
@@ -496,7 +511,11 @@ class DiscordWebSocketPoller:
             elif msg.type is aiohttp.WSMsgType.ERROR:
                 _log.debug("Received an error wsmsgtype: %s", msg)
                 raise WebSocketClosure
-            elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSE):
+            elif msg.type in (
+                aiohttp.WSMsgType.CLOSED,
+                aiohttp.WSMsgType.CLOSING,
+                aiohttp.WSMsgType.CLOSE,
+            ):
                 _log.debug("Receieved a closed message type: %s", msg)
                 raise WebSocketClosure
         except (asyncio.TimeoutError, WebSocketClosure) as exc:
@@ -505,12 +524,16 @@ class DiscordWebSocketPoller:
                 self.keep_alive = None
 
             if isinstance(exc, asyncio.TimeoutError):
-                _log.debug("Timed out waiting for a websocket message. Attempting a reconnect.")
+                _log.debug(
+                    "Timed out waiting for a websocket message. Attempting a reconnect."
+                )
                 raise GatewayReconnectNeeded from None
 
             code = self.close_code or self.ws.close_code
             if self.can_handle_close_code():
-                _log.debug("Websocket closed with a code of %s, attempting a reconnect.", code)
+                _log.debug(
+                    "Websocket closed with a code of %s, attempting a reconnect.", code
+                )
                 raise GatewayReconnectNeeded from None
             else:
                 _log.debug("Websocket closed with a code of %s.", code)

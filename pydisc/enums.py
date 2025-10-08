@@ -68,12 +68,13 @@ __all__ = (
     "ScheduledEventEntityType",
     "ScheduledEventPrivacyLevel",
     "ScheduledEventStatus",
+    "ApplicationWebhookEventsStatus",
+    "WebhookEventType",
     "try_enum",
 )
 
 
 class Enum(Enumb):
-
     # This allows for the enum to not break when an unknown value is
     # passed to it, as Discord is so unpredictable 🤷‍♂️
     @classmethod
@@ -179,7 +180,9 @@ class CommandOptionType(Enum):
             if self in (CommandOptionType.number, CommandOptionType.integer):
                 return CommandOptionType.number
             else:
-                raise ValueError("integer can only be combined with a floating (number) or integer")
+                raise ValueError(
+                    "integer can only be combined with a floating (number) or integer"
+                )
         elif (other is CommandOptionType.role and self is CommandOptionType.user) or (
             other is CommandOptionType.user and self is CommandOptionType.role
         ):
@@ -216,38 +219,38 @@ class CommandOptionType(Enum):
 class Locale(Enum):
     """Represents all locales Discord supports."""
 
-    indonesian = 'id'
-    danish = 'da'
-    german = 'de'
-    british_english = 'en-GB'
-    american_english = 'en-US'
-    spanish = 'es-ES'
-    latin_american_spanish = 'es-419'
-    french = 'fr'
-    croatian = 'hr'
-    italian = 'it'
-    lithuanian = 'lt'
-    hungarian = 'hu'
-    dutch = 'nl'
-    norwegian = 'no'
-    polish = 'pl'
-    brazilian_portuguese = 'pt-BR'
-    romanian = 'ro'
-    finnish = 'fi'
-    swedish = 'sv-SE'
-    vietnamese = 'vi'
-    turkish = 'tr'
-    czech = 'cs'
-    greek = 'el'
-    bulgarian = 'bg'
-    russian = 'ru'
-    ukranian = 'uk'
-    hindi = 'hi'
-    thai = 'th'
-    chinese = 'zh-CN'
-    japanese = 'ja'
-    taiwan_chinese = 'zh-TW'
-    korean = 'ko'
+    indonesian = "id"
+    danish = "da"
+    german = "de"
+    british_english = "en-GB"
+    american_english = "en-US"
+    spanish = "es-ES"
+    latin_american_spanish = "es-419"
+    french = "fr"
+    croatian = "hr"
+    italian = "it"
+    lithuanian = "lt"
+    hungarian = "hu"
+    dutch = "nl"
+    norwegian = "no"
+    polish = "pl"
+    brazilian_portuguese = "pt-BR"
+    romanian = "ro"
+    finnish = "fi"
+    swedish = "sv-SE"
+    vietnamese = "vi"
+    turkish = "tr"
+    czech = "cs"
+    greek = "el"
+    bulgarian = "bg"
+    russian = "ru"
+    ukranian = "uk"
+    hindi = "hi"
+    thai = "th"
+    chinese = "zh-CN"
+    japanese = "ja"
+    taiwan_chinese = "zh-TW"
+    korean = "ko"
 
 
 class ChannelType(Enum):
@@ -623,6 +626,29 @@ class ScheduledEventStatus(Enum):
     active = 2
     completed = 3
     canceled = 4
+
+
+class ApplicationWebhookEventsStatus(Enum):
+    """Represents the status of an applications webhook events."""
+
+    disabled = 1
+    enabled = 2
+    disabled_by_discord = 3
+
+
+class WebhookEventType(Enum):
+    """Represents a webhook event type."""
+
+    application_authorized = "APPLICATION_AUTHORIZED"
+    application_deauthorized = "APPLICATION_DEAUTHORIZED"
+    entitlement_create = "ENTITLEMENT_CREATE"
+    # quest_user_enrollment = "QUEST_USER_ENROLLMENT" (currently unavailable)
+    lobby_message_create = "LOBBY_MESSAGE_CREATE"
+    lobby_message_update = "LOBBY_MESSAGE_UPDATE"
+    lobby_message_delete = "LOBBY_MESSAGE_DELETE"
+    game_direct_message_create = "GAME_DIRECT_MESSAGE_CREATE"
+    game_direct_message_update = "GAME_DIRECT_MESSAGE_UPDATE"
+    game_direct_message_delete = "GAME_DIRECT_MESSAGE_DELETE"
 
 
 def try_enum(cls: type[E], value: Any) -> E:

@@ -26,7 +26,15 @@ from __future__ import annotations
 
 import inspect
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, Union, get_args as _get_args
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    TypeVar,
+    Union,
+    get_args as _get_args,
+)
 
 from pydisc.enums import ChannelType, CommandOptionType, Locale, try_enum
 from pydisc.utils import resolve_annotation
@@ -46,12 +54,16 @@ def get_args(annotation: Any) -> tuple[Any, ...]:
     return _get_args(annotation)
 
 
-def handle_enum(enum: type[Enum], args: Any, param: inspect.Parameter) -> tuple[list[Choice[Any]], CommandOptionType]:
+def handle_enum(
+    enum: type[Enum], args: Any, param: inspect.Parameter
+) -> tuple[list[Choice[Any]], CommandOptionType]:
     enum_values_type = list(map(type, enum))
     base_enum_value = enum_values_type[0]
 
     if any(evt is not base_enum_value for evt in enum_values_type[1:]):
-        raise TypeError(f"Enum constant values must all be from the same type, {param.name} does not satisfy this.")
+        raise TypeError(
+            f"Enum constant values must all be from the same type, {param.name} does not satisfy this."
+        )
 
     rtyp = CommandOptionType.from_type(base_enum_value)
 
@@ -67,11 +79,15 @@ def handle_enum(enum: type[Enum], args: Any, param: inspect.Parameter) -> tuple[
     return choices, rtyp
 
 
-def handle_literal(args: tuple[Any, ...], param: inspect.Parameter) -> tuple[list[Choice[Any]] | None, CommandOptionType]:
+def handle_literal(
+    args: tuple[Any, ...], param: inspect.Parameter
+) -> tuple[list[Choice[Any]] | None, CommandOptionType]:
     base: Any = type(args[0])
 
     if any(not issubclass(type(c), base) for c in args[1:]):
-        raise TypeError(f"Literal values must be all from the same type, {param.name} does not satisfy this.")
+        raise TypeError(
+            f"Literal values must be all from the same type, {param.name} does not satisfy this."
+        )
 
     if len(args) == 2 and base is bool:
         return None, CommandOptionType.boolean
@@ -104,7 +120,11 @@ def is_channel(obj: type | object) -> TypeIs[abc.Channel]:
     return issubclass(obj, Channel)
 
 
-def resolve_args(annotation: Any, param: inspect.Parameter, default_kwargs: dict[str, Any] | None = None) -> dict[str, Any]:
+def resolve_args(
+    annotation: Any,
+    param: inspect.Parameter,
+    default_kwargs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     required = param.default is not param.empty
 
     kwargs = default_kwargs or {
@@ -131,7 +151,9 @@ def resolve_args(annotation: Any, param: inspect.Parameter, default_kwargs: dict
             elif arg is Literal:
                 kwargs["choices"], kwargs["type"] = handle_literal(args, param)
             else:
-                raise TypeError(f"unsupported type in Union annotation for {param.name} parameter: {arg}")
+                raise TypeError(
+                    f"unsupported type in Union annotation for {param.name} parameter: {arg}"
+                )
         else:
             kwargs["type"] = CommandOptionType.from_type(args)
     else:
@@ -193,10 +215,16 @@ class Option:
 
     @classmethod
     def from_parameter(
-        cls, parameter: inspect.Parameter, globalns: dict[str, Any], localns: dict[str, Any], cache: dict[str, Any]
+        cls,
+        parameter: inspect.Parameter,
+        globalns: dict[str, Any],
+        localns: dict[str, Any],
+        cache: dict[str, Any],
     ) -> Option:
         if not parameter.annotation or parameter.annotation is parameter.empty:
-            raise TypeError(f"application commands must have type annotations, {parameter.name} is missing it")
+            raise TypeError(
+                f"application commands must have type annotations, {parameter.name} is missing it"
+            )
 
         resolved = resolve_annotation(parameter.annotation, globalns, localns, cache)
         kwargs = resolve_args(resolved, parameter)
@@ -215,9 +243,13 @@ class Option:
         if self.required is not None:
             pd["required"] = self.required
         if self.name_localizations:
-            pd["name_localizations"] = {k.value: v for k, v in self.name_localizations.items()}
+            pd["name_localizations"] = {
+                k.value: v for k, v in self.name_localizations.items()
+            }
         if self.description_localizations:
-            pd["description_localizations"] = {k.value: v for k, v in self.description_localizations.items()}
+            pd["description_localizations"] = {
+                k.value: v for k, v in self.description_localizations.items()
+            }
         if self.choices is not None:
             pd["choices"] = [c.to_dict() for c in self.choices]
         if self.options is not None:

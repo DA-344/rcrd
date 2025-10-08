@@ -25,7 +25,7 @@ DEALINGS IN THE SOFTWARE.
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from .asset import Asset
 from .channels import GuildChannel, StageChannel, TextChannel, Thread, VoiceChannel
@@ -95,6 +95,12 @@ class PartialGuild(UnavailableGuild):
         for key in ("icon", "icon_hash", "splash", "discovery_splash"):
             if key in data:
                 setattr(self, f"_{key}", data[key])
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> Self | None:
+        if data is None:
+            return None
+        return cls(data, cache)
 
     @property
     def _icon_str(self) -> str | None:
@@ -196,7 +202,11 @@ class Guild(PartialGuild):
     @property
     def text_channels(self) -> list[TextChannel]:
         """Returns all text channels from this guild."""
-        return [ch for ch in self._channels_.values() if ch.type in (ChannelType.text, ChannelType.announcement)]  # type: ignore
+        return [
+            ch
+            for ch in self._channels_.values()
+            if ch.type in (ChannelType.text, ChannelType.announcement)
+        ]  # type: ignore
 
     @property
     def voice_channels(self) -> list[VoiceChannel]:

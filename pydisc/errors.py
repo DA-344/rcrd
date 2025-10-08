@@ -69,7 +69,9 @@ def _flatten_error_dict(d: dict[str, Any], key: str = "") -> dict[str, str]:
 class HTTPException(PydiscException):
     """Base class for all exceptions related to HTTP requests in the library."""
 
-    def __init__(self, response: _Response, message: dict[str, Any] | str | None) -> None:
+    def __init__(
+        self, response: _Response, message: dict[str, Any] | str | None
+    ) -> None:
         self.response: _Response = response
         """The response that failed."""
         self.status: int = response.status  # type: ignore # filled even when using requests

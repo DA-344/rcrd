@@ -110,7 +110,10 @@ class RateLimiter:
         self._throttle_task = None
 
     async def _handle_wait(self, wait_time: float) -> None:
-        if self.max_ratelimit_timeout is not None and wait_time > self.max_ratelimit_timeout:
+        if (
+            self.max_ratelimit_timeout is not None
+            and wait_time > self.max_ratelimit_timeout
+        ):
             while self._queue:
                 fut = self._queue.popleft()
                 fut.set_exception(RateLimited(wait_time))
@@ -121,7 +124,11 @@ class RateLimiter:
 
     def set_global_ratelimit(self, retry_after: float) -> None:
         self._global_reset = time.monotonic() + retry_after
-        _log.warning("We are being globally ratelimited in bucket %s, sleeping %.2f", self.name, retry_after)
+        _log.warning(
+            "We are being globally ratelimited in bucket %s, sleeping %.2f",
+            self.name,
+            retry_after,
+        )
 
     def update(self, request: aiohttp.ClientResponse) -> None:
         limit = self.limit
