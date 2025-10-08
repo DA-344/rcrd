@@ -30,7 +30,7 @@ dynamic = ["version", "dependencies"]
 
 [project.optional-dependencies]
 dev = [
-    "black==25.9.0",
+    "ruff==0.14.0",
     "isort==6.1.0",
 ]
 
@@ -48,9 +48,103 @@ packages = [
 ]
 include-package-data = true
 
-[tool.black]
+[tool.ruff]
+exclude = [
+    ".bzr",
+    ".direnv",
+    ".eggs",
+    ".git",
+    ".git-rewrite",
+    ".hg",
+    ".ipynb_checkpoints",
+    ".mypy_cache",
+    ".nox",
+    ".pants.d",
+    ".pyenv",
+    ".pytest_cache",
+    ".pytype",
+    ".ruff_cache",
+    ".svn",
+    ".tox",
+    ".venv",
+    ".vscode",
+    "__pypackages__",
+    "venv",
+]
 line-length = 125
-skip-string-normalization = true
+indent-width = 4
+target-version = "py312"
+preview = true
+
+[tool.ruff.format]
+line-ending = "lf"
+quote-style = "double"
+
+[tool.ruff.lint]
+typing-modules = [
+    "typing_extensions",
+]
+unfixable = [
+    "E501",  # line length handled in other ways by ruff
+    "ERA",  # don't delete commented out code
+]
+select = [
+    "FA100",
+    "FA102",
+    "LOG001",
+    "LOG007",
+    "LOG009",
+    "G",
+    "PIE790",
+    "PIE794",
+    "PIE800",
+    "PIE804",
+    "A",
+]
+ignore = [
+    "ANN401",
+    "ASYNC105",
+    "ASYNC109",
+    "ASYNC115",
+    "ASYNC116",
+    "S101",  # assert is needed
+    "S110",  # some exceptions may be passed away w/o logging
+    "S112",  # same
+    "B005",
+    "B009",
+    "B010",
+    "B024",
+    "B903",  # no dataclasses!
+    "B905",
+    "B911",
+    "B912",
+    "A001",
+    "A002",
+    "A003",
+    "A005",
+    "A006",
+    "C400",
+    "C201",
+    "C402",
+    "CPY001",
+    "DTZ006",
+    "EM101",  # not all exceptions need a variable for messages
+    "EM102",  # f-strings in excs, yes
+    # allowing EM103
+    # ignore TODO, FIXME, and such things because they're comments that yeah are going to
+    # be solved, ig
+    "FIX001",
+    "FIX002",
+    "FIX003",
+    "FIX004",  # hacks!
+    "ICN001",  # why?
+    "ICN002",  # maybe select? idk
+    "ICN003",  # this ignore 100%
+    "LOG015",
+    "INP001",
+    "PIE796",  # enum member aliases are allowed
+    "PYI001",
+]
 
 [tool.coverage.run]
 omit = [
