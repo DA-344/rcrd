@@ -241,12 +241,7 @@ class ProtocolMeta(type):
             raise RuntimeError(
                 "Protocols that are checked must be marked with the checkable_protocol decorator"
             )
-
-        other = _iter_proto_names(subclass)
-        for name in _iter_proto_names(self):
-            if name not in other:
-                return False
-        return True
+        return self in subclass.__bases__
 
 
 class Protocol(metaclass=ProtocolMeta):
@@ -262,7 +257,7 @@ class Protocol(metaclass=ProtocolMeta):
 # who the fuck decided Protocols with non-method attributes are
 # not runtime-checkable.
 def checkable_protocol(cls: type[C]) -> type[C]:
-    if not issubclass(cls, Protocol):
+    if Protocol not in cls.__bases__:
         raise TypeError(f"expected a Protocol, got {cls}")
     cls.__runtime_checkable__ = True
     return cls
