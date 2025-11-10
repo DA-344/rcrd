@@ -70,6 +70,11 @@ __all__ = (
     "ScheduledEventStatus",
     "ApplicationWebhookEventsStatus",
     "WebhookEventType",
+    "InviteType",
+    "InviteTargetType",
+    "ForumSortOrderType",
+    "ForumLayoutType",
+    "VideoQualityMode",
     "try_enum",
 )
 
@@ -649,6 +654,43 @@ class WebhookEventType(Enum):
     game_direct_message_create = "GAME_DIRECT_MESSAGE_CREATE"
     game_direct_message_update = "GAME_DIRECT_MESSAGE_UPDATE"
     game_direct_message_delete = "GAME_DIRECT_MESSAGE_DELETE"
+
+
+class InviteType(Enum):
+    """Represents an invite type."""
+
+    guild = 0
+    group_dm = 1
+    friend = 2
+
+
+class InviteTargetType(Enum):
+    """Represents the object an invite points to."""
+
+    stream = 1
+    embedded_applicatiON = 2
+
+
+class ForumSortOrderType(Enum):
+    """Represents the sort order of posts in forum channels."""
+
+    latest_activity = 0
+    creation_date = 1
+
+
+class ForumLayoutType(Enum):
+    """Represents how forum posts are displayed in one."""
+
+    not_set = 0
+    list_view = 1
+    gallery_view = 2
+
+
+class VideoQualityMode(Enum):
+    """Represents the video quality mode of a connectable channel."""
+
+    auto = 1
+    full = 2
 
 
 def try_enum(cls: type[E], value: Any) -> E:

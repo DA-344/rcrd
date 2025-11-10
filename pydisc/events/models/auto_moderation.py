@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 from pydisc.enums import AutoModTriggerType, try_enum
 from pydisc.utils import _get_snowflake
 
-from .core import EventModel, _RichGetterModel
+from .core import EventModel
 
 __all__ = (
     "AutoModRuleCreate",
@@ -43,16 +43,15 @@ if TYPE_CHECKING:
     from pydisc.auto_moderation import AutoModRule
     from pydisc.cache._types import CacheProtocol
 
-    class _AutoModEventProxy(_RichGetterModel, AutoModRule):
+    class _AutoModEventProxy(EventModel, AutoModRule):
         data: AutoModRule
 
-else:
 
-    class _AutoModEventProxy(_RichGetterModel):
-        def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
-            from pydisc.auto_moderation import AutoModRule
+class _AutoModEventProxy(EventModel):
+    def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
+        from pydisc.auto_moderation import AutoModRule
 
-            self.data = AutoModRule(data, cache)
+        self.data: AutoModRule = AutoModRule(data, cache)
 
 
 AutoModRuleCreate = _AutoModEventProxy

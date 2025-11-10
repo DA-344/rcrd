@@ -112,21 +112,24 @@ class ScheduledEvent(Hashable):
 
         if self.creator_id is None:
             self.creator = self._cache.get_user(user_id)
-            if self.creator is not None and user is not None:
-                self.creator._update(user)
-            elif self.creator is None and user is not None:
+            if self.creator is None and user is not None:
                 self.creator = User(user, self._cache)
-                self._cache.store_user(user)
         else:
             self.creator = self._cache.get_user(self.creator_id)
-            if user is not None and self.creator is not None:
-                self.creator._update(user)
+            if user is not None and self.creator is None:
+                self.creator = User(user, self._cache)
 
         self.user_count = data.get("user_count")
         self._image = data.get("image")
         self.recurrence_rule = ScheduledEventRecurrenceRule.from_dict(
             data.get("recurrence_rule")
         )
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None, cache: CacheProtocol) -> ScheduledEvent | None:
+        if data is None:
+            return None
+        return ScheduledEvent(data, cache)
 
 
 class ScheduledEventEntityMetadata:

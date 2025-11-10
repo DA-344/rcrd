@@ -48,7 +48,7 @@ C = TypeVar("C", int, str, float)
 
 
 def get_args(annotation: Any) -> tuple[Any, ...]:
-    cache = {}
+    cache: dict[str, Any] = {}
     if isinstance(annotation, str):
         annotation = resolve_annotation(annotation, globals(), locals(), cache)
     return _get_args(annotation)
@@ -96,7 +96,7 @@ def handle_literal(
         choices, rtyp = handle_enum(base, args, param)
     elif base in (str, int, float):
         rtyp = CommandOptionType.from_type(base)
-        choices = []
+        choices: list[Choice[Any]] = []
 
         for ch in args:
             choices.append(
@@ -280,7 +280,7 @@ class Option:
         required = data.get("required")
         description = data["description"]
 
-        choices = None
+        choices: list[Choice[Any]] | None = None
         if choices_data := data.get("choices"):
             choices = [Choice.from_dict(chd) for chd in choices_data]
 

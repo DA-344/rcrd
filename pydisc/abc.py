@@ -26,14 +26,15 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .asset import Asset
 from .color import Color
-from .enums import ChannelType
+from .enums import ChannelType, VideoQualityMode, try_enum
 from .flags import MessageFlags, PublicUserFlags
 from .http import handle_message_parameters
 from .missing import MISSING, MissingOr
+from .managers import ChannelTypingManager
 from .utils import Protocol, checkable_protocol, snowflake_to_time
 
 if TYPE_CHECKING:
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from .message import Message, MessageReference, PartialMessage
     from .poll import Poll
     from .user import AvatarDecoration, PrimaryGuild, User as FullUser
+    from .channels.voice import VoiceRTCRegion
 
 __all__ = (
     "Snowflake",
@@ -210,6 +212,7 @@ class Messageable(Protocol):
         poll: MissingOr[Poll] = MISSING,
         silent: MissingOr[bool] = MISSING,
     ) -> Message:
+        """Sends a message to this channel."""
         if reference is not MISSING:
             reference = reference.to_reference()
 
@@ -244,3 +247,65 @@ class Messageable(Protocol):
             data = await http.send_message(channel.id, params=params)
 
         return self._cache._create_message(data)
+
+    def typing(self) -> ChannelTypingManager:
+        """Sends a typing indicator to this channel.
+
+        You have multiple ways to use this function:
+
+        .. code-block:: python3
+
+            # 1 - as a coroutine
+
+            ...
+            await channel.typing()
+            ...
+
+            # 2 - as an async context manager
+            async with typing():
+                # stuff
+
+        In a context manager, the library keeps triggering typings on the channel every
+        certain interval, if you wish to change it, you can do the following:
+
+        .. code-block:: python3
+
+            async with typing().set_delay(3):  # changes the interval with set_delay to 3 seconds
+                # stuff
+
+        Once you are inside the context manager, you are not allowed to change the interval anymore.
+
+        .. warning::
+
+            By default, the delay is set to 5 seconds. Typing indicators die after 10 seconds if no other
+            typing indicator was sent.
+        """
+        return ChannelTypingManager(self)
+
+
+@checkable_protocol
+class Connectable(Protocol):
+    """An abstract base class that defines connectable channels.
+
+    In order to connect to a voice channel, you should install ``pydisc[voice]``.
+    """
+
+    bitrate: int
+    """The voice connection's bitrate."""
+    user_limit: int | None
+    """The maximum users allowed to be connected concurrently. Moderators can bypass this."""
+    rtc_region: VoiceRTCRegion | None
+    """The RTC region of this channel, when it is ``None``, then it is determined
+    automatically when the first user connects.
+    """
+    video_quality_mode: VideoQualityMode
+    """The video quality mode."""
+
+    def _update(self, data: dict[str, Any]) -> None:
+        self.bitrate = data["bitrate"]
+        self.user_limit = data.get("user_limit")
+
+        from pydisc.channels.voice import VoiceRTCRegion
+        self.rtc_region = VoiceRTCRegion.from_dict(data.get("rtc_region"))
+
+        self.video_quality_mode = try_enum(VideoQualityMode, data.get("video_quality_mode", 1))

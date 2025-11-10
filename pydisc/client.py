@@ -261,5 +261,15 @@ class Client(Generic[C]):
         self._closing_task = None
         self.http.clear()
 
+    async def delete_invite(self, code: str, /, *, reason: str | None = None) -> None:
+        """Deletes an invite.
+
+        If the invite is for a guild channel, you must have the :attr:`Permissions.manage_channels`
+        permission in it. If the invite is for a guild, you must have the :attr:`Permissions.manage_guild`
+        permission in it.
+        """
+        http = self.http
+        await http.delete_invite(code, reason=reason)
+
     def _create_message_(self, data: dict[str, Any]) -> Message:
         return Message(data, self.cache)

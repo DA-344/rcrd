@@ -124,7 +124,6 @@ ignore = [
     "A005",
     "A006",
     "C400",
-    "C201",
     "C402",
     "CPY001",
     "DTZ006",
@@ -186,6 +185,7 @@ reportIncompatibleMethodOverride = false
 reportUnusedFunction = false
 reportConstantRedefinition = false
 reportRedeclaration = false
+reportUnnecessaryContains = false
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 

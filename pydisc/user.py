@@ -203,8 +203,7 @@ class ClientUser(User):
         client = self._cache.client
         http = client.http
         data = await http.edit_current_user(payload)
-        self._update(data)
-        return self
+        return ClientUser(data, self._cache)
 
 
 class AvatarDecoration:

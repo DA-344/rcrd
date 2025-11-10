@@ -31,7 +31,6 @@ if TYPE_CHECKING:
 
 __all__ = (
     "EventModel",
-    "_RichGetterModel",
 )
 
 
@@ -50,14 +49,6 @@ class EventModel:
 
         This should return the self instance.
 
-        You should not manually call this, as it is called by the library.
+        You should **not** manually call this, as it is called by the library.
         """
         return self
-
-
-class _RichGetterModel(EventModel):
-    data: Any
-    """The data of this event."""
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.data, name)

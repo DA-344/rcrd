@@ -114,9 +114,10 @@ class CacheProtocol(Protocol):
     def _create_user(self, data: dict[str, Any]) -> User:
         from pydisc.user import User
 
-        obj = User(data, self)
-        self.store_user(obj)
-        return obj
+        ret = User(data, self)
+        if self.get_user(ret.id) is None:
+            self.store_user(ret)
+        return ret
 
     def _create_message(self, data: dict[str, Any]) -> Message:
         from pydisc.message import Message
@@ -136,6 +137,7 @@ class CacheProtocol(Protocol):
 
     def remove_command(self, name: str, /) -> Command | Group | ContextMenu | None:
         """Removes a command from the cache."""
+        raise NotImplementedError
 
     def get_channel(self, id: int | None, /) -> abc.Channel | None:
         """Gets a channel from the cache."""

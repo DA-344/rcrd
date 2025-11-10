@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 from .abc import Snowflake
 from .asset import Asset
-from .flags import MemberFlags, PublicUserFlags
+from .flags import MemberFlags, PublicUserFlags, Permissions
 from .mixins import Hashable
 from .object import Object
 from .role import Role
@@ -155,9 +155,6 @@ class Member(PartialMember, Hashable):
 
         if self.user is None:  # type: ignore
             self.user = User(user_data, cache)
-            cache.store_user(self.user)
-        else:
-            self.user._update(user_data)
 
         self.nick: str | None = data.get("nick")
         """The nickname of the user in this guild."""
@@ -228,7 +225,13 @@ class Member(PartialMember, Hashable):
 
     @property
     def guild(self) -> Guild:
+        """The guild this member is from."""
         return self._guild
+
+    @property
+    def voice_state(self) -> VoiceState | None:
+        """Returns the voice state of this member."""
+        return self.guild._voice_states_.get(self.id)
 
     @property
     def id(self) -> int:
@@ -350,6 +353,16 @@ class Member(PartialMember, Hashable):
 
     def is_partial(self) -> bool:
         return False
+
+    @property
+    def permissions(self) -> Permissions:
+        """Returns the permissions of this member."""
+        return Permissions(self._permissions)
+
+    @property
+    def flags(self) -> MemberFlags:
+        """Returns the flags of this member."""
+        return MemberFlags(self._flags)
 
 
 class VoiceState:

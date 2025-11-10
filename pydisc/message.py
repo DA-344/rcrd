@@ -128,14 +128,7 @@ class PartialMessage(Hashable):
             cache=self._cache,
         ) as params:
             data = await http.edit_message(self.id, channel.id, params=params)
-
-        if cached := cache.get_message(self.id):
-            cached._update(data)
-            return cached
-
-        ret = Message(data, self._cache)
-        cache.store_message(ret)
-        return ret
+        return Message(data, cache)
 
     async def reply(
         self,
@@ -185,14 +178,7 @@ class PartialMessage(Hashable):
             cache=self._cache,
         ) as params:
             data = await http.send_message(channel.id, params=params)
-
-        if cached := cache.get_message(self.id):
-            cached._update(data)
-            return cached
-
-        ret = Message(data, self._cache)
-        cache.store_message(ret)
-        return ret
+        return Message(data, cache)
 
     def is_reference(self) -> bool:
         """Whether this message is a reference to another message, used for replying to messages
@@ -390,10 +376,6 @@ class Message(PartialMessage):
 
         if self.thread is None:
             self.thread = Thread.from_dict(thread, cache)
-            cache.store_thread(self.thread)
-        else:
-            if thread:
-                self.thread._update(thread)
 
         self.components: list[Component] = [
             _pd_to_component(c, cache) for c in data.get("components", [])
@@ -488,16 +470,16 @@ class Message(PartialMessage):
             ),
             (
                 "components",
-                lambda cs: [_pd_to_component(c, self._cache) for c in (cs or [])],
-            ),  # type: ignore
+                lambda cs: [_pd_to_component(c, self._cache) for c in (cs or [])],  # type: ignore
+            ),
             ("role_subscription_data", RoleSubscriptionData.from_dict),
             ("sticker_items", partial(StickerItem.from_dict_array, cache=self._cache)),
             (
                 "interaction",
                 partial(
-                    MessageInteraction.from_dict, cache=self._cache, guild=self.guild
+                    MessageInteraction.from_dict, cache=self._cache, guild=self.guild  # type: ignore
                 ),
-            ),  # type: ignore
+            ),
             ("stickers", partial(Sticker.from_dict_array, cache=self._cache)),
             ("poll", partial(Poll.from_dict, message=self)),
             ("call", partial(MessageCall.from_dict, cache=self._cache)),
@@ -507,8 +489,8 @@ class Message(PartialMessage):
                 # old reference object
                 if key == "referenced_message":
                     setattr(
-                        self, key, factory(data[key], reference=self.message_reference)
-                    )  # type: ignore
+                        self, key, factory(data[key], reference=self.message_reference)  # type: ignore
+                    )
                 else:
                     setattr(self, key, factory(data[key]))  # type: ignore
 
@@ -785,7 +767,6 @@ class MessageInteractionMetadata(Hashable):
         """The user that triggered the interaction."""
         if cached_user := cache.get_user(self.user.id):
             self.user = cached_user
-            self.user._update(data["user"])
 
         self._integration_owners: dict[int, int] = {
             int(k): int(v)
@@ -811,11 +792,6 @@ class MessageInteractionMetadata(Hashable):
         """
         if self.target_user is None:
             self.target_user = User.from_dict(target_user, cache)
-            if self.target_user:
-                cache.store_user(self.target_user)
-        else:
-            if target_user:
-                self.target_user._update(target_user)
 
         self.target_message_id: int | None = _get_snowflake("target_message_id", data)
         """The message ID the command was executed on. In case :attr:`type` is :attr:`InteractionType.command`
@@ -892,7 +868,6 @@ class MessageInteraction(Hashable):
 
         if cached_user := cache.get_user(self.user.id):
             self.user = cached_user
-            self.user._update(user)
 
         member: dict[str, Any] | None = data.get("member")
         member_id: int | None = _get_snowflake("id", member or {})
@@ -904,17 +879,14 @@ class MessageInteraction(Hashable):
 
         if self.member is None:
             self.member = PartialMember.from_dict(member, cache, guild)
-        else:
-            if member:
-                self.member._update(member, guild)
 
     @classmethod
     def from_dict(
         cls, data: dict[str, Any] | None, cache: CacheProtocol, guild: Guild | None
-    ) -> MessageInteraction | None:
+    ) -> MessageInteraction | None:  # pyright: ignore[reportDeprecated]
         if data is None:
             return None
-        return MessageInteraction(data, cache, guild)
+        return MessageInteraction(data, cache, guild)  # pyright: ignore[reportDeprecated]
 
 
 class MessageActivity:

@@ -99,7 +99,6 @@ class StickerItem(Hashable):
         http = client.http
         data = await http.get_sticker(self.id)
         sticker = Sticker(data, self._cache)
-        self._cache.store_sticker(sticker)
         return sticker
 
     @classmethod
@@ -136,11 +135,6 @@ class Sticker(StickerItem):
         """The user that created this sticker."""
         if self.user is None:
             self.user = User.from_dict(user, cache)
-            if self.user:
-                cache.store_user(self.user)
-        else:
-            if user:
-                self.user._update(user)
 
         self.sort_value: int | None = data.get("sort_value")
         """The stickers sort order within its packet. Only applicable if :meth:`is_standard`

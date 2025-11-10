@@ -40,6 +40,7 @@ __all__ = (
     "ActivityFlags",
     "MemberFlags",
     "ApplicationFlags",
+    "InviteFlags",
 )
 
 
@@ -686,3 +687,9 @@ class ApplicationFlags(Flag):
     gateway_message_content = 1 << 18
     gateway_message_content_limited = 1 << 19
     application_command_badge = 1 << 23
+
+
+class InviteFlags(Flag):
+    """Represents an invite's flags."""
+
+    guest_invite = 1 << 0

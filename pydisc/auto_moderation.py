@@ -24,6 +24,7 @@ DEALINGS IN THE SOFTWARE.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import datetime
 from typing import TYPE_CHECKING, Any, Literal, overload
 
@@ -293,9 +294,32 @@ class AutoModAction:
             )
         return AutoModAction(type=typ)
 
+    @classmethod
+    def from_dict_array(cls, data: list[dict[str, Any]] | None) -> list[AutoModAction]:
+        if not data:
+            return []
+        return [cls.from_dict(d) for d in data]
+
 
 class PartialAutoModRule:
     """Represents a partial auto moderation rule."""
+
+    name: str
+    """The name of the auto mod rule."""
+    event_type: AutoModEventType
+    """The event that triggers this auto mod rule."""
+    trigger_type: AutoModTriggerType
+    """The trigger filter for this auto mod rule."""
+    trigger_metadata: AutoModTriggerMetadata | None
+    """The trigger extra data filtering."""
+    actions: list[AutoModAction]
+    """The list of actions done when the auto mod rule is fully triggered."""
+    enabled: bool
+    """Whether this auto mod rule is enabled."""
+    exempt_role_ids: set[int]
+    """The set of exempt role IDs of this auto mod rule."""
+    exempt_channel_ids: set[int]
+    """The set of exempt channel IDs of this auto mod rule."""
 
     def __init__(
         self,
@@ -304,27 +328,19 @@ class PartialAutoModRule:
         event_type: AutoModEventType,
         trigger_type: AutoModTriggerType,
         trigger_metadata: AutoModTriggerMetadata | None,
-        actions: list[AutoModAction],
+        actions: Sequence[AutoModAction],
         enabled: bool = False,
-        exempt_role_ids: MissingOr[list[abc.Snowflake]] = MISSING,
-        exempt_channel_ids: MissingOr[list[abc.Snowflake]] = MISSING,
+        exempt_role_ids: MissingOr[Sequence[abc.Snowflake]] = MISSING,
+        exempt_channel_ids: MissingOr[Sequence[abc.Snowflake]] = MISSING,
     ) -> None:
-        self.name: str = name
-        """The name of the auto mod rule."""
-        self.event_type: AutoModEventType = event_type
-        """The event that triggers this auto mod rule."""
-        self.trigger_type: AutoModTriggerType = trigger_type
-        """The trigger filter for this auto mod rule."""
-        self.trigger_metadata: AutoModTriggerMetadata | None = trigger_metadata
-        """The trigger extra data filtering."""
-        self.actions: list[AutoModAction] = actions
-        """The list of actions done when the auto mod is fully triggered."""
-        self.enabled: bool = enabled
-        """Whether this auto mod rule is enabled."""
-        self.exempt_role_ids: set[int] = {r.id for r in exempt_role_ids or []}
-        """The set of exempt role IDs of this auto mod rule."""
-        self.exempt_channel_ids: set[int] = {c.id for c in exempt_channel_ids or []}
-        """The set of exempt channel IDs of this auto mod rule."""
+        self.name = name
+        self.event_type = event_type
+        self.trigger_type = trigger_type
+        self.trigger_metadata = trigger_metadata
+        self.actions = list(actions)
+        self.enabled = enabled
+        self.exempt_role_ids = {r.id for r in exempt_role_ids or []}
+        self.exempt_channel_ids = {c.id for c in exempt_channel_ids or []}
 
     def is_exempt(self, object: abc.Snowflake, /) -> bool:
         """Whether ``object`` is exempt of this auto mod rule."""
@@ -360,6 +376,13 @@ class PartialAutoModRule:
 class AutoModRule(PartialAutoModRule, Hashable):
     """Represents an auto moderation rule from a guild."""
 
+    guild_id: int
+    """The guild ID this auto mod rule is bound to."""
+    id: int
+    """The ID of this rule."""
+    creator_id: int
+    """The ID of the user that created this rule."""
+
     def __init__(self, data: dict[str, Any], cache: CacheProtocol) -> None:
         self._cache: CacheProtocol = cache
         super().__init__(
@@ -372,19 +395,46 @@ class AutoModRule(PartialAutoModRule, Hashable):
             actions=[AutoModAction.from_dict(a) for a in data["actions"]],
             enabled=data["enabled"],
             exempt_role_ids=list(
-                map(lambda i: Object(id=int(i), type=Channel), data["exempt_roles"])
+                map(lambda i: Object(id=int(i), type=Role), data["exempt_roles"])
             ),
             exempt_channel_ids=list(
                 map(lambda i: Object(id=int(i), type=Channel), data["exempt_channels"])
             ),
         )
 
-        self.guild_id: int = int(data["guild_id"])
-        """The guild ID the auto mod rule is part from."""
-        self.id: int = int(data["id"])
-        """The ID of this rule."""
-        self.creator_id: int = int(data["creator_id"])
-        """The ID of the user that created this rule."""
+        self.guild_id = int(data["guild_id"])
+        self.id = int(data["id"])
+        self.creator_id = int(data["creator_id"])
+
+    def _update(self, data: dict[str, Any]) -> None:
+        for key in ("name", "enabled"):
+            if key in data:
+                setattr(self, key, data[key])
+
+        for key in ("guild_id", "creator_id"):
+            if key in data:
+                setattr(self, key, int(data[key]))
+
+        for key, enum_cls in (
+            ("event_type", AutoModEventType),
+            ("trigger_type", AutoModTriggerType),
+        ):
+            if key in data:
+                setattr(self, key, try_enum(enum_cls, data[key]))
+
+        for key, attr, typ in (
+            ("exempt_roles", "exempt_role_ids", Role),
+            ("exempt_channels", "exempt_channel_ids", Channel),
+        ):
+            if key in data:
+                setattr(self, attr, map(lambda i: Object(id=int(data[i]), type=typ), data[key]))
+
+        for key, factory in (
+            ("actions", AutoModAction.from_dict_array),
+            ("trigger_metadata", AutoModTriggerMetadata.from_dict),
+        ):
+            if key in data:
+                setattr(self, key, factory(data[key]))
 
     def is_partial(self) -> bool:
         return False
@@ -416,3 +466,46 @@ class AutoModRule(PartialAutoModRule, Hashable):
             None, {self.guild.get_channel(c) for c in self.exempt_channel_ids}
         )
         return list(channels)
+
+    async def delete(self, *, reason: str | None = None) -> None:
+        """Deletes this auto mod rule."""
+
+        client = self._cache.client
+        http = client.http
+        await http.delete_auto_mod_rule(self.guild_id, self.id, reason=reason)
+
+    async def edit(
+        self,
+        *,
+        name: MissingOr[str] = MISSING,
+        event_type: MissingOr[AutoModEventType] = MISSING,
+        trigger_metadata: MissingOr[AutoModTriggerMetadata] = MISSING,
+        actions: MissingOr[Sequence[AutoModAction]] = MISSING,
+        enabled: MissingOr[bool] = MISSING,
+        exempt_role_ids: MissingOr[Sequence[abc.Snowflake]] = MISSING,
+        exempt_channel_ids: MissingOr[Sequence[abc.Snowflake]] = MISSING,
+        reason: str | None = None,
+    ) -> AutoModRule:
+        """Edits this auto mod rule."""
+
+        payload: dict[str, Any] = {}
+
+        if name is not MISSING:
+            payload["name"] = name
+        if event_type is not MISSING:
+            payload["event_type"] = event_type.value
+        if trigger_metadata is not MISSING:
+            payload["trigger_metadata"] = trigger_metadata.to_dict(self.trigger_type)
+        if actions is not MISSING:
+            payload["actions"] = [a.to_dict() for a in actions]
+        if enabled is not MISSING:
+            payload["enabled"] = enabled
+        if exempt_role_ids is not MISSING:
+            payload["exempt_roles"] = [r.id for r in exempt_role_ids]
+        if exempt_channel_ids is not MISSING:
+            payload["exempt_channels"] = [c.id for c in exempt_channel_ids]
+
+        client = self._cache.client
+        http = client.http
+        data = await http.edit_auto_mod_rule(self.guild_id, self.id, payload=payload, reason=reason)
+        return AutoModRule(data, self._cache)

@@ -125,12 +125,8 @@ class ApplicationInfo(Hashable):
         self.bot = cache.get_user(
             _get_snowflake("id", bot_data or {})
         )
-
         if self.bot is None:
             self.bot = PartialUser.from_dict(bot_data, cache)
-        else:
-            if bot_data is not None:
-                self.bot._update(bot_data)
 
         self.terms_of_service_url = data.get("terms_of_service_url")
         self.privacy_policy_url = data.get("privacy_policy_url")
@@ -143,9 +139,6 @@ class ApplicationInfo(Hashable):
         guild_data = data.get("guild")
         if self.guild is None:
             self.guild = PartialGuild.from_dict(guild_data, cache)
-        else:
-            if guild_data is not None:
-                self.guild._update(guild_data)
 
         self.primary_sku_id = _get_snowflake("primary_sku_id", data)
         self.slug = data.get("slug")
@@ -305,8 +298,7 @@ class ApplicationInfo(Hashable):
             payload["flags"] = flags.value
 
         data = await self._cache.client.http.edit_current_application(payload=payload)
-        self._update(data)
-        return self
+        return ApplicationInfo(data, self._cache)
 
 
 class ApplicationInstallParams:

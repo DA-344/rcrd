@@ -25,6 +25,7 @@ DEALINGS IN THE SOFTWARE.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import logging
 import sys
 from collections.abc import Coroutine, Iterable, Sequence
@@ -692,3 +693,382 @@ class RESTHandler:
             "/applications/@me",
         )
         return self.request(route, json=payload)
+
+    # auto mod
+
+    def list_auto_mod_rules(self, guild_id: int) -> Coro[list[dict[str, Any]]]:
+        route = Route(
+            "GET",
+            "/guilds/{guild_id}/auto-moderation/rules",
+            guild_id=guild_id,
+        )
+        return self.request(route)
+
+    def get_auto_mod_rule(self, guild_id: int, rule_id: int) -> Coro[dict[str, Any]]:
+        route = Route(
+            "GET",
+            "/guilds/{guild_id}/auto-moderation/rules/{rule_id}",
+            guild_id=guild_id,
+            rule_id=rule_id,
+        )
+        return self.request(route)
+
+    def create_auto_mod_rule(self, guild_id: int, *, payload: dict[str, Any], reason: str | None = None) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/guilds/{guild_id}/auto-moderation/rules",
+            guild_id=guild_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    def edit_auto_mod_rule(
+        self,
+        guild_id: int,
+        rule_id: int,
+        *,
+        payload: dict[str, Any],
+        reason: str | None = None,
+    ) -> Coro[dict[str, Any]]:
+        route = Route(
+            "PATCH",
+            "/guilds/{guild_id}/auto-moderation/rules/{rule_id}",
+            guild_id=guild_id,
+            rule_id=rule_id,
+        )
+        return self.request(
+            route,
+            json=payload,
+            reason=reason,
+        )
+
+    def delete_auto_mod_rule(self, guild_id: int, rule_id: int, *, reason: str | None = None) -> Coro[None]:
+        route = Route(
+            "DELETE",
+            "/guilds/{guild_id}/auto-moderation/rules/{rule_id}",
+            guild_id=guild_id,
+            rule_id=rule_id,
+        )
+        return self.request(route, reason=reason)
+
+    # emoji
+
+    def list_guild_emojis(self, guild_id: int) -> Coro[list[dict[str, Any]]]:
+        route = Route(
+            "GET",
+            "/guilds/{guild_id}/emojis",
+            guild_id=guild_id,
+        )
+        return self.request(route)
+
+    def get_guild_emoji(self, guild_id: int, emoji_id: int) -> Coro[dict[str, Any]]:
+        route = Route(
+            "GET",
+            "/guilds/{guild_id}/emojis/{emoji_id}",
+            guild_id=guild_id,
+            emoji_id=emoji_id,
+        )
+        return self.request(route)
+
+    def create_guild_emoji(self, guild_id: int, *, payload: dict[str, Any], reason: str | None = None) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/guilds/{guild_id}/emojis",
+            guild_id=guild_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    def edit_guild_emoji(self, guild_id: int, emoji_id: int, *, payload: dict[str, Any], reason: str | None = None) -> Coro[dict[str, Any]]:
+        route = Route(
+            "PATCH",
+            "/guilds/{guild_id}/emojis/{emoji_id}",
+            guild_id=guild_id,
+            emoji_id=emoji_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    def delete_guild_emoji(self, guild_id: int, emoji_id: int, *, reason: str | None = None) -> Coro[None]:
+        route = Route(
+            "DELETE",
+            "/guilds/{guild_id}/emojis/{emoji_id}",
+            guild_id=guild_id,
+            emoji_id=emoji_id,
+        )
+        return self.request(route, reason=reason)
+
+    def list_application_emojis(self, app_id: int) -> Coro[list[dict[str, Any]]]:
+        ...
+
+    # channels
+
+    def start_thread_without_message(self, channel_id: int, payload: dict[str, Any], *, reason: str | None = None) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/threads",
+            channel_id=channel_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    def start_thread_with_message(self, channel_id: int, message_id: int, payload: dict[str, Any], *, reason: str | None = None) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/messages/{message_id}/threads",
+            channel_id=channel_id,
+            message_id=message_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    def edit_channel_permissions(
+        self,
+        channel_id: int,
+        object_id: int,
+        payload: dict[str, Any],
+        *,
+        reason: str | None = None,
+    ) -> Coro[None]:
+        route = Route(
+            "PUT",
+            "/channels/{channel_id}/permissions/{object_id}",
+            channel_id=channel_id,
+            object_id=object_id,
+        )
+        return self.request(
+            route,
+            json=payload,
+            reason=reason,
+        )
+
+    def delete_channel_permission(
+        self,
+        channel_id: int,
+        object_id: int,
+        *,
+        reason: str | None = None,
+    ) -> Coro[None]:
+        route = Route(
+            "DELETE",
+            "/channels/{channel_id}/permissions/{object_id}",
+            channel_id=channel_id,
+            object_id=object_id,
+        )
+        return self.request(route, reason=reason)
+
+    def follow_announcement_channel(
+        self,
+        channel_id: int,
+        destination: int,
+        *,
+        reason: str | None = None,
+    ) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/followers",
+            channel_id=channel_id,
+        )
+
+        payload = {
+            "webhook_channel_id": destination,
+        }
+
+        return self.request(route, json=payload, reason=reason)
+
+    def trigger_typing(self, channel_id: int) -> Coro[None]:
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/typing",
+            channel_id=channel_id,
+        )
+        return self.request(route)
+
+    # threads
+
+    def list_public_archived_threads(
+        self,
+        channel_id: int,
+        *,
+        before: datetime.datetime | None = None,
+        limit: int | None = None,
+    ) -> Coro[dict[str, Any]]:
+        params = {}
+
+        if before is not None:
+            params["before"] = int(before.timestamp())
+        if limit is not None:
+            params["limit"] = limit
+
+        route = Route(
+            "GET",
+            "/channels/{channel_id}/threads/archived/public",
+            channel_id=channel_id,
+        )
+        return self.request(route, params=params)
+
+    def list_private_archived_threads(
+        self,
+        channel_id: int,
+        *,
+        before: datetime.datetime | None = None,
+        limit: int | None = None,
+    ) -> Coro[dict[str, Any]]:
+        params = {}
+
+        if before is not None:
+            params["before"] = int(before.timestamp())
+        if limit is not None:
+            params["limit"] = limit
+
+        route = Route(
+            "GET",
+            "/channels/{channel_id}/threads/archived/private",
+            channel_id=channel_id,
+        )
+        return self.request(route, params=params)
+
+    def list_joined_public_threads(
+        self,
+        channel_id: int,
+        *,
+        before: datetime.datetime | None = None,
+        limit: int | None = None,
+    ) -> Coro[dict[str, Any]]:
+        params = {}
+
+        if before is None:
+            params["before"] = before
+        if limit is None:
+            params["limit"] = limit
+
+        route = Route(
+            "GET",
+            "/channels/{channel_id}/users/@me/threads/archived/public",
+            channel_id=channel_id,
+        )
+        return self.request(route, params=params)
+
+    def list_joined_private_threads(
+        self,
+        channel_id: int,
+        *,
+        before: datetime.datetime | None = None,
+        limit: int | None = None,
+    ) -> Coro[dict[str, Any]]:
+        params = {}
+
+        if before is None:
+            params["before"] = before
+        if limit is None:
+            params["limit"] = limit
+
+        route = Route(
+            "GET",
+            "/channels/{channel_id}/users/@me/threads/archived/private",
+            channel_id=channel_id,
+        )
+        return self.request(route, params=params)
+
+    # invites
+
+    def delete_invite(self, code: str, *, reason: str | None = None) -> Coro[None]:
+        route = Route(
+            "DELETE",
+            "/invites/{code}",
+            code=code,
+        )
+        return self.request(route, reason=reason)
+
+    def get_channel_invites(self, channel_id: int) -> Coro[list[dict[str, Any]]]:
+        route = Route(
+            "GET",
+            "/channels/{channel_id}/invites",
+            channel_id=channel_id,
+        )
+        return self.request(route)
+
+    def create_channel_invite(self, channel_id: int, payload: dict[str, Any], *, reason: str | None = None) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/invites",
+            channel_id=channel_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    # soundboard
+
+    def send_soundboard_sound(
+        self,
+        channel_id: int,
+        sound_id: int,
+        guild_id: int | None,
+    ) -> Coro[dict[str, Any]]:
+        payload = {"sound_id": sound_id}
+        if guild_id:
+            payload["source_guild_id"] = guild_id
+
+        route = Route(
+            "POST",
+            "/channels/{channel_id}/send-soundboard-sound",
+            channel_id=channel_id,
+        )
+        return self.request(route, json=payload)
+
+    def list_default_soundboard_sounds(self) -> Coro[list[dict[str, Any]]]:
+        route = Route(
+            "GET",
+            "/soundboard-default-sounds",
+        )
+        return self.request(route)
+
+    def list_guild_soundboard_sounds(self, guild_id: int) -> Coro[dict[str, Any]]:
+        route = Route(
+            "GET",
+            "/guilds/{guild_id}/soundboard-sounds",
+            guild_id=guild_id,
+        )
+        return self.request(route)
+
+    def get_guild_soundboard_sound(self, guild_id: int, sound_id: int) -> Coro[dict[str, Any]]:
+        route = Route(
+            "GET",
+            "/guilds/{guild_id}/soundboard-sounds/{sound_id}",
+            guild_id=guild_id,
+            sound_id=sound_id,
+        )
+        return self.request(route)
+
+    def create_guild_soundboard_sound(
+        self,
+        guild_id: int,
+        payload: dict[str, Any],
+        *,
+        reason: str | None = None,
+    ) -> Coro[dict[str, Any]]:
+        route = Route(
+            "POST",
+            "/guilds/{guild_id}/soundboard-sounds",
+            guild_id=guild_id,
+        )
+        return self.request(route, reason=reason, json=payload)
+
+    def modify_guild_soundboard_sound(
+        self,
+        guild_id: int,
+        sound_id: int,
+        payload: dict[str, Any],
+        *,
+        reason: str | None = None,
+    ) -> Coro[dict[str, Any]]:
+        route = Route(
+            "PATCH",
+            "/guilds/{guild_id}/soundboard-sounds/{sound_id}",
+            guild_id=guild_id,
+            sound_id=sound_id,
+        )
+        return self.request(route, json=payload, reason=reason)
+
+    def delete_guild_soundboard_sound(self, guild_id: int, sound_id: int, *, reason: str | None = None) -> Coro[None]:
+        route = Route(
+            "DELETE",
+            "/guilds/{guild_id}/soundboard-sounds/{sound_id}",
+            guild_id=guild_id,
+            sound_id=sound_id,
+        )
+        return self.request(route, reason=reason)

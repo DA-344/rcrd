@@ -24,16 +24,17 @@ DEALINGS IN THE SOFTWARE.
 
 from __future__ import annotations
 
-import asyncio
+from collections.abc import Sequence
 import re
 from typing import TYPE_CHECKING, Any
 
-from .mixins import Hashable
 from .utils import _get_snowflake
+from .missing import MissingOr, MISSING
 
 if TYPE_CHECKING:
     from .cache._types import CacheProtocol
     from .user import User
+    from .guild import Guild
 
 CUSTOM_EMOJI_PATTERN = re.compile(
     r"<?(?:(?P<animated>a)?:)?(?P<name>[A-Za-z0-9\_]+):(?P<id>[0-9]{13,20})>?"
@@ -42,82 +43,44 @@ CUSTOM_EMOJI_PATTERN = re.compile(
 __all__ = ("Emoji",)
 
 
-class Emoji(Hashable):
-    """Represents a Discord emoji.
-
-    Emojis can be constructed either via initializing this
-    and providing an ``id``, ``name``, and an optionally ``animated``
-    flag, or by using ``Emoji.from_str`` and letting the library parse the emoji name for you.
+class PartialEmoji:
+    """Represents a partial emoji.
     """
+
+    id: int | None
+    """The ID of the emoji."""
+    name: str
+    """The name of the emoji."""
+    animated: bool
+    """Whether this emoji is animated."""
+    _cache: CacheProtocol | None
 
     def __init__(
         self,
         name: str,
         *,
-        id: int | None = None,
         animated: bool = False,
+        id: int | None = None,
     ) -> None:
-        self.id: int | None = id
-        """The ID of this emoji."""
-        self.name: str = name
-        """The name of this emoji."""
-        self.animated: bool = animated
-        """Whether this emoji is animated."""
-        self.user: User | None = None
-        """The user that created this emoji."""
-        self._role_ids: list[int] | None = None
-        self.require_colons: bool = False
-        """Whether this emoji requires to be wrapped in colons."""
-        self.managed: bool = False
-        """Whether this emoji is managed."""
-        self.available: bool = True
-        """Whether this emoji is available for usage."""
-
-        self._updated: asyncio.Event = asyncio.Event()
+        self.name = name
+        self.animated = animated
+        self.id = id
+        self._cache = None
 
     def is_partial(self) -> bool:
-        """Returns whether this emoji is partial or not. An emoji is considered partial
-        when it has not been received from the API or has not been updated with API data.
-        """
-        return self._updated.is_set()
-
-    def is_unicode(self) -> bool:
-        """Whether this emoji is unicode or not."""
-        return self.id is None
+        """Whether this emoji is partial."""
+        return True
 
     def is_custom(self) -> bool:
-        """Whether this emoji is custom or not."""
+        """Whether this emoji is a custom emoji."""
         return self.id is not None
 
-    def __str__(self) -> str:
-        if self.is_unicode():
-            return self.name
-        string = "<{animated}{name}:{id}>"
-        return string.format(
-            animated="a:" if self.animated else "",
-            name=self.name,
-            id=self.id,
-        )
-
-    def _update(self, payload: dict[str, Any], cache: CacheProtocol) -> None:
-        self.id = _get_snowflake("id", payload) or self.id
-        self.name = payload["name"]
-        self.animated = payload.get("animated", self.animated)
-        self._role_ids = list(map(int, payload.get("roles", [])))
-        self.require_colons = payload.get("require_colons", False)
-        self.managed = payload.get("managed", False)
-        self.available = payload.get("available", True)
-
-        if user := payload.get("user"):
-            if self.user is not None:
-                self.user.__init__(user, cache)
-            else:
-                self.user = cache.get_user(int(user["id"])) or cache._create_user(user)
-
-        self._updated.set()
+    def is_unicode(self) -> bool:
+        """Whether this emoji is a unicode emoji."""
+        return self.id is None
 
     @classmethod
-    def from_str(cls, emoji: str, /) -> Emoji:
+    def from_str(cls, emoji: str, /) -> PartialEmoji:
         """Creates a new :class:`Emoji` instance from a string, which can either be
         a unicode or custom emoji.
 
@@ -139,8 +102,70 @@ class Emoji(Hashable):
             animated = bool(groups["animated"])
             id = int(groups["id"])
             name = groups["name"]
-            return Emoji(name, id=id, animated=animated)
-        return Emoji(emoji)
+            return PartialEmoji(name, id=id, animated=animated)
+        return PartialEmoji(emoji)
+
+
+class Emoji(PartialEmoji):
+    """Represents a Discord emoji."""
+
+    if TYPE_CHECKING:
+        id: int
+        _cache: CacheProtocol
+
+    user: User | None
+    """The user that created this emoji."""
+    _role_ids: list[int] | None
+    require_colons: bool
+    """Whether this emoji requires to be wrapped in colons."""
+    managed: bool
+    """Whether this emoji is managed."""
+    available: bool
+    """Whether this emoji is available for usage."""
+    guild: Guild
+    """The guild this emoji is from."""
+
+    def __init__(
+        self,
+        data: dict[str, Any],
+        cache: CacheProtocol,
+        guild: Guild,
+    ) -> None:
+        self._cache = cache
+        self.guild = guild
+        self._update(data)
+
+    def is_partial(self) -> bool:
+        return False
+
+    @property
+    def role_ids(self) -> list[int]:
+        """The roles allowed to use this emoji."""
+        if not self._role_ids:
+            return []
+        return self._role_ids.copy()
+
+    def __str__(self) -> str:
+        if self.is_unicode():
+            return self.name
+        string = "<{animated}{name}:{id}>"
+        return string.format(
+            animated="a:" if self.animated else "",
+            name=self.name,
+            id=self.id,
+        )
+
+    def _update(self, payload: dict[str, Any]) -> None:
+        self.id = _get_snowflake("id", payload) or self.id
+        self.name = payload["name"]
+        self.animated = payload.get("animated", self.animated)
+        self._role_ids = list(map(int, payload.get("roles", [])))
+        self.require_colons = payload.get("require_colons", False)
+        self.managed = payload.get("managed", False)
+        self.available = payload.get("available", True)
+
+        if user := payload.get("user"):
+            self.user = self._cache._create_user(user)
 
     def to_dict(self) -> dict[str, Any]:
         pd: dict[str, Any] = {
@@ -154,7 +179,31 @@ class Emoji(Hashable):
         return pd
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], state: CacheProtocol) -> Emoji:
-        self = Emoji(name=data["name"])
-        self._update(data, state)
-        return self
+    def from_dict(cls, data: dict[str, Any] | None, state: CacheProtocol, guild: Guild) -> Emoji | None:
+        if data is None:
+            return None
+        return Emoji(data, state, guild)
+
+    async def edit(
+        self,
+        *,
+        name: MissingOr[str] = MISSING,
+        role_ids: MissingOr[Sequence[int]] = MISSING,
+    ) -> Emoji:
+        """Edits this emoji."""
+
+        payload: dict[str, Any] = {}
+
+        if name is not MISSING:
+            payload["name"] = name
+        if role_ids is not MISSING:
+            payload["roles"] = list(role_ids)
+
+        client = self._cache.client
+        http = client.http
+        data = await http.edit_guild_emoji(
+            self.guild.id,
+            self.id,
+            payload=payload,
+        )
+        return Emoji(data, self._cache, self.guild)
