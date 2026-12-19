@@ -74,9 +74,6 @@ class Client(_Listeners):
     large_threshold: :class:`int` | :data:`None`
         The number of members above which a guild no longer sends its offline members,
         between 50 and 250.
-    sync_commands: :class:`bool`
-        Whether :meth:`start` registers the application commands on Discord before connecting.
-        See :meth:`sync_commands` for what this replaces.
     """
 
     def __init__(
@@ -87,7 +84,6 @@ class Client(_Listeners):
         shard_count: int | None = None,
         compress: bool | None = None,
         large_threshold: int | None = None,
-        sync_commands: bool = False,
     ) -> None:
         """Creates a client. No connection is made until the client is started.
 
@@ -105,9 +101,6 @@ class Client(_Listeners):
         large_threshold: :class:`int` | :data:`None`
             The number of members above which a guild no longer sends its offline members,
             between 50 and 250.
-        sync_commands: :class:`bool`
-            Whether :meth:`start` registers the application commands on Discord before connecting.
-            See :meth:`sync_commands` for what this replaces.
         """
         self.intents = Intents(intents) if not isinstance(intents, Intents) else intents
         self._cache = cache
@@ -126,7 +119,6 @@ class Client(_Listeners):
         self._tasks: set[asyncio.Task[Any]] = set()
         self._gateway: GatewayClient | None = None
         self._component_listeners: list[ComponentListener] = []
-        self._sync_commands = sync_commands
         self._commands = CommandTree()
 
     @property
@@ -331,6 +323,10 @@ class Client(_Listeners):
 
         Registers the application commands on Discord.
 
+        This is never done automatically. It is only needed after adding or removing a command, or
+        changing its name, description, options or settings. The client must be logged in, but it
+        does not have to be connected.
+
         This replaces the global commands and the commands of every guild that has its own.
         Commands that are registered on Discord but were not added to the client are deleted.
 
@@ -528,8 +524,6 @@ class Client(_Listeners):
         """
         await self.login(token)
         try:
-            if self._sync_commands:
-                await self.sync_commands()
             await self.connect()
         finally:
             await self.close()

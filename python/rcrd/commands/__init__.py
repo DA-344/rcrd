@@ -7,7 +7,7 @@
     import rcrd
     from rcrd import commands
 
-    client = rcrd.Client(intents=rcrd.default_intents(), sync_commands=True)
+    client = rcrd.Client(intents=rcrd.default_intents())
 
     @client.command()
     async def ban(
@@ -32,6 +32,18 @@
         await interaction.respond(str(message.id), ephemeral=True)
 
     client.run("token")
+
+Commands have to be registered on Discord with :meth:`Client.sync_commands` before they can be
+used, and again when their name, description, options or settings change:
+
+.. code-block:: python3
+
+    async def sync() -> None:
+        await client.login("token")
+        await client.sync_commands()
+        await client.close()
+
+    asyncio.run(sync())
 """
 
 from __future__ import annotations
