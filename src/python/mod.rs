@@ -1,0 +1,49 @@
+//! PyO3 bindings: the native module `rcrd._rcrd`, wrapped by the Python
+//! package in `python/rcrd` (the `Client`, the `Cache` protocol, generated
+//! enums and stubs).
+//!
+//! * [`model`]: every `internal` model is a Python class, generated from its
+//!   Rust definition (attributes, `to_dict`, `from_dict`, `repr`) and
+//!   registered in the module automatically.
+//! * [`enums`]: the same for `flags!`/`int_enum!`/`string_enum!` types.
+//! * [`convert`]: Rust <-> Python value conversion and argument helpers.
+//! * [`error`]: `internal::Error` -> Python exceptions.
+//! * [`http`], [`gateway`], [`voice`]: the native `Http`, `File`,
+//!   `GatewayClient`, `MemoryCache` and `VoiceConnection` classes, and the
+//!   bridge that lets a Python object be the client's cache.
+//! * [`component`]: component constructors, `cache_data` builders and
+//!   component arguments.
+//! * `methods`: the Python methods of the models (`message.reply(...)`).
+//! * [`event`]: gateway events to Python.
+//! * [`stubs`]: `.pyi` / enum / event file generation.
+
+mod channel;
+pub mod component;
+pub mod convert;
+pub mod enums;
+pub mod error;
+pub mod event;
+pub mod gateway;
+pub mod http;
+mod methods;
+pub mod model;
+pub mod stubs;
+#[cfg(feature = "voice")]
+pub mod voice;
+
+use pyo3::prelude::*;
+
+/// Adds every class and function to the native Python module.
+pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    model::register(module)?;
+    channel::register(module)?;
+    error::register(module)?;
+    http::register(module)?;
+    gateway::register(module)?;
+    #[cfg(feature = "voice")]
+    voice::register(module)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

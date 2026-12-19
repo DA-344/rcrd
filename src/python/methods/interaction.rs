@@ -1,0 +1,528 @@
+//! The Python methods of interactions.
+
+use pyo3::prelude::*;
+
+use crate::internal::models::{
+    AllowedMentions, Attach, Component, ComponentType, Embed, Interaction, InteractionType,
+    MessageFlags, Modal, Snowflake,
+};
+use crate::python::convert::{Json, ToPy, awaitable, json};
+use crate::python::http::{PyFile, files};
+use crate::python::stubs::stubs;
+
+#[pymethods]
+impl Interaction {
+    /// :class:`User` | :data:`None`: The user who triggered the interaction.
+    #[getter(author)]
+    fn py_author<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.author().cloned().to_py(py)
+    }
+
+    /// :class:`str` | :data:`None`: The custom ID of the component or modal.
+    #[getter(custom_id)]
+    fn py_custom_id(&self) -> Option<String> {
+        self.custom_id().map(str::to_owned)
+    }
+
+    /// list[:class:`str`]: The values selected in a select menu.
+    #[getter(values)]
+    fn py_values(&self) -> Vec<String> {
+        self.values().to_vec()
+    }
+
+    /// :class:`Component` | dict[:class:`str`, Any] | :data:`None`: The component that was
+    /// used, if the interaction comes from one.
+    ///
+    /// Only the type and custom ID are available if the message does not include the component.
+    #[getter(component)]
+    fn py_component<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(component) = self.component() {
+            return component.to_py(py);
+        }
+        let Some((kind, custom_id)) = self
+            .data
+            .as_ref()
+            .and_then(|data| data.component_type.zip(data.custom_id.as_deref()))
+        else {
+            return Ok(py.None().into_bound(py));
+        };
+        if self.kind != InteractionType::MessageComponent {
+            return Ok(py.None().into_bound(py));
+        }
+        let mut fields = serde_json::json!({"type": kind.value(), "custom_id": custom_id});
+        if kind == ComponentType::MenuActionItem {
+            fields["label"] = serde_json::json!("");
+        }
+        let mut component: Component =
+            serde_json::from_value(fields).map_err(crate::internal::Error::from)?;
+        if component.as_interactive().is_none() {
+            return Ok(py.None().into_bound(py));
+        }
+        if let Ok(http) = self.http() {
+            component.attach(http);
+        }
+        if let Some(message) = &self.message {
+            component.set_message_id(message.id);
+        }
+        component.to_py(py)
+    }
+
+    /// dict[:class:`str`, Any]: The values submitted in a modal, mapped by custom ID.
+    #[getter(modal_values)]
+    fn py_modal_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.modal_values().to_py(py)
+    }
+
+    /// |coro|
+    ///
+    /// Responds to the interaction with a message.
+    ///
+    /// Parameters
+    /// -----------
+    /// content: :class:`str`
+    ///     The content of the message.
+    /// embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+    ///     The embeds to send with the message.
+    /// files: Sequence[:class:`File`] | :data:`None`
+    ///     The files to upload with the message.
+    /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+    ///     The components to send with the message.
+    /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+    ///     The mentions that are allowed to notify users.
+    /// ephemeral: :class:`bool`
+    ///     Whether the message is only visible to the user who triggered the interaction.
+    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    ///     The flags to set on the message.
+    /// tts: :class:`bool` | :data:`None`
+    ///     Whether the message should be sent using text-to-speech.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Sending the response failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message` | :data:`None`
+    ///     The message that was sent.
+    #[pyo3(name = "respond", signature = (content = String::new(), *, embeds = None, files = None, components = None, allowed_mentions = None, ephemeral = false, flags = None, tts = None))]
+    fn py_respond<'py>(
+        &self,
+        py: Python<'py>,
+        content: String,
+        embeds: Option<Json<Vec<Embed>>>,
+        files: Option<Vec<PyFile>>,
+        components: Option<Vec<Component>>,
+        allowed_mentions: Option<Json<AllowedMentions>>,
+        ephemeral: bool,
+        flags: Option<MessageFlags>,
+        tts: Option<bool>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        let files = self::files(files);
+        awaitable(py, async move {
+            interaction
+                .respond(content)
+                .maybe_embeds(json(embeds))
+                .files(files)
+                .maybe_components(components)
+                .maybe_allowed_mentions(json(allowed_mentions))
+                .ephemeral(ephemeral)
+                .maybe_flags(flags)
+                .maybe_tts(tts)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Acknowledges the interaction, so that a response can be sent later.
+    /// For component interactions, the message of the component is edited later unless
+    /// ``thinking`` is set.
+    ///
+    /// Parameters
+    /// -----------
+    /// ephemeral: :class:`bool`
+    ///     Whether the later response is only visible to the user who triggered the
+    ///     interaction.
+    /// thinking: :class:`bool`
+    ///     Whether to send a new message later, with a loading state until then. This only
+    ///     applies to component interactions.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Deferring the interaction failed.
+    #[pyo3(name = "defer", signature = (*, ephemeral = false, thinking = false))]
+    fn py_defer<'py>(
+        &self,
+        py: Python<'py>,
+        ephemeral: bool,
+        thinking: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(py, async move {
+            interaction
+                .defer()
+                .ephemeral(ephemeral)
+                .thinking(thinking)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Responds to the component interaction by editing the message the component is attached
+    /// to.
+    /// Only the given parameters are changed.
+    ///
+    /// Parameters
+    /// -----------
+    /// content: :class:`str` | :data:`None`
+    ///     The new content.
+    /// embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+    ///     The new embeds.
+    /// files: Sequence[:class:`File`] | :data:`None`
+    ///     The files to add to the message.
+    /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+    ///     The new components.
+    /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+    ///     The mentions that are allowed to notify users.
+    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    ///     The new flags.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Editing the message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message` | :data:`None`
+    ///     The edited message, if Discord returned it.
+    #[pyo3(name = "update", signature = (*, content = None, embeds = None, files = None, components = None, allowed_mentions = None, flags = None))]
+    fn py_update<'py>(
+        &self,
+        py: Python<'py>,
+        content: Option<String>,
+        embeds: Option<Json<Vec<Embed>>>,
+        files: Option<Vec<PyFile>>,
+        components: Option<Vec<Component>>,
+        allowed_mentions: Option<Json<AllowedMentions>>,
+        flags: Option<MessageFlags>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        let files = self::files(files);
+        awaitable(py, async move {
+            interaction
+                .update()
+                .maybe_content(content)
+                .maybe_embeds(json(embeds))
+                .files(files)
+                .maybe_components(components)
+                .maybe_allowed_mentions(json(allowed_mentions))
+                .maybe_flags(flags)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Responds to the interaction by opening a modal.
+    ///
+    /// Parameters
+    /// -----------
+    /// custom_id: :class:`str`
+    ///     The custom ID of the modal.
+    /// title: :class:`str`
+    ///     The title of the modal, up to 45 characters.
+    /// components: Sequence[:class:`ModalComponentLike`]
+    ///     The components of the modal, up to 5.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Opening the modal failed.
+    #[pyo3(name = "send_modal", signature = (custom_id, title, components))]
+    fn py_send_modal<'py>(
+        &self,
+        py: Python<'py>,
+        custom_id: String,
+        title: String,
+        components: Vec<Component>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(py, async move {
+            interaction
+                .send_modal(Modal::new(custom_id, title, components))
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Responds to the autocomplete interaction with suggested choices.
+    ///
+    /// Parameters
+    /// -----------
+    /// choices: Sequence[Mapping[:class:`str`, Any]]
+    ///     The choices to suggest, up to 25. Each choice has a ``name`` and a ``value``.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Sending the choices failed.
+    #[pyo3(name = "autocomplete")]
+    fn py_autocomplete<'py>(
+        &self,
+        py: Python<'py>,
+        choices: Json<Vec<serde_json::Value>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(py, async move { interaction.autocomplete(choices.0).await })
+    }
+
+    /// |coro|
+    ///
+    /// Sends a follow-up message to the interaction.
+    ///
+    /// Parameters
+    /// -----------
+    /// content: :class:`str`
+    ///     The content of the message.
+    /// embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+    ///     The embeds to send with the message.
+    /// files: Sequence[:class:`File`] | :data:`None`
+    ///     The files to upload with the message.
+    /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+    ///     The components to send with the message.
+    /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+    ///     The mentions that are allowed to notify users.
+    /// ephemeral: :class:`bool`
+    ///     Whether the message is only visible to the user who triggered the interaction.
+    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    ///     The flags to set on the message.
+    /// tts: :class:`bool` | :data:`None`
+    ///     Whether the message should be sent using text-to-speech.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Sending the message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message`
+    ///     The message that was sent.
+    #[pyo3(name = "followup", signature = (content = String::new(), *, embeds = None, files = None, components = None, allowed_mentions = None, ephemeral = false, flags = None, tts = None))]
+    fn py_followup<'py>(
+        &self,
+        py: Python<'py>,
+        content: String,
+        embeds: Option<Json<Vec<Embed>>>,
+        files: Option<Vec<PyFile>>,
+        components: Option<Vec<Component>>,
+        allowed_mentions: Option<Json<AllowedMentions>>,
+        ephemeral: bool,
+        flags: Option<MessageFlags>,
+        tts: Option<bool>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        let files = self::files(files);
+        awaitable(py, async move {
+            interaction
+                .followup(content)
+                .maybe_embeds(json(embeds))
+                .files(files)
+                .maybe_components(components)
+                .maybe_allowed_mentions(json(allowed_mentions))
+                .ephemeral(ephemeral)
+                .maybe_flags(flags)
+                .maybe_tts(tts)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Fetches the original response to the interaction.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message`
+    ///     The original response.
+    #[pyo3(name = "original_response")]
+    fn py_original_response<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(py, async move { interaction.original_response().await })
+    }
+
+    /// |coro|
+    ///
+    /// Edits the original response to the interaction. This also sends the response of a
+    /// deferred interaction.
+    /// Only the given parameters are changed.
+    ///
+    /// Parameters
+    /// -----------
+    /// content: :class:`str` | :data:`None`
+    ///     The new content.
+    /// embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+    ///     The new embeds.
+    /// files: Sequence[:class:`File`] | :data:`None`
+    ///     The files to add to the message.
+    /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+    ///     The new components.
+    /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+    ///     The mentions that are allowed to notify users.
+    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    ///     The new flags.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Editing the message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message`
+    ///     The edited message.
+    #[pyo3(name = "edit_original_response", signature = (*, content = None, embeds = None, files = None, components = None, allowed_mentions = None, flags = None))]
+    fn py_edit_original_response<'py>(
+        &self,
+        py: Python<'py>,
+        content: Option<String>,
+        embeds: Option<Json<Vec<Embed>>>,
+        files: Option<Vec<PyFile>>,
+        components: Option<Vec<Component>>,
+        allowed_mentions: Option<Json<AllowedMentions>>,
+        flags: Option<MessageFlags>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        let files = self::files(files);
+        awaitable(py, async move {
+            interaction
+                .edit_original_response()
+                .maybe_content(content)
+                .maybe_embeds(json(embeds))
+                .files(files)
+                .maybe_components(components)
+                .maybe_allowed_mentions(json(allowed_mentions))
+                .maybe_flags(flags)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Deletes the original response to the interaction.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Deleting the message failed.
+    #[pyo3(name = "delete_original_response")]
+    fn py_delete_original_response<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(
+            py,
+            async move { interaction.delete_original_response().await },
+        )
+    }
+
+    /// |coro|
+    ///
+    /// Deletes a follow-up message of the interaction.
+    ///
+    /// Parameters
+    /// -----------
+    /// message_id: :class:`SnowflakeLike`
+    ///     The ID of the message.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Deleting the message failed.
+    #[pyo3(name = "delete_followup")]
+    fn py_delete_followup<'py>(
+        &self,
+        py: Python<'py>,
+        message_id: Snowflake,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(
+            py,
+            async move { interaction.delete_followup(message_id).await },
+        )
+    }
+}
+
+stubs! {
+    "Interaction" => r#"
+    @property
+    def author(self) -> User | None: ...
+    @property
+    def custom_id(self) -> str | None: ...
+    @property
+    def values(self) -> list[str]: ...
+    @property
+    def component(self) -> Component | dict[str, Any] | None: ...
+    @property
+    def modal_values(self) -> dict[str, Any]: ...
+    async def respond(
+        self,
+        content: str = "",
+        *,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        files: Sequence[File] | None = None,
+        components: Sequence[MessageComponentLike] | None = None,
+        allowed_mentions: Mapping[str, Any] | None = None,
+        ephemeral: bool = False,
+        flags: MessageFlags | int | None = None,
+        tts: bool | None = None,
+    ) -> Message | None: ...
+    async def defer(self, *, ephemeral: bool = False, thinking: bool = False) -> None: ...
+    async def update(
+        self,
+        *,
+        content: str | None = None,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        files: Sequence[File] | None = None,
+        components: Sequence[MessageComponentLike] | None = None,
+        allowed_mentions: Mapping[str, Any] | None = None,
+        flags: MessageFlags | int | None = None,
+    ) -> Message | None: ...
+    async def send_modal(self, custom_id: str, title: str, components: Sequence[ModalComponentLike]) -> None: ...
+    async def autocomplete(self, choices: Sequence[Mapping[str, Any]]) -> None: ...
+    async def followup(
+        self,
+        content: str = "",
+        *,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        files: Sequence[File] | None = None,
+        components: Sequence[MessageComponentLike] | None = None,
+        allowed_mentions: Mapping[str, Any] | None = None,
+        ephemeral: bool = False,
+        flags: MessageFlags | int | None = None,
+        tts: bool | None = None,
+    ) -> Message: ...
+    async def original_response(self) -> Message: ...
+    async def edit_original_response(
+        self,
+        *,
+        content: str | None = None,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        files: Sequence[File] | None = None,
+        components: Sequence[MessageComponentLike] | None = None,
+        allowed_mentions: Mapping[str, Any] | None = None,
+        flags: MessageFlags | int | None = None,
+    ) -> Message: ...
+    async def delete_original_response(self) -> None: ...
+    async def delete_followup(self, message_id: SnowflakeLike) -> None: ...
+"#,
+}
