@@ -10,6 +10,11 @@ Key Features
 - Built-in support for slash commands and interactions.
 - High performance due to Rust's speed and efficiency.
 
+Todos
+-----
+
+- [ ] Improve modal handling interfaces.
+
 Installing
 ----------
 
