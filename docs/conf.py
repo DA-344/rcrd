@@ -31,7 +31,7 @@ html_title = "rcrd"
 
 intersphinx_mapping = {"python": ("https://docs.python.org/3", None)}
 extlinks = {
-    "example": ("https://github.com/DA-344/rcrd/blob/main/examples/%s", "%s"),
+    "example": ("https://github.com/DA-344/rcrd/blob/master/examples/%s", "%s"),
 }
 
 autodoc_member_order = "bysource"
