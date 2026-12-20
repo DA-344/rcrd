@@ -11,7 +11,7 @@
 //! declares models, enums or flags. It never fails the build.
 //!
 //! It is skipped outside of a git checkout of this repository, without the
-//! `python` feature, if `CI` is set, or if `RCRD_SKIP_STUBS` is set.
+//! `python` feature, if `CI`, `GITHUB_ACTIONS` or `RCRD_SKIP_STUBS` is set.
 
 use std::collections::hash_map::DefaultHasher;
 use std::env;
@@ -43,9 +43,15 @@ fn main() {
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     // Cargo checks out git dependencies in its home directory, which must not be modified.
     let is_dependency = env::var_os("CARGO_HOME").is_some_and(|home| root.starts_with(home));
-    let skipped = ["RCRD_SKIP_STUBS", "RCRD_WRITE_STUBS", "CI"]
-        .iter()
-        .any(|name| env::var_os(name).is_some());
+    // maturin-action does not pass `CI` to its Docker containers, only `GITHUB_ACTIONS`.
+    let skipped = [
+        "RCRD_SKIP_STUBS",
+        "RCRD_WRITE_STUBS",
+        "CI",
+        "GITHUB_ACTIONS",
+    ]
+    .iter()
+    .any(|name| env::var_os(name).is_some());
     if skipped
         || is_dependency
         || env::var_os("CARGO_FEATURE_PYTHON").is_none()

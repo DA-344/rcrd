@@ -65,6 +65,9 @@ pub(crate) use init_doc;
 use super::enums::{self, EnumKind};
 use super::model;
 
+/// Generates the files. The Python interpreter must be initialized.
+///
+/// This does not call `Python::initialize`, which does not exist on PyPy.
 pub fn generate() -> Vec<(&'static str, String)> {
     vec![
         ("_rcrd.pyi", rcrd_pyi()),
@@ -451,7 +454,6 @@ fn write_docstring(out: &mut String, indent: &str, doc: &str) {
 }
 
 fn native_docstrings(source: &str) -> String {
-    Python::initialize();
     Python::attach(|py| {
         let module = PyModule::new(py, "_rcrd").expect("the native stub module");
         super::register(&module).expect("register native objects for stub generation");

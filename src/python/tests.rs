@@ -136,6 +136,7 @@ fn events_convert_to_name_and_payload() {
 
 #[test]
 fn stubs() {
+    Python::initialize();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("python")
         .join("rcrd");
@@ -162,7 +163,6 @@ fn stubs() {
         .find(|(name, _)| *name == "_rcrd.pyi")
         .unwrap()
         .1;
-    Python::initialize();
     Python::attach(|py| {
         let module = module(py);
         let locals = PyDict::new(py);
