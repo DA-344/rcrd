@@ -48,7 +48,7 @@ Quick Example
 
     client.run("token")
 
-More examples may be found in the `examples <https://github.com/DA-344/rcrd/tree/main/examples>`_ directory.
+More examples may be found in the `examples <https://github.com/DA-344/rcrd/tree/master/examples>`_ directory.
 
 Documentation
 -------------
