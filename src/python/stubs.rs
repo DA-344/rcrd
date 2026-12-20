@@ -564,6 +564,16 @@ fn enums_py() -> String {
     out
 }
 
+/// The type of an event's data, where interactions have the class chosen by the client.
+fn event_type(rust: &str) -> String {
+    let payload = python_type(rust);
+    if payload == "Interaction" {
+        "InteractionT".to_owned()
+    } else {
+        payload
+    }
+}
+
 fn events_py() -> String {
     let events = super::event::EVENTS;
     let mut out = String::from(HEADER);
@@ -573,7 +583,9 @@ fn events_py() -> String {
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Literal, get_args, overload
+from typing import TYPE_CHECKING, Any, Generic, Literal, get_args, overload
+
+from ._typing import InteractionT
 
 if TYPE_CHECKING:
     from ._rcrd import *
@@ -588,12 +600,15 @@ type EventName = Literal[
     }
     out.push_str("]\n\nEVENT_NAMES: frozenset[str] = frozenset(get_args(EventName.__value__))\n");
 
-    out.push_str("\n\nclass _Listeners:\n    \"\"\"The base class of :class:`Client`, which declares the type of each event.\"\"\"\n\n");
+    out.push_str("\n\nclass _Listeners(Generic[InteractionT]):  # noqa: UP046\n    \"\"\"The base class of :class:`Client`, which declares the type of each event.\"\"\"\n\n");
     for (name, rust) in events {
-        let payload = python_type(rust);
+        let payload = event_type(rust);
+        // The listener of an interaction is not returned with its type, which would make the
+        // class invariant: a client of a subclass would not be accepted as a `Client`.
+        let returned = if payload == "InteractionT" { "Any" } else { &payload };
         let _ = writeln!(
             out,
-            "    @overload\n    def listen(self, event: Literal[{name:?}]) -> Callable[[Handler[{payload}]], Handler[{payload}]]:\n        \"\"\"A decorator that registers a listener for ``{name}``.\"\"\""
+            "    @overload\n    def listen(self, event: Literal[{name:?}]) -> Callable[[Handler[{payload}]], Handler[{returned}]]:\n        \"\"\"A decorator that registers a listener for ``{name}``.\"\"\""
         );
     }
     out.push_str(r#"    @overload
@@ -628,7 +643,7 @@ type EventName = Literal[
 
 "#);
     for (name, rust) in events {
-        let payload = python_type(rust);
+        let payload = event_type(rust);
         let _ = writeln!(
             out,
             "    @overload\n    async def wait_for(self, event: Literal[{name:?}], *, check: Callable[[{payload}], bool] | None = None, timeout: float | None = None) -> {payload}:\n        \"\"\"Waits for a ``{name}`` event.\"\"\""

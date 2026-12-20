@@ -5303,6 +5303,41 @@ class Interaction:
             The created object.
         """
     @property
+    def command_path(self) -> list[str]:
+        """list[:class:`str`]: The name of the command that was used, followed by the names of its
+        group and subcommand. This is empty if the interaction does not come from a command.
+        """
+    @property
+    def command_options(self) -> dict[str, Any]:
+        """dict[:class:`str`, Any]: The values given for the options of the command, mapped by
+        option name.
+
+        Users, roles, channels and files are converted to their class, or to an ID if Discord
+        did not include them. Options that were not used are left out.
+        """
+    @property
+    def focused_option(self) -> tuple[str, str] | None:
+        """tuple[:class:`str`, :class:`str`] | :data:`None`: The name of the option the user is
+        typing in and the text typed so far. This is only available in autocomplete
+        interactions.
+        """
+    @property
+    def target(self) -> User | Member | Message | None:
+        """:class:`User` | :class:`Member` | :class:`Message` | :data:`None`: The object a context
+        menu command was used on.
+        """
+    def __init__(self, interaction: Interaction) -> None:
+        """Creates an interaction of a subclass from another interaction.
+
+        Subclasses are created by the client when its interaction class is a subclass, see
+        :class:`Client`.
+
+        Parameters
+        -----------
+        interaction: :class:`Interaction`
+            The interaction to copy.
+        """
+    @property
     def author(self) -> User | None:
         """:class:`User` | :data:`None`: The user who triggered the interaction."""
     @property
@@ -5641,30 +5676,6 @@ class Interaction:
         -------
         HTTPException
             Deleting the message failed.
-        """
-    @property
-    def command_path(self) -> list[str]:
-        """list[:class:`str`]: The name of the command that was used, followed by the names of its
-        group and subcommand. This is empty if the interaction does not come from a command.
-        """
-    @property
-    def command_options(self) -> dict[str, Any]:
-        """dict[:class:`str`, Any]: The values given for the options of the command, mapped by
-        option name.
-
-        Users, roles, channels and files are converted to their class, or to an ID if Discord
-        did not include them. Options that were not used are left out.
-        """
-    @property
-    def focused_option(self) -> tuple[str, str] | None:
-        """tuple[:class:`str`, :class:`str`] | :data:`None`: The name of the option the user is
-        typing in and the text typed so far. This is only available in autocomplete
-        interactions.
-        """
-    @property
-    def target(self) -> User | Member | Message | None:
-        """:class:`User` | :class:`Member` | :class:`Message` | :data:`None`: The object a context
-        menu command was used on.
         """
 
 class InteractionCallback:

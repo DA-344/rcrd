@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING, Any, Unpack
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Unpack, overload
 
-from .._rcrd import ApplicationCommand
-from .._typing import CoroutineFunction, added, check_callback
+from .._rcrd import ApplicationCommand, Message
+from .._typing import ClientT, CoroutineFunction, added, check_callback
 from ..enums import ApplicationCommandType, InteractionType
 from .context import Context
 from .core import (
@@ -18,6 +18,7 @@ from .core import (
     ContextMenu,
     ErrorCallback,
     Group,
+    _created,
     _snowflake,
     command,
     context_menu,
@@ -48,15 +49,47 @@ def _same_name(
     )
 
 
-class CommandTree(HookHolder):
+class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
     """Holds the commands of a client.
 
     Application commands have to be registered on Discord with :meth:`sync` before they can be used. This is
     only needed again when their name, description, options or settings change.
+
+    The class can be replaced by a subclass, which is given as the third type argument of
+    :class:`Client`. The type argument of the tree is the client, which types :attr:`client`.
+    The class attributes choose the classes created by the decorators of the tree and of the
+    client, and :meth:`on_error` handles the errors that no other handler handles:
+
+    .. code-block:: python3
+
+        class Tree(commands.CommandTree["Bot"]):
+            command_cls = CooldownCommand
+
+            async def on_error(self, target: rcrd.Context | rcrd.Interaction, error: Exception) -> None:
+                await self.client.report(error)
+
+        class Bot(rcrd.Client[rcrd.Interaction, rcrd.Context, Tree]): ...
+
+    Parameters
+    -----------
+    client: :class:`Client` | :data:`None`
+        The client the tree belongs to. Contexts are created with its :meth:`Client.get_context`.
     """
 
-    def __init__(self) -> None:
-        """Creates an empty tree."""
+    command_cls: ClassVar[type[Command]] = Command
+    """The class of the slash commands created with :meth:`command` and :meth:`Client.command`."""
+    context_menu_cls: ClassVar[type[ContextMenu]] = ContextMenu
+    """The class of the commands created with :meth:`context_menu` and :meth:`Client.context_menu`."""
+    group_cls: ClassVar[type[Group]] = Group
+    """The class of the groups created with :meth:`group` and :meth:`Client.create_group`."""
+    duet_cls: ClassVar[type[Duet]] = Duet
+    """The class of the duets created with :meth:`Client.duet`."""
+    prefix_command_cls: ClassVar[type[PrefixCommand]] = PrefixCommand
+    """The class of the commands created with :meth:`Client.prefix_command`."""
+
+    def __init__(self, client: ClientT | None = None) -> None:
+        """Creates an empty tree. The parameters are described in the class."""
+        self._client = client
         self._commands: list[AnyCommand] = []
         self._prefix_commands: list[PrefixCommand] = []
         self._error_handler: ErrorCallback | None = None
@@ -69,6 +102,45 @@ class CommandTree(HookHolder):
     def __len__(self) -> int:
         """Returns the number of application commands in the tree. Subcommands are not included."""
         return len(self._commands)
+
+    @property
+    def client(self) -> ClientT:
+        """:class:`Client`: The client the tree belongs to.
+
+        :exc:`RuntimeError` is raised if the tree was created without one.
+        """
+        if self._client is None:
+            raise RuntimeError("the tree does not belong to a client")
+        return self._client
+
+    def _context(
+        self,
+        command: Command | ContextMenu | PrefixCommand | None,
+        source: Interaction | Message,
+    ) -> Context:
+        if self._client is not None:
+            return self._client.get_context(source, command)
+        if isinstance(source, Message):
+            return Context(command, message=source)
+        return Context(command, interaction=source)
+
+    async def on_error(
+        self, target: Context | Interaction | None, error: Exception
+    ) -> None:
+        """|coro|
+
+        Handles the errors of commands that do not have another error handler, including the one
+        registered with :meth:`error`. This raises the exception, and can be overridden in a
+        subclass.
+
+        Parameters
+        -----------
+        target: :class:`Context` | :class:`Interaction` | :data:`None`
+            The same object the callback of the command receives.
+        error: :class:`Exception`
+            The exception.
+        """
+        raise error
 
     @property
     def prefix_commands(self) -> tuple[PrefixCommand, ...]:
@@ -266,10 +338,29 @@ class CommandTree(HookHolder):
             group, text = groups[0], rest
             candidates = [c for item in groups for c in item.commands.values()]
 
+    @overload
     def command(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], Command]: ...
+    @overload
+    def command[C: Command](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., C],
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], C]: ...
+    def command(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., Command] | None = None,
         description: str | None = None,
         **options: Unpack[CommandOptions],
     ) -> Callable[[CommandCallback], Command]:
@@ -279,6 +370,8 @@ class CommandTree(HookHolder):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`Command`] | :data:`None`
+            The class of the command. Defaults to :attr:`command_cls`. See :func:`command`.
         description: :class:`str` | :data:`None`
             The command's description. Defaults to the first paragraph of the callback's
             docstring.
@@ -290,11 +383,33 @@ class CommandTree(HookHolder):
         Callable[[CommandCallback], :class:`Command`]
             The decorator that creates the command.
         """
+        create = command(
+            name, cls=cls or self.command_cls, description=description, **options
+        )
+        return added(create, self.add)
 
-        return added(command(name, description=description, **options), self.add)
-
+    @overload
     def context_menu(
-        self, name: str | None = None, **options: Unpack[CommandOptions]
+        self,
+        name: str | None = None,
+        *,
+        cls: None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], ContextMenu]: ...
+    @overload
+    def context_menu[M: ContextMenu](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., M],
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], M]: ...
+    def context_menu(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., ContextMenu] | None = None,
+        **options: Unpack[CommandOptions],
     ) -> Callable[[CommandCallback], ContextMenu]:
         """A decorator that adds a context menu command.
 
@@ -302,6 +417,8 @@ class CommandTree(HookHolder):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`ContextMenu`] | :data:`None`
+            The class of the command. Defaults to :attr:`context_menu_cls`.
         **options: Unpack[CommandOptions]
             The other parameters of :class:`BaseCommand`, such as ``guilds``.
 
@@ -310,11 +427,34 @@ class CommandTree(HookHolder):
         Callable[[CommandCallback], :class:`ContextMenu`]
             The decorator that creates the command.
         """
+        create = context_menu(name, cls=cls or self.context_menu_cls, **options)
+        return added(create, self.add)
 
-        return added(context_menu(name, **options), self.add)
-
+    @overload
     def group(
-        self, name: str, description: str = "...", **options: Unpack[CommandOptions]
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Group: ...
+    @overload
+    def group[G: Group](
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: Callable[..., G],
+        **options: Unpack[CommandOptions],
+    ) -> G: ...
+    def group(
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: Callable[..., Group] | None = None,
+        **options: Unpack[CommandOptions],
     ) -> Group:
         """Creates a group and adds it to the tree.
 
@@ -324,6 +464,8 @@ class CommandTree(HookHolder):
             The group's name.
         description: :class:`str`
             The group's description.
+        cls: Callable[..., :class:`Group`] | :data:`None`
+            The class of the group. Defaults to :attr:`group_cls`.
         **options: Unpack[CommandOptions]
             The other parameters of :class:`BaseCommand`, such as ``guilds``.
 
@@ -332,7 +474,7 @@ class CommandTree(HookHolder):
         :class:`Group`
             The created group.
         """
-        group = Group(name, description, **options)
+        group = _created(cls or self.group_cls, Group, name, description, **options)
         self.add(group)
         return group
 
@@ -459,7 +601,7 @@ class CommandTree(HookHolder):
         if not isinstance(command, (Command, ContextMenu)):
             await self._reject(interaction, path, data.kind, data.guild_id)
             return False
-        context = Context(command, interaction=interaction)
+        context = self._context(command, interaction)
         try:
             if interaction.kind != InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE:
                 await command._invoke(context, self)
@@ -493,5 +635,5 @@ class CommandTree(HookHolder):
         node = closest or moved
         target = interaction
         if node is not None and node._uses_context:
-            target = Context(None, interaction=interaction)
+            target = self._context(None, interaction)
         await handle_error(target, error, node, self)

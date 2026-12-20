@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Literal, get_args, overload
+from typing import TYPE_CHECKING, Any, Generic, Literal, get_args, overload
+
+from ._typing import InteractionT
 
 if TYPE_CHECKING:
     from ._rcrd import *
@@ -99,7 +101,7 @@ type EventName = Literal[
 EVENT_NAMES: frozenset[str] = frozenset(get_args(EventName.__value__))
 
 
-class _Listeners:
+class _Listeners(Generic[InteractionT]):  # noqa: UP046
     """The base class of :class:`Client`, which declares the type of each event."""
 
     @overload
@@ -253,7 +255,7 @@ class _Listeners:
     def listen(self, event: Literal["INTEGRATION_DELETE"]) -> Callable[[Handler[IntegrationDelete]], Handler[IntegrationDelete]]:
         """A decorator that registers a listener for ``INTEGRATION_DELETE``."""
     @overload
-    def listen(self, event: Literal["INTERACTION_CREATE"]) -> Callable[[Handler[Interaction]], Handler[Interaction]]:
+    def listen(self, event: Literal["INTERACTION_CREATE"]) -> Callable[[Handler[InteractionT]], Handler[Any]]:
         """A decorator that registers a listener for ``INTERACTION_CREATE``."""
     @overload
     def listen(self, event: Literal["INVITE_CREATE"]) -> Callable[[Handler[InviteCreate]], Handler[InviteCreate]]:
@@ -526,7 +528,7 @@ class _Listeners:
     async def wait_for(self, event: Literal["INTEGRATION_DELETE"], *, check: Callable[[IntegrationDelete], bool] | None = None, timeout: float | None = None) -> IntegrationDelete:
         """Waits for a ``INTEGRATION_DELETE`` event."""
     @overload
-    async def wait_for(self, event: Literal["INTERACTION_CREATE"], *, check: Callable[[Interaction], bool] | None = None, timeout: float | None = None) -> Interaction:
+    async def wait_for(self, event: Literal["INTERACTION_CREATE"], *, check: Callable[[InteractionT], bool] | None = None, timeout: float | None = None) -> InteractionT:
         """Waits for a ``INTERACTION_CREATE`` event."""
     @overload
     async def wait_for(self, event: Literal["INVITE_CREATE"], *, check: Callable[[InviteCreate], bool] | None = None, timeout: float | None = None) -> InviteCreate:

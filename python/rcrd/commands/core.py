@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+import inspect
+import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypedDict, Unpack
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Self,
+    TypedDict,
+    Unpack,
+    cast,
+    overload,
+)
 
 from .._rcrd import Member, Message, User
 from .._typing import (
@@ -14,6 +25,7 @@ from .._typing import (
     bind_callback,
     callback_parameters,
     check_callback,
+    class_templates,
 )
 from ..enums import (
     ApplicationCommandOptionType,
@@ -270,7 +282,7 @@ class CommandNode(Bindable, HookHolder):
 
     def _bind(self, instance: Any, bound: dict[int, Any]) -> Self:
         result = super()._bind(instance, bound)
-        result.parent, result.bundle = None, instance
+        result.parent = None
         result._hooks = [hook._bind(instance, bound) for hook in self._hooks]
         return result
 
@@ -677,6 +689,24 @@ class ContextMenu(BaseCommand):
         await self._invoke(Context(self, interaction=interaction), None)
 
 
+def _created[T](cls: Callable[..., T], expected: type, *args: Any, **kwargs: Any) -> T:
+    created = cls(*args, **kwargs)
+    if not isinstance(created, expected):
+        raise TypeError(
+            f"{cls!r} did not create a {expected.__name__}, got {created!r}"
+        )
+    return created
+
+
+def check_templates(cls: type, templates: Mapping[str, Bindable], kind: str) -> None:
+    roots = {id(value) for value in templates.values()}
+    for name, value in templates.items():
+        if isinstance(value, CommandNode) and id(value.root) not in roots:
+            raise TypeError(
+                f"{cls.__name__}.{name} belongs to the group {value.root.name!r}, which must be defined in the {kind}"
+            )
+
+
 class Group(BaseCommand):
     """Represents a group of slash commands. The group itself cannot be used.
 
@@ -698,11 +728,50 @@ class Group(BaseCommand):
 
     :meth:`Client.create_group` creates a group and adds it to the client.
 
+    A subclass can define its commands as methods, with the decorators that do not need a client.
+    Every instance gets its own copies of them, whose callbacks receive the group as ``self``:
+
+    .. code-block:: python3
+
+        class Tags(rcrd.Group, name="tag", guilds=[GUILD_ID]):
+            \"\"\"Commands for tags.\"\"\"
+
+            def __init__(self, database: Database) -> None:
+                super().__init__()
+                self.database = database
+
+            @rcrd.command()
+            async def show(self, interaction: rcrd.Interaction, name: str) -> None:
+                \"\"\"Shows a tag.\"\"\"
+                await interaction.respond(await self.database.tag(name))
+
+            edit = rcrd.Group("edit", "Changes tags.")
+
+            @edit.command()
+            async def rename(self, interaction: rcrd.Interaction, name: str, new_name: str) -> None:
+                ...
+
+            @rcrd.check
+            async def is_staff(self, ctx: rcrd.Context) -> bool:
+                return await self.database.is_staff(ctx.author)
+
+        client.add(Tags(database))
+
+    The settings given after the base class are used when the constructor does not receive them.
+    The name defaults to the name of the class in lowercase and the description to the first
+    paragraph of its docstring. Checks and hooks defined in the class apply to the commands of the
+    group, and an :func:`error_handler` handles their errors. The commands cannot have the name of
+    a method of :class:`Group`, which can be given with the ``name`` parameter of the decorator.
+
+    The class attributes :attr:`command_cls`, :attr:`group_cls`, :attr:`duet_cls` and
+    :attr:`prefix_command_cls` are the classes created by :meth:`command`, :meth:`group`,
+    :meth:`duet` and :meth:`prefix_command`.
+
     Parameters
     -----------
-    name: :class:`str`
-        The group's name.
-    description: :class:`str`
+    name: :class:`str` | :data:`None`
+        The group's name. It can only be omitted in subclasses.
+    description: :class:`str` | :data:`None`
         The group's description.
     **options: Unpack[CommandOptions]
         The other parameters of :class:`BaseCommand`.
@@ -711,15 +780,97 @@ class Group(BaseCommand):
     -------
     ValueError
         Discord does not accept the name or description.
+    TypeError
+        The name is missing.
     """
 
-    def __init__(
-        self, name: str, description: str = "...", **options: Unpack[CommandOptions]
+    command_cls: ClassVar[type[Command]] = Command
+    """The class of the commands created with :meth:`command`."""
+    group_cls: ClassVar[type[Group]]
+    """The class of the groups created with :meth:`group`."""
+    duet_cls: ClassVar[type[Duet]]
+    """The class of the duets created with :meth:`duet`."""
+    prefix_command_cls: ClassVar[type[PrefixCommand]]
+    """The class of the commands created with :meth:`prefix_command`."""
+    _group_templates: ClassVar[dict[str, Bindable]] = {}
+    _group_settings: ClassVar[dict[str, Any]] = {}
+
+    def __init_subclass__(
+        cls,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
     ) -> None:
-        """Creates a group without commands."""
-        super().__init__(check_name(name), check_description(description), **options)
+        super().__init_subclass__()
+        settings = {**cls._group_settings, **options}
+        if name is not None:
+            settings["name"] = check_name(name)
+        if description is not None:
+            settings["description"] = check_description(description)
+        elif doc := vars(cls).get("__doc__"):
+            summary = re.split(r"\n\s*\n", inspect.cleandoc(doc), maxsplit=1)[0]
+            settings["description"] = shorten(summary)
+        cls._group_settings = settings
+        templates = class_templates(cls)
+        from .prefixed import PrefixCommand
+
+        for attribute, value in templates.items():
+            if not isinstance(value, (Command, Group, PrefixCommand, Hook)):
+                raise TypeError(
+                    f"{cls.__name__}.{attribute} cannot be defined in a group; use a Bundle"
+                )
+            if hasattr(Group, attribute):
+                raise TypeError(
+                    f"{cls.__name__}.{attribute} replaces Group.{attribute}; give the command its name with the name parameter of the decorator"
+                )
+        check_templates(cls, templates, "group")
+        cls._group_templates = templates
+
+    def __init__(
+        self,
+        name: str | None = None,
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> None:
+        """Creates a group, with the commands defined in its class. The parameters are described in the class."""
+        settings = dict(type(self)._group_settings)
+        class_name = settings.pop("name", None)
+        name = class_name if name is None else name
+        default_description = settings.pop("description", "...")
+        if name is None:
+            if type(self) is Group:
+                raise TypeError("Group() missing the name of the group")
+            name = type(self).__name__.lower()
+        super().__init__(
+            check_name(name),
+            check_description(
+                default_description if description is None else description
+            ),
+            **{**settings, **options},
+        )
         self.commands: dict[str, Command | Group | PrefixCommand] = {}
         """dict[:class:`str`, :class:`Command` | :class:`Group` | :class:`PrefixCommand`]: The commands in the group, mapped by name."""
+        self._add_templates()
+
+    def _add_templates(self) -> None:
+        templates = type(self)._group_templates
+        bound: dict[int, Any] = {}
+        for template in templates.values():
+            if id(template) in bound or (
+                isinstance(template, CommandNode) and template.parent is not None
+            ):
+                continue
+            item = template._bind(self, bound)
+            if isinstance(item, Hook) and item.kind == "error":
+                self._error_handler = item.callback
+            elif isinstance(item, Hook):
+                self._hooks.append(item)
+            else:
+                # The other templates were checked when the class was created.
+                self.add(cast("Command | Group | PrefixCommand", item))
+        for attribute, template in templates.items():
+            setattr(self, attribute, bound[id(template)])
 
     def add(self, command: Command | Group | PrefixCommand) -> None:
         """Adds a command or another group.
@@ -764,10 +915,31 @@ class Group(BaseCommand):
         command.parent = self
         self.commands[command.name] = command
 
+    @overload
     def command(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
+        description: str | None = None,
+        name_localizations: Mapping[str, str] | None = None,
+        description_localizations: Mapping[str, str] | None = None,
+    ) -> Callable[[CommandCallback], Command]: ...
+    @overload
+    def command[C: Command](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., C],
+        description: str | None = None,
+        name_localizations: Mapping[str, str] | None = None,
+        description_localizations: Mapping[str, str] | None = None,
+    ) -> Callable[[CommandCallback], C]: ...
+    def command(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., Command] | None = None,
         description: str | None = None,
         name_localizations: Mapping[str, str] | None = None,
         description_localizations: Mapping[str, str] | None = None,
@@ -778,6 +950,8 @@ class Group(BaseCommand):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`Command`] | :data:`None`
+            The class of the command. Defaults to :attr:`command_cls`. See :func:`command`.
         description: :class:`str` | :data:`None`
             The command's description. Defaults to the first paragraph of the callback's
             docstring.
@@ -794,16 +968,40 @@ class Group(BaseCommand):
 
         create = command(
             name,
+            cls=cls or self.command_cls,
             description=description,
             name_localizations=name_localizations,
             description_localizations=description_localizations,
         )
         return added(create, self.add)
 
+    @overload
     def duet(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        name_localizations: Mapping[str, str] | None = None,
+        description_localizations: Mapping[str, str] | None = None,
+    ) -> Callable[[CommandCallback], Duet]: ...
+    @overload
+    def duet[D: Duet](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., D],
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        name_localizations: Mapping[str, str] | None = None,
+        description_localizations: Mapping[str, str] | None = None,
+    ) -> Callable[[CommandCallback], D]: ...
+    def duet(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., Duet] | None = None,
         aliases: Iterable[str] = (),
         description: str | None = None,
         name_localizations: Mapping[str, str] | None = None,
@@ -816,6 +1014,8 @@ class Group(BaseCommand):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`Duet`] | :data:`None`
+            The class of the duet. Defaults to :attr:`duet_cls`. See :func:`command`.
         aliases: Iterable[:class:`str`]
             The other names that can be used with a prefix.
         description: :class:`str` | :data:`None`
@@ -835,6 +1035,7 @@ class Group(BaseCommand):
 
         create = duet(
             name,
+            cls=cls or self.duet_cls,
             aliases=aliases,
             description=description,
             name_localizations=name_localizations,
@@ -842,10 +1043,31 @@ class Group(BaseCommand):
         )
         return added(create, self.add)
 
+    @overload
     def prefix_command(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[SharedOptions],
+    ) -> Callable[[CommandCallback], PrefixCommand]: ...
+    @overload
+    def prefix_command[P: PrefixCommand](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., P],
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[SharedOptions],
+    ) -> Callable[[CommandCallback], P]: ...
+    def prefix_command(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., PrefixCommand] | None = None,
         aliases: Iterable[str] = (),
         description: str | None = None,
         **options: Unpack[SharedOptions],
@@ -857,6 +1079,9 @@ class Group(BaseCommand):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`PrefixCommand`] | :data:`None`
+            The class of the command. Defaults to :attr:`prefix_command_cls`. See
+            :func:`command`.
         aliases: Iterable[:class:`str`]
             The other names of the command.
         description: :class:`str` | :data:`None`
@@ -873,11 +1098,29 @@ class Group(BaseCommand):
         from .prefixed import prefix_command
 
         create = prefix_command(
-            name, aliases=aliases, description=description, **options
+            name,
+            cls=cls or self.prefix_command_cls,
+            aliases=aliases,
+            description=description,
+            **options,
         )
         return added(create, self.add)
 
-    def group(self, name: str, description: str = "...") -> Group:
+    @overload
+    def group(
+        self, name: str, description: str = "...", *, cls: None = None
+    ) -> Group: ...
+    @overload
+    def group[G: Group](
+        self, name: str, description: str = "...", *, cls: Callable[..., G]
+    ) -> G: ...
+    def group(
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: Callable[..., Group] | None = None,
+    ) -> Group:
         """Creates a group and adds it to this one.
 
         Parameters
@@ -886,13 +1129,15 @@ class Group(BaseCommand):
             The group's name.
         description: :class:`str`
             The group's description.
+        cls: Callable[..., :class:`Group`] | :data:`None`
+            The class of the group. Defaults to :attr:`group_cls`.
 
         Returns
         --------
         :class:`Group`
             The created group.
         """
-        group = Group(name, description)
+        group = _created(cls or self.group_cls, Group, name, description)
         self.add(group)
         return group
 
@@ -948,15 +1193,40 @@ class Group(BaseCommand):
             child = command._bind(instance, bound)
             child.parent = result
             result.commands[name] = child
+        # The attributes of a subclass refer to its commands.
+        for attribute in type(self)._group_templates:
+            value = vars(result).get(attribute)
+            if id(value) in bound:
+                setattr(result, attribute, bound[id(value)])
         return result
+
+
+Group.group_cls = Group
 
 
 type AnyCommand = Command | ContextMenu | Group
 
 
+@overload
 def command(
     name: str | None = None,
     *,
+    cls: None = None,
+    description: str | None = None,
+    **options: Unpack[CommandOptions],
+) -> Callable[[CommandCallback], Command]: ...
+@overload
+def command[C: Command](
+    name: str | None = None,
+    *,
+    cls: Callable[..., C],
+    description: str | None = None,
+    **options: Unpack[CommandOptions],
+) -> Callable[[CommandCallback], C]: ...
+def command(
+    name: str | None = None,
+    *,
+    cls: Callable[..., Command] = Command,
     description: str | None = None,
     **options: Unpack[CommandOptions],
 ) -> Callable[[CommandCallback], Command]:
@@ -964,27 +1234,64 @@ def command(
 
     The command has to be added with :meth:`Client.add`. :meth:`Client.command` does both.
 
+    ``cls`` creates the command from the callback and the other arguments, which makes it possible
+    to use a subclass of :class:`Command`. Its other parameters can be given with
+    :func:`functools.partial`, which also creates a decorator for every command of a bot:
+
+    .. code-block:: python3
+
+        class CooldownCommand(commands.Command):
+            def __init__(self, callback: CommandCallback, *, cooldown: float = 0, **options: Any) -> None:
+                super().__init__(callback, **options)
+                self.cooldown = cooldown
+
+        @rcrd.command(cls=functools.partial(CooldownCommand, cooldown=5))
+        async def ping(interaction: rcrd.Interaction) -> None: ...
+
+        command = functools.partial(rcrd.command, cls=CooldownCommand)
+
     Parameters
     -----------
     name: :class:`str` | :data:`None`
         The command's name. Defaults to the name of the callback.
+    cls: Callable[..., :class:`Command`]
+        The class of the command, or another function that creates it.
     description: :class:`str` | :data:`None`
         The command's description. Defaults to the first paragraph of the callback's docstring.
     **options: Unpack[CommandOptions]
         The other parameters of :class:`BaseCommand`, such as ``guilds``.
+
+    Raises
+    -------
+    TypeError
+        ``cls`` did not create a :class:`Command`.
 
     Returns
     --------
     Callable[[CommandCallback], :class:`Command`]
         The decorator that creates the command.
     """
-    return lambda callback: Command(
-        callback, name=name, description=description, **options
+    return lambda callback: _created(
+        cls, Command, callback, name=name, description=description, **options
     )
 
 
+@overload
 def context_menu(
-    name: str | None = None, **options: Unpack[CommandOptions]
+    name: str | None = None, *, cls: None = None, **options: Unpack[CommandOptions]
+) -> Callable[[CommandCallback], ContextMenu]: ...
+@overload
+def context_menu[M: ContextMenu](
+    name: str | None = None,
+    *,
+    cls: Callable[..., M],
+    **options: Unpack[CommandOptions],
+) -> Callable[[CommandCallback], M]: ...
+def context_menu(
+    name: str | None = None,
+    *,
+    cls: Callable[..., ContextMenu] = ContextMenu,
+    **options: Unpack[CommandOptions],
 ) -> Callable[[CommandCallback], ContextMenu]:
     """A decorator that creates a context menu command without adding it to a client.
 
@@ -994,6 +1301,8 @@ def context_menu(
     -----------
     name: :class:`str` | :data:`None`
         The command's name. Defaults to the name of the callback.
+    cls: Callable[..., :class:`ContextMenu`]
+        The class of the command. See :func:`command`.
     **options: Unpack[CommandOptions]
         The other parameters of :class:`BaseCommand`, such as ``guilds``.
 
@@ -1002,4 +1311,4 @@ def context_menu(
     Callable[[CommandCallback], :class:`ContextMenu`]
         The decorator that creates the command.
     """
-    return lambda callback: ContextMenu(callback, name=name, **options)
+    return lambda callback: _created(cls, ContextMenu, callback, name=name, **options)

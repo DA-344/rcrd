@@ -16,6 +16,7 @@ classifiers = [
     "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dynamic = ["version"]
+dependencies = ["typing_extensions>=4.12"]
 
 [dependency-groups]
 docs = ["furo>=2025.12.19", "sphinx>=9.2", "sphinx-copybutton>=0.5.2"]
@@ -51,3 +52,9 @@ python-version = "3.12"
 
 [tool.ty.src]
 include = ["python"]
+
+[[tool.ty.overrides]]
+include = ["python/tests/**"]
+
+[tool.ty.overrides.rules]
+unused-ignore-comment = "error"

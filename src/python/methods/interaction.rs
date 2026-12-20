@@ -9,10 +9,29 @@ use crate::internal::models::{
 use crate::python::component::cache_data as cache_data_builder;
 use crate::python::convert::{Json, ToPy, awaitable, json};
 use crate::python::http::{PyFile, files};
-use crate::python::stubs::stubs;
+use crate::python::stubs::{init_doc, stubs};
+
+init_doc! {
+    Interaction
+    /// Creates an interaction of a subclass from another interaction.
+    ///
+    /// Subclasses are created by the client when its interaction class is a subclass, see
+    /// :class:`Client`.
+    ///
+    /// Parameters
+    /// -----------
+    /// interaction: :class:`Interaction`
+    ///     The interaction to copy.
+}
 
 #[pymethods]
 impl Interaction {
+    /// Creates an interaction of a subclass from another interaction.
+    #[new]
+    fn py_new(interaction: &Bound<'_, Interaction>) -> Self {
+        interaction.get().clone()
+    }
+
     /// :class:`User` | :data:`None`: The user who triggered the interaction.
     #[getter(author)]
     fn py_author<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
@@ -531,6 +550,7 @@ impl Interaction {
 
 stubs! {
     "Interaction" => r#"
+    def __init__(self, interaction: Interaction) -> None: ...
     @property
     def author(self) -> User | None: ...
     @property

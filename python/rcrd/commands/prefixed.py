@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Awaitable, Callable, Iterable
-from typing import TYPE_CHECKING, Any, Unpack
+from typing import TYPE_CHECKING, Any, Unpack, overload
 
 from .._rcrd import HTTPException, Member, User
 from .._typing import check_callback
@@ -18,7 +18,9 @@ from .core import (
     CommandCallback,
     CommandNode,
     CommandOptions,
+    Group,
     SharedOptions,
+    _created,
     create_parameters,
 )
 from .errors import InvalidValue, MissingPermissions, MissingValue, WrongContext
@@ -292,7 +294,7 @@ class _TextCommand(CommandNode):
             The content of the message after the name of the command.
         """
         assert isinstance(self, (PrefixCommand, Duet))
-        context = Context(self, message=message, client=client)
+        context = client.get_context(message, self)
         resolver = _Resolver(client, message)
         try:
             await self._check_settings(context, resolver)
@@ -436,9 +438,28 @@ class Duet(_TextCommand, Command):
         )
 
 
+@overload
 def prefix_command(
     name: str | None = None,
     *,
+    cls: None = None,
+    aliases: Iterable[str] = (),
+    description: str | None = None,
+    **options: Unpack[SharedOptions],
+) -> Callable[[CommandCallback], PrefixCommand]: ...
+@overload
+def prefix_command[P: PrefixCommand](
+    name: str | None = None,
+    *,
+    cls: Callable[..., P],
+    aliases: Iterable[str] = (),
+    description: str | None = None,
+    **options: Unpack[SharedOptions],
+) -> Callable[[CommandCallback], P]: ...
+def prefix_command(
+    name: str | None = None,
+    *,
+    cls: Callable[..., PrefixCommand] = PrefixCommand,
     aliases: Iterable[str] = (),
     description: str | None = None,
     **options: Unpack[SharedOptions],
@@ -451,6 +472,8 @@ def prefix_command(
     -----------
     name: :class:`str` | :data:`None`
         The command's name. Defaults to the name of the callback.
+    cls: Callable[..., :class:`PrefixCommand`]
+        The class of the command. See :func:`command`.
     aliases: Iterable[:class:`str`]
         The other names of the command.
     description: :class:`str` | :data:`None`
@@ -463,14 +486,39 @@ def prefix_command(
     Callable[[CommandCallback], :class:`PrefixCommand`]
         The decorator that creates the command.
     """
-    return lambda callback: PrefixCommand(
-        callback, name=name, aliases=aliases, description=description, **options
+    return lambda callback: _created(
+        cls,
+        PrefixCommand,
+        callback,
+        name=name,
+        aliases=aliases,
+        description=description,
+        **options,
     )
 
 
+@overload
 def duet(
     name: str | None = None,
     *,
+    cls: None = None,
+    aliases: Iterable[str] = (),
+    description: str | None = None,
+    **options: Unpack[CommandOptions],
+) -> Callable[[CommandCallback], Duet]: ...
+@overload
+def duet[D: Duet](
+    name: str | None = None,
+    *,
+    cls: Callable[..., D],
+    aliases: Iterable[str] = (),
+    description: str | None = None,
+    **options: Unpack[CommandOptions],
+) -> Callable[[CommandCallback], D]: ...
+def duet(
+    name: str | None = None,
+    *,
+    cls: Callable[..., Duet] = Duet,
     aliases: Iterable[str] = (),
     description: str | None = None,
     **options: Unpack[CommandOptions],
@@ -483,6 +531,8 @@ def duet(
     -----------
     name: :class:`str` | :data:`None`
         The command's name. Defaults to the name of the callback.
+    cls: Callable[..., :class:`Duet`]
+        The class of the duet. See :func:`command`.
     aliases: Iterable[:class:`str`]
         The other names that can be used with a prefix.
     description: :class:`str` | :data:`None`
@@ -495,6 +545,16 @@ def duet(
     Callable[[CommandCallback], :class:`Duet`]
         The decorator that creates the duet.
     """
-    return lambda callback: Duet(
-        callback, name=name, aliases=aliases, description=description, **options
+    return lambda callback: _created(
+        cls,
+        Duet,
+        callback,
+        name=name,
+        aliases=aliases,
+        description=description,
+        **options,
     )
+
+
+Group.duet_cls = Duet
+Group.prefix_command_cls = PrefixCommand

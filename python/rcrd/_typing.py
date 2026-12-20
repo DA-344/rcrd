@@ -4,12 +4,38 @@ from __future__ import annotations
 
 import copy
 import inspect
+import sys
 import types
 import typing
 from collections.abc import Awaitable, Callable
-from typing import Any, ClassVar, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Self
+
+from typing_extensions import TypeVar
+
+if TYPE_CHECKING:
+    from ._rcrd import Interaction
+    from .client import Client
+    from .commands.context import Context
+    from .commands.tree import CommandTree
+
 
 type CoroutineFunction = Callable[..., Awaitable[Any]]
+
+# The classes that use these have to subclass Generic, since type parameters only have defaults
+# since 3.13.
+InteractionT = TypeVar(
+    "InteractionT", bound="Interaction", default="Interaction", covariant=True
+)
+ContextT = TypeVar("ContextT", bound="Context[Any]", default="Context", covariant=True)
+TreeT = TypeVar(
+    "TreeT", bound="CommandTree[Any]", default="CommandTree", covariant=True
+)
+ClientT = TypeVar(
+    "ClientT",
+    bound="Client[Any, Any, Any]",
+    default="Client[Any, Any, Any]",
+    covariant=True,
+)
 
 
 def resolve_alias(annotation: Any) -> Any:
@@ -75,6 +101,17 @@ class Bindable:
         return result
 
 
+def class_templates(cls: type) -> dict[str, Bindable]:
+    templates: dict[str, Bindable] = {}
+    for base in reversed(cls.__mro__):
+        for name, value in vars(base).items():
+            # An attribute replaces the object with the same name in a base class.
+            templates.pop(name, None)
+            if isinstance(value, Bindable):
+                templates[name] = value
+    return templates
+
+
 def callback_parameters(callback: Any) -> list[tuple[inspect.Parameter, Any]]:
     parameters = list(callback_signature(callback).parameters.values())
     if not parameters or parameters[0].kind not in (
@@ -99,6 +136,29 @@ def callback_parameters(callback: Any) -> list[tuple[inspect.Parameter, Any]]:
         (parameter, hints.get(parameter.name, inspect.Parameter.empty))
         for parameter in parameters[1:]
     ]
+
+
+def generic_arguments(cls: type, origin: type) -> tuple[Any, ...] | None:
+    for base in getattr(cls, "__orig_bases__", ()):
+        base_origin = typing.get_origin(base)
+        if isinstance(base_origin, type) and issubclass(base_origin, origin):
+            return typing.get_args(base)
+    return None
+
+
+def resolve_class(value: Any, module: str, expected: type) -> type | None:
+    # Type variables are left to the subclasses of generic subclasses.
+    if isinstance(value, typing.TypeVar):
+        return None
+    if isinstance(value, typing.ForwardRef):
+        value = value.__forward_arg__
+    if isinstance(value, str):
+        namespace = vars(sys.modules[module]) if module in sys.modules else {}
+        value = eval(value, namespace)
+    value = typing.get_origin(value) or value
+    if not (isinstance(value, type) and issubclass(value, expected)):
+        raise TypeError(f"{value!r} is not a subclass of {expected.__name__}")
+    return value
 
 
 def added[T](

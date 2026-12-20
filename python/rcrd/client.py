@@ -5,21 +5,27 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import typing
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, Unpack, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Unpack, cast, overload
 
 from ._events import EVENT_NAMES, _Listeners
 from ._rcrd import GatewayClient, Interaction, MemoryRateLimiter, Message
 from ._typing import (
     Bindable,
+    ContextT,
     CoroutineFunction,
+    InteractionT,
+    TreeT,
     added,
     check_callback,
+    generic_arguments,
     maybe_await,
+    resolve_class,
 )
 from .bundles import Bundle, is_template
 from .commands import (
@@ -40,6 +46,7 @@ from .commands import (
     duet,
     prefix_command,
 )
+from .commands.core import _created
 from .commands.hooks import handle_error
 from .components import ComponentListener, component_listener
 from .enums import Intents, InteractionType, Status
@@ -55,7 +62,7 @@ from .modules import (
 if TYPE_CHECKING:
     from ._rcrd import Activity, ApplicationCommand, GuildRef, Http, SnowflakeLike, User
     from .cache import Cache
-    from .commands.core import CommandOptions, SharedOptions
+    from .commands.core import CommandCallback, CommandOptions, SharedOptions
     from .commands.hooks import HookCallback
     from .ratelimits import RateLimiter
 
@@ -193,12 +200,54 @@ _loading: ContextVar[tuple[Client, list[Any]] | None] = ContextVar(
     "_loading", default=None
 )
 
+type _Classes = tuple[type[Interaction], type[Context[Any]], type[CommandTree[Any]]]
 
-class Client(_Listeners):
+_DEFAULT_CLASSES: _Classes = (Interaction, Context, CommandTree)
+
+
+def _resolve_classes(
+    arguments: tuple[Any, ...], module: str, inherited: _Classes
+) -> _Classes:
+    classes: list[type] = list(inherited)
+    for index, (value, expected) in enumerate(zip(arguments, _DEFAULT_CLASSES)):
+        resolved = resolve_class(value, module, expected)
+        if resolved is not None:
+            classes[index] = resolved
+    return cast("_Classes", tuple(classes))
+
+
+class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]):  # noqa: UP046
     """Represents a client that connects to Discord.
 
     Event listeners can be registered with :meth:`event`, which uses the name of the
     coroutine, or with :meth:`listen`, which accepts the name of the event.
+
+    The type arguments are the classes of the interactions, of the contexts of commands and of the
+    tree that holds the commands. The client creates instances of them, so the subclasses can add
+    attributes and methods that are typed everywhere they are received:
+
+    .. code-block:: python3
+
+        class MyInteraction(rcrd.Interaction):
+            async def respond_error(self, text: str) -> None:
+                await self.respond(f"⚠️ {text}", ephemeral=True)
+
+        class MyContext(rcrd.Context["Bot"]): ...
+
+        class Tree(commands.CommandTree["Bot"]): ...
+
+        class Bot(rcrd.Client[MyInteraction, MyContext, Tree]):
+            def __init__(self, database: Database) -> None:
+                super().__init__(intents=rcrd.default_intents())
+                self.database = database
+
+        bot = Bot(database)
+        bot.commands                               # Tree
+        await bot.wait_for("INTERACTION_CREATE")   # MyInteraction
+
+    The arguments that are left out use the default classes: :class:`Interaction`,
+    :class:`Context` and :class:`CommandTree`. ``rcrd.Client[MyInteraction](intents=...)`` also
+    works without a subclass.
 
     Parameters
     -----------
@@ -282,7 +331,40 @@ class Client(_Listeners):
         self._setup_handlers: list[CoroutineFunction] = []
         self._is_set_up = False
         self._modules: dict[str, LoadedModule] = {}
-        self._commands = CommandTree()
+        self._classes = type(self)._class_arguments()
+        self._classes_source: Any = None
+        self._commands: CommandTree[Any] | None = None
+
+    _resolved_classes: ClassVar[_Classes]
+
+    @classmethod
+    def _class_arguments(cls) -> _Classes:
+        if "_resolved_classes" not in vars(cls):
+            inherited = next(
+                (
+                    base._class_arguments()
+                    for base in cls.__mro__[1:]
+                    if issubclass(base, Client)
+                ),
+                _DEFAULT_CLASSES,
+            )
+            arguments = generic_arguments(cls, Client) or ()
+            cls._resolved_classes = _resolve_classes(
+                arguments, cls.__module__, inherited
+            )
+        return cls._resolved_classes
+
+    def _types(self) -> _Classes:
+        # rcrd.Client[...](...) sets __orig_class__ after __init__.
+        alias = vars(self).get("__orig_class__")
+        if alias is not self._classes_source:
+            self._classes_source = alias
+            self._classes = _resolve_classes(
+                typing.get_args(alias),
+                type(self).__module__,
+                type(self)._class_arguments(),
+            )
+        return self._classes
 
     @property
     def gateway(self) -> GatewayClient:
@@ -452,9 +534,9 @@ class Client(_Listeners):
                 f"{item!r} was defined in a class; add an instance of the bundle instead"
             )
         if isinstance(item, (Command, ContextMenu, Group, PrefixCommand)):
-            self._commands.add(item)
+            self.commands.add(item)
         elif isinstance(item, Hook):
-            self._commands._hooks.append(item)
+            self.commands._hooks.append(item)
         elif isinstance(item, ComponentListener):
             self._component_listeners.append(item)
         elif isinstance(item, ModalListener):
@@ -487,10 +569,10 @@ class Client(_Listeners):
             if isinstance(item, Bundle):
                 self.remove(*item)
             elif isinstance(item, (Command, ContextMenu, Group, PrefixCommand)):
-                self._commands.remove(item)
+                self.commands.remove(item)
             elif isinstance(item, Hook):
-                if item in self._commands._hooks:
-                    self._commands._hooks.remove(item)
+                if item in self.commands._hooks:
+                    self.commands._hooks.remove(item)
             elif isinstance(item, ComponentListener):
                 self.remove_component_listener(item)
             elif isinstance(item, ModalListener):
@@ -706,17 +788,67 @@ class Client(_Listeners):
         forget(loaded.module.__name__)
 
     @property
-    def commands(self) -> CommandTree:
-        """:class:`CommandTree`: The commands of the client."""
-        return self._commands
+    def commands(self) -> TreeT:
+        """:class:`CommandTree`: The commands of the client. Its class is the third type argument of the client."""
+        if self._commands is None:
+            self._commands = self._types()[2](self)
+        return cast("TreeT", self._commands)
 
+    def get_context(
+        self,
+        source: Interaction | Message,
+        command: Command | ContextMenu | PrefixCommand | None = None,
+    ) -> ContextT:
+        """Creates the context of a command that was used, as an instance of the second type
+        argument of the client.
+
+        This can be overridden to create contexts differently, such as with more arguments.
+
+        Parameters
+        -----------
+        source: :class:`Interaction` | :class:`Message`
+            The interaction or message that used the command.
+        command: :class:`Command` | :class:`ContextMenu` | :class:`PrefixCommand` | :data:`None`
+            The command that was used, or :data:`None` if it does not exist.
+
+        Returns
+        --------
+        :class:`Context`
+            The created context.
+        """
+        context_cls = self._types()[1]
+        if isinstance(source, Message):
+            context = context_cls(command, message=source, client=self)
+        else:
+            context = context_cls(command, interaction=source, client=self)
+        return cast("ContextT", context)
+
+    @overload
     def command(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
         description: str | None = None,
         **options: Unpack[CommandOptions],
-    ) -> Callable[[CoroutineFunction], Command]:
+    ) -> Callable[[CommandCallback], Command]: ...
+    @overload
+    def command[C: Command](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., C],
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], C]: ...
+    def command(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., Command] | None = None,
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], Command]:
         """A decorator that adds a slash command. This is a shortcut for :func:`command` and
         :meth:`add`.
 
@@ -724,6 +856,9 @@ class Client(_Listeners):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`Command`] | :data:`None`
+            The class of the command. Defaults to :attr:`CommandTree.command_cls` of the tree.
+            See :func:`command`.
         description: :class:`str` | :data:`None`
             The command's description. Defaults to the first paragraph of the callback's
             docstring.
@@ -732,19 +867,46 @@ class Client(_Listeners):
 
         Returns
         --------
-        Callable[[CoroutineFunction], :class:`Command`]
+        Callable[[CommandCallback], :class:`Command`]
             The decorator that creates the command.
         """
-        return added(command(name, description=description, **options), self.add)
+        create = command(
+            name,
+            cls=cls or self.commands.command_cls,
+            description=description,
+            **options,
+        )
+        return added(create, self.add)
 
+    @overload
     def duet(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
         aliases: Iterable[str] = (),
         description: str | None = None,
         **options: Unpack[CommandOptions],
-    ) -> Callable[[CoroutineFunction], Duet]:
+    ) -> Callable[[CommandCallback], Duet]: ...
+    @overload
+    def duet[D: Duet](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., D],
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], D]: ...
+    def duet(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., Duet] | None = None,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], Duet]:
         """A decorator that adds a command that can be used as a slash command and with the prefix
         of the client. This is a shortcut for :func:`duet` and :meth:`add`.
 
@@ -752,6 +914,9 @@ class Client(_Listeners):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`Duet`] | :data:`None`
+            The class of the duet. Defaults to :attr:`CommandTree.duet_cls` of the tree. See
+            :func:`command`.
         aliases: Iterable[:class:`str`]
             The other names that can be used with a prefix.
         description: :class:`str` | :data:`None`
@@ -762,21 +927,47 @@ class Client(_Listeners):
 
         Returns
         --------
-        Callable[[CoroutineFunction], :class:`Duet`]
+        Callable[[CommandCallback], :class:`Duet`]
             The decorator that creates the duet.
         """
-        return added(
-            duet(name, aliases=aliases, description=description, **options), self.add
+        create = duet(
+            name,
+            cls=cls or self.commands.duet_cls,
+            aliases=aliases,
+            description=description,
+            **options,
         )
+        return added(create, self.add)
 
+    @overload
     def prefix_command(
         self,
         name: str | None = None,
         *,
+        cls: None = None,
         aliases: Iterable[str] = (),
         description: str | None = None,
         **options: Unpack[SharedOptions],
-    ) -> Callable[[CoroutineFunction], PrefixCommand]:
+    ) -> Callable[[CommandCallback], PrefixCommand]: ...
+    @overload
+    def prefix_command[P: PrefixCommand](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., P],
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[SharedOptions],
+    ) -> Callable[[CommandCallback], P]: ...
+    def prefix_command(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., PrefixCommand] | None = None,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[SharedOptions],
+    ) -> Callable[[CommandCallback], PrefixCommand]:
         """A decorator that adds a command that is only used with the prefix of the client. This is
         a shortcut for :func:`prefix_command` and :meth:`add`.
 
@@ -784,6 +975,9 @@ class Client(_Listeners):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`PrefixCommand`] | :data:`None`
+            The class of the command. Defaults to :attr:`CommandTree.prefix_command_cls` of the
+            tree. See :func:`command`.
         aliases: Iterable[:class:`str`]
             The other names of the command.
         description: :class:`str` | :data:`None`
@@ -794,16 +988,43 @@ class Client(_Listeners):
 
         Returns
         --------
-        Callable[[CoroutineFunction], :class:`PrefixCommand`]
+        Callable[[CommandCallback], :class:`PrefixCommand`]
             The decorator that creates the command.
         """
-        return added(
-            prefix_command(name, aliases=aliases, description=description, **options),
-            self.add,
+        create = prefix_command(
+            name,
+            cls=cls or self.commands.prefix_command_cls,
+            aliases=aliases,
+            description=description,
+            **options,
         )
+        return added(create, self.add)
 
+    @overload
     def create_group(
-        self, name: str, description: str = "...", **options: Unpack[CommandOptions]
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Group: ...
+    @overload
+    def create_group[G: Group](
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: Callable[..., G],
+        **options: Unpack[CommandOptions],
+    ) -> G: ...
+    def create_group(
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: Callable[..., Group] | None = None,
+        **options: Unpack[CommandOptions],
     ) -> Group:
         """Creates a group of slash commands and adds it to the client. This is a shortcut for
         :class:`Group` and :meth:`add`.
@@ -814,6 +1035,8 @@ class Client(_Listeners):
             The group's name.
         description: :class:`str`
             The group's description.
+        cls: Callable[..., :class:`Group`] | :data:`None`
+            The class of the group. Defaults to :attr:`CommandTree.group_cls` of the tree.
         **options: Unpack[CommandOptions]
             The other parameters of :class:`BaseCommand`, such as ``guilds``.
 
@@ -827,13 +1050,35 @@ class Client(_Listeners):
         :class:`Group`
             The created group. Commands can be added to it with :meth:`Group.command`.
         """
-        group = Group(name, description, **options)
+        group = _created(
+            cls or self.commands.group_cls, Group, name, description, **options
+        )
         self.add(group)
         return group
 
+    @overload
     def context_menu(
-        self, name: str | None = None, **options: Unpack[CommandOptions]
-    ) -> Callable[[CoroutineFunction], ContextMenu]:
+        self,
+        name: str | None = None,
+        *,
+        cls: None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], ContextMenu]: ...
+    @overload
+    def context_menu[M: ContextMenu](
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., M],
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], M]: ...
+    def context_menu(
+        self,
+        name: str | None = None,
+        *,
+        cls: Callable[..., ContextMenu] | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CommandCallback], ContextMenu]:
         """A decorator that adds a context menu command. This is a shortcut for
         :func:`context_menu` and :meth:`add`.
 
@@ -841,15 +1086,21 @@ class Client(_Listeners):
         -----------
         name: :class:`str` | :data:`None`
             The command's name. Defaults to the name of the callback.
+        cls: Callable[..., :class:`ContextMenu`] | :data:`None`
+            The class of the command. Defaults to :attr:`CommandTree.context_menu_cls` of the
+            tree.
         **options: Unpack[CommandOptions]
             The other parameters of :class:`BaseCommand`, such as ``guilds``.
 
         Returns
         --------
-        Callable[[CoroutineFunction], :class:`ContextMenu`]
+        Callable[[CommandCallback], :class:`ContextMenu`]
             The decorator that creates the command.
         """
-        return added(context_menu(name, **options), self.add)
+        create = context_menu(
+            name, cls=cls or self.commands.context_menu_cls, **options
+        )
+        return added(create, self.add)
 
     async def sync_commands(
         self, *, guild: SnowflakeLike | None = None
@@ -883,7 +1134,7 @@ class Client(_Listeners):
         list[:class:`ApplicationCommand`]
             The registered commands.
         """
-        return await self._commands.sync(self.http, guild=guild)
+        return await self.commands.sync(self.http, guild=guild)
 
     def component_listener(
         self, custom_id: str | re.Pattern[str]
@@ -1046,9 +1297,8 @@ class Client(_Listeners):
             self.dispatch(name, payload)
 
     def _check_prefix(self) -> None:
-        used = {type(command) for command in self._commands.walk()}
         if self.prefix is None:
-            if PrefixCommand in used:
+            if any(isinstance(item, PrefixCommand) for item in self.commands.walk()):
                 log.warning(
                     "prefix commands were added, but the client does not have a prefix"
                 )
@@ -1131,6 +1381,10 @@ class Client(_Listeners):
         payload: Any
             The data of the event.
         """
+        if event == "INTERACTION_CREATE" and isinstance(payload, Interaction):
+            interaction_cls = self._types()[0]
+            if not isinstance(payload, interaction_cls):
+                payload = interaction_cls(payload)
         for future, matches in list(self._waiters.get(event, ())):
             if future.done():
                 continue
@@ -1149,10 +1403,10 @@ class Client(_Listeners):
     def _dispatch_interaction(self, interaction: Interaction) -> None:
         handler: Callable[[Interaction], Awaitable[Any]]
         if interaction.command_path:
-            if not len(self._commands):
+            if not len(self.commands):
                 return
             name = f"command:{' '.join(interaction.command_path)}"
-            handler = self._commands.dispatch
+            handler = self.commands.dispatch
         elif interaction.kind == InteractionType.MESSAGE_COMPONENT:
             if not self._component_listeners:
                 return
@@ -1205,19 +1459,18 @@ class Client(_Listeners):
         text = _without_prefix(message.content, prefix)
         if text is None:
             return
-        command, rest, group = self._commands._search_text(text, message.guild_id)
+        command, rest, group = self.commands._search_text(text, message.guild_id)
         if command is None:
             # Texts such as "!!!" are not an attempt to use a command. Without text commands, the
             # prefix is only used by the listeners of the bot.
             if re.match(r"\w", rest) and any(
-                isinstance(item, (PrefixCommand, Duet))
-                for item in self._commands.walk()
+                isinstance(item, (PrefixCommand, Duet)) for item in self.commands.walk()
             ):
                 await handle_error(
-                    Context(None, message=message, client=self),
+                    self.get_context(message),
                     UnknownCommand(rest, group),
                     group,
-                    self._commands,
+                    self.commands,
                 )
             return
 

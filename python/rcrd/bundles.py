@@ -39,8 +39,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
-from ._typing import Bindable, needs_self
-from .commands.core import BaseCommand, CommandNode, Group, _snowflake
+from ._typing import Bindable, class_templates, needs_self
+from .commands.core import (
+    BaseCommand,
+    CommandNode,
+    Group,
+    _snowflake,
+    check_templates,
+)
 from .commands.hooks import Hook
 
 if TYPE_CHECKING:
@@ -115,19 +121,8 @@ class Bundle:
             **cls._bundle_settings,
             **{name: value for name, value in given.items() if value is not None},
         }
-        templates: dict[str, Bindable] = {}
-        for base in reversed(cls.__mro__):
-            for name, value in vars(base).items():
-                # An attribute replaces the object with the same name in a base class.
-                templates.pop(name, None)
-                if isinstance(value, Bindable):
-                    templates[name] = value
-        roots = {id(value) for value in templates.values()}
-        for name, value in templates.items():
-            if isinstance(value, CommandNode) and id(value.root) not in roots:
-                raise TypeError(
-                    f"{cls.__name__}.{name} belongs to the group {value.root.name!r}, which must be defined in the bundle"
-                )
+        templates = class_templates(cls)
+        check_templates(cls, templates, "bundle")
         cls._bundle_templates = templates
 
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
@@ -144,6 +139,8 @@ class Bundle:
                 self._hooks.append(item)
                 continue
             if isinstance(item, CommandNode):
+                for node in (item, *(item.walk() if isinstance(item, Group) else ())):
+                    node.bundle = self
                 self._apply_settings(item)
             self._bundle_items.append(item)
         for name, template in cls._bundle_templates.items():

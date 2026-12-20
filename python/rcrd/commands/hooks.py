@@ -245,6 +245,9 @@ async def handle_error(
     if tree is not None:
         handlers.append(tree._error_handler)
     handler = next((handler for handler in handlers if handler is not None), None)
-    if handler is None:
+    if handler is not None:
+        await handler(target, error)
+    elif tree is not None:
+        await tree.on_error(target, error)
+    else:
         raise error
-    await handler(target, error)

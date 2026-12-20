@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Generic
 
+from .._typing import ClientT
 from ..channels import Channel
 from ..enums import ChannelType
 
 if TYPE_CHECKING:
     from .._rcrd import Embed, File, Interaction, Member, Message, User
-    from ..client import Client
     from ..components import MessageComponentLike
     from ..enums import MessageFlags
     from .core import Command, ContextMenu
@@ -19,12 +19,39 @@ if TYPE_CHECKING:
 __all__ = ("Context",)
 
 
-class Context:
+class Context(Generic[ClientT]):  # noqa: UP046
     """Represents the use of a command.
 
     It is passed to duets, prefix commands, checks and hooks.
 
     Either :attr:`interaction` or :attr:`message` is set, depending on how the command was used.
+
+    The class can be replaced by a subclass, which is given as the second type argument of
+    :class:`Client`. The type argument of the context is the client, which types :attr:`client`:
+
+    .. code-block:: python3
+
+        class MyContext(rcrd.Context["Bot"]):
+            @property
+            def database(self) -> Database:
+                return self.client.database
+
+        class Bot(rcrd.Client[rcrd.Interaction, MyContext]):
+            database: Database
+
+    The client creates contexts with :meth:`Client.get_context`, which can be overridden to give
+    the constructor more arguments.
+
+    Parameters
+    -----------
+    command: :class:`Command` | :class:`ContextMenu` | :class:`PrefixCommand` | :data:`None`
+        The command that was used, if it exists.
+    interaction: :class:`Interaction` | :data:`None`
+        The interaction, if a slash command was used.
+    message: :class:`Message` | :data:`None`
+        The message, if the command was used with a prefix.
+    client: :class:`Client` | :data:`None`
+        The client that received the command.
     """
 
     def __init__(
@@ -33,9 +60,9 @@ class Context:
         *,
         interaction: Interaction | None = None,
         message: Message | None = None,
-        client: Client | None = None,
+        client: ClientT | None = None,
     ) -> None:
-        """Creates a context from an interaction or a message."""
+        """Creates a context from an interaction or a message. The parameters are described in the class."""
         self._command = command
         self.interaction = interaction
         """:class:`Interaction` | :data:`None`: The interaction, if a slash command was used."""
@@ -63,6 +90,17 @@ class Context:
         if self._command is None:
             raise RuntimeError("the context does not have a command")
         return self._command
+
+    @property
+    def client(self) -> ClientT:
+        """:class:`Client`: The client that received the command.
+
+        :exc:`RuntimeError` is raised if the context was created without one, such as by a
+        :class:`CommandTree` that does not belong to a client.
+        """
+        if self._client is None:
+            raise RuntimeError("the context does not have a client")
+        return self._client
 
     @property
     def _source(self) -> Interaction | Message:

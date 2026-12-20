@@ -66,6 +66,20 @@ macro_rules! model_hook {
     };
     (
         $(#[$meta:meta])*
+        $vis:vis struct $name:ident $($rest:tt)*
+    ) => {
+        $crate::python::model::model_hook!(@flags $name [$(#[$meta])* $vis struct $name $($rest)*]);
+    };
+    // Interactions are the only models that Python subclasses are created from.
+    (@flags Interaction [$($item:tt)*]) => {
+        $crate::python::model::model_hook!(@model [subclass] $($item)*);
+    };
+    (@flags $name:ident [$($item:tt)*]) => {
+        $crate::python::model::model_hook!(@model [] $($item)*);
+    };
+    (
+        @model [$($flag:ident)?]
+        $(#[$meta:meta])*
         $vis:vis struct $name:ident {
             $(
                 $( #[$($fmeta:tt)*] )*
@@ -79,7 +93,7 @@ macro_rules! model_hook {
             ),* $(,)?
         })?
     ) => {
-        #[::pyo3::pyclass(frozen, from_py_object, module = "rcrd")]
+        #[::pyo3::pyclass(frozen, from_py_object, module = "rcrd" $(, $flag)?)]
         $(#[$meta])*
         $vis struct $name {
             $(
