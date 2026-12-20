@@ -41,12 +41,10 @@ use crate::internal::error::{Error, Result};
 use crate::internal::gateway::random_u64;
 use crate::internal::models::Snowflake;
 
-/// The type of the websocket stream.
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// The version of the voice gateway.
 pub const VOICE_GATEWAY_VERSION: u8 = 8;
-/// The number of times to try resuming a voice session.
 const MAX_RESUME_ATTEMPTS: u32 = 5;
 
 /// The information needed to connect to a voice server.
@@ -78,7 +76,6 @@ pub struct VoiceOptions {
 }
 
 impl Default for VoiceOptions {
-    /// Returns the default value.
     fn default() -> Self {
         Self {
             dave: Some(Box::new(super::DaveySession::new())),
@@ -89,7 +86,6 @@ impl Default for VoiceOptions {
 }
 
 impl std::fmt::Debug for VoiceOptions {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VoiceOptions")
             .field("dave", &self.dave.is_some())
@@ -174,34 +170,22 @@ impl VoiceEvents {
     }
 }
 
-/// A message sent from a handle to its voice connection.
 enum WsCommand {
-    /// Changes the speaking state.
     Speaking(SpeakingFlags, oneshot::Sender<Result<()>>),
-    /// Sets which audio should be received.
     MediaSinkWants(Value),
-    /// Requests the versions of the voice backend.
     BackendVersion,
-    /// Moves the connection to another voice server.
     NewServer { token: String, endpoint: String },
-    /// Closes the connection.
     Disconnect,
 }
 
-/// The connection used to send and receive audio.
 struct Transport {
-    /// The UDP socket.
     udp: Arc<UdpSocket>,
-    /// The SSRC of the client.
     ssrc: u32,
-    /// The cipher used to encrypt packets.
     cipher: Arc<Cipher>,
-    /// The task that receives audio.
     receiver: Option<JoinHandle<()>>,
 }
 
 impl Drop for Transport {
-    /// Stops the task that receives audio.
     fn drop(&mut self) {
         if let Some(task) = self.receiver.take() {
             task.abort();
@@ -209,41 +193,26 @@ impl Drop for Transport {
     }
 }
 
-/// The state of the audio being sent.
 struct SendState {
-    /// The sequence number of the next packet.
     sequence: u16,
-    /// The RTP timestamp of the next packet.
     timestamp: u32,
-    /// The nonce of the next packet.
     nonce: u32,
-    /// Whether the client is marked as speaking.
     speaking: bool,
-    /// When the next frame should be sent.
     next_frame: Option<Instant>,
 }
 
-/// The DAVE session, shared by the tasks of a connection.
 type SharedDave = Arc<StdMutex<Box<dyn DaveSession>>>;
 
-/// The state shared by every clone of a voice connection.
 struct Inner {
-    /// The ID of the guild.
     guild_id: Snowflake,
-    /// The channel used to send messages to the connection.
     commands: mpsc::UnboundedSender<WsCommand>,
-    /// The active transport, if the client is connected.
     transport: RwLock<Option<Arc<Transport>>>,
-    /// The state of the audio being sent.
     sender: Mutex<SendState>,
-    /// The session used for end-to-end encryption.
     dave: Option<SharedDave>,
-    /// The IDs of the users, mapped by SSRC.
     users: RwLock<HashMap<u32, Snowflake>>,
 }
 
 impl Inner {
-    /// Returns the active transport, or an error if the client is not connected.
     fn transport(&self) -> Result<Arc<Transport>> {
         self.transport
             .read()
@@ -256,14 +225,11 @@ impl Inner {
 /// A connection to a voice channel. Clones control the same connection.
 #[derive(Clone)]
 pub struct VoiceConnection {
-    /// The state shared by every clone.
     inner: Arc<Inner>,
-    /// The client the connection belongs to.
     client: Option<std::sync::Weak<crate::internal::client::ClientInner>>,
 }
 
 impl std::fmt::Debug for VoiceConnection {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VoiceConnection")
             .field("guild_id", &self.inner.guild_id)
@@ -406,7 +372,6 @@ impl VoiceConnection {
         self.stop_speaking().await
     }
 
-    /// Encrypts and sends an Opus frame.
     async fn send_frame(&self, state: &mut SendState, frame: &[u8]) -> Result<()> {
         let transport = self.inner.transport()?;
         let payload = match &self.inner.dave {
@@ -476,13 +441,11 @@ impl VoiceConnection {
             .map_err(|_| Error::Closed)
     }
 
-    /// Links the connection to the client that owns it.
     pub(crate) fn with_client(mut self, client: &crate::internal::DiscordClient) -> Self {
         self.client = Some(Arc::downgrade(&client.inner));
         self
     }
 
-    /// Whether both handles belong to the same connection.
     pub(crate) fn same_connection(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.inner, &other.inner)
     }
@@ -506,101 +469,67 @@ impl VoiceConnection {
     }
 }
 
-/// Locks the DAVE session.
 fn lock(session: &SharedDave) -> std::sync::MutexGuard<'_, Box<dyn DaveSession>> {
     session.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Returns the websocket URL of a voice server.
 fn voice_url(endpoint: &str) -> String {
     let host = endpoint.trim_start_matches("wss://").trim_end_matches('/');
     format!("wss://{host}/?v={VOICE_GATEWAY_VERSION}")
 }
 
-/// Returns the current Unix time in milliseconds.
 fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-/// The reason why the websocket was closed.
 struct Lost {
-    /// The close code, if there was one.
     code: Option<u16>,
-    /// A description of the reason.
     reason: String,
 }
 
-/// Something the voice connection has to handle.
 enum Step {
-    /// A websocket message was received.
     Frame(Option<std::result::Result<WsMessage, tokio_tungstenite::tungstenite::Error>>),
-    /// A heartbeat has to be sent.
     Heartbeat,
-    /// A message from a handle was received.
     Command(Option<WsCommand>),
 }
 
-/// A message that is part of the handshake.
 enum Handshake {
-    /// The connection was opened.
     Hello,
-    /// The voice session has started.
     Ready(VoiceReady),
-    /// The encryption key was received.
     Session(SessionDescription),
-    /// The voice session was resumed.
     Resumed,
 }
 
-/// A voice gateway message whose data has not been parsed yet.
 #[derive(Deserialize)]
 struct RawVoicePayload<'a> {
-    /// The opcode of the message.
     op: u8,
-    /// The data of the message.
     #[serde(borrow)]
     d: Option<&'a RawValue>,
-    /// The sequence number of the message.
     seq: Option<i64>,
 }
 
-/// The background task of a voice connection.
 struct Actor {
-    /// The information used to connect to the voice server.
     info: VoiceConnectionInfo,
-    /// The state shared with the handles.
     inner: Weak<Inner>,
-    /// The session used for end-to-end encryption.
     dave: Option<SharedDave>,
-    /// The highest supported version of the DAVE protocol.
     max_dave: u16,
-    /// The channel events are sent to.
     events: mpsc::UnboundedSender<VoiceEvent>,
-    /// The messages sent by the handles.
     commands: mpsc::UnboundedReceiver<WsCommand>,
-    /// Whether to receive the audio of other users.
     receive_audio: bool,
-    /// The websocket, while it is connected.
     ws: Option<WsStream>,
-    /// The last sequence number received.
     seq_ack: i64,
-    /// The time between heartbeats.
     heartbeat_interval: Duration,
-    /// When the next heartbeat is sent.
     next_heartbeat: Instant,
-    /// Whether the last heartbeat has not been acknowledged yet.
     awaiting_ack: bool,
 }
 
 impl Actor {
-    /// Sends an event to the receiver.
     fn emit(&self, event: VoiceEvent) {
         let _ = self.events.send(event);
     }
 
-    /// Sends a JSON message to the voice server.
     async fn send_json<T: Serialize>(&mut self, op: VoiceOpCode, data: &T) -> Result<()> {
         let json = serde_json::to_string(&serde_json::json!({ "op": op, "d": data }))?;
         let ws = self.ws.as_mut().ok_or(Error::Closed)?;
@@ -608,7 +537,6 @@ impl Actor {
         Ok(())
     }
 
-    /// Sends the messages of the DAVE session to the voice server.
     async fn send_dave(&mut self, outgoing: Vec<DaveOutgoing>) -> Result<()> {
         for message in outgoing {
             match message {
@@ -625,7 +553,6 @@ impl Actor {
         Ok(())
     }
 
-    /// Connects the websocket to the voice server.
     async fn open_ws(&mut self) -> Result<()> {
         if let Some(mut old) = self.ws.take() {
             let _ = old.close(None).await;
@@ -637,8 +564,6 @@ impl Actor {
         Ok(())
     }
 
-    /// Waits for the next message, heartbeat or command. Commands are only read if ``commands`` is
-    /// true.
     async fn next(&mut self, commands: bool) -> Step {
         let Some(ws) = self.ws.as_mut() else {
             return Step::Frame(None);
@@ -650,7 +575,6 @@ impl Actor {
         }
     }
 
-    /// Sends a heartbeat, or reports the connection as lost if the last one was not acknowledged.
     async fn heartbeat(&mut self) -> std::result::Result<(), Lost> {
         if self.awaiting_ack {
             return Err(Lost {
@@ -672,8 +596,6 @@ impl Actor {
             })
     }
 
-    /// Waits for the next message that is part of the handshake. Other messages are handled in the
-    /// meantime.
     async fn next_handshake(&mut self) -> Result<Handshake> {
         loop {
             match self.next(false).await {
@@ -705,7 +627,6 @@ impl Actor {
         }
     }
 
-    /// Performs the whole handshake and sets up the transport.
     async fn establish(&mut self) -> Result<()> {
         self.open_ws().await?;
         let identify = VoiceIdentify {
@@ -777,7 +698,6 @@ impl Actor {
         Ok(())
     }
 
-    /// Tries to resume the voice session.
     async fn resume(&mut self) -> Result<()> {
         self.open_ws().await?;
         let resume = VoiceResume {
@@ -799,7 +719,6 @@ impl Actor {
             .map_err(|_| Error::Timeout("voice resume"))?
     }
 
-    /// Handles a websocket message.
     async fn handle_frame(
         &mut self,
         message: WsMessage,
@@ -819,7 +738,6 @@ impl Actor {
         }
     }
 
-    /// Handles a binary message.
     async fn handle_binary(&mut self, bytes: &[u8]) {
         let Some((seq, op, payload)) = dave::parse_server_binary(bytes) else {
             return;
@@ -831,7 +749,6 @@ impl Actor {
         }
     }
 
-    /// Handles a JSON message.
     async fn handle_text(&mut self, text: &str) -> std::result::Result<Option<Handshake>, Lost> {
         let Ok(payload) = serde_json::from_str::<RawVoicePayload<'_>>(text) else {
             return Ok(None);
@@ -933,7 +850,6 @@ impl Actor {
         Ok(None)
     }
 
-    /// Runs the connection after the handshake.
     async fn run(mut self) {
         loop {
             let lost = match self.next(true).await {
@@ -998,7 +914,6 @@ impl Actor {
         }
     }
 
-    /// Tries to restore a lost connection. Returns whether it was restored.
     async fn recover(&mut self, lost: Lost) -> bool {
         let resumable = lost
             .code
@@ -1039,7 +954,6 @@ impl Actor {
         false
     }
 
-    /// Closes the connection and reports why it ended.
     async fn shutdown(&mut self, code: Option<u16>, reason: String) {
         if let Some(mut ws) = self.ws.take() {
             let frame = code.map(|code| CloseFrame {
@@ -1059,7 +973,6 @@ impl Actor {
     }
 }
 
-/// Finds the external IP address and port of the client.
 async fn discover_ip(udp: &UdpSocket, ssrc: u32) -> Result<(String, u16)> {
     let request = ip_discovery_request(ssrc);
     let mut buffer = [0u8; 128];
@@ -1074,7 +987,6 @@ async fn discover_ip(udp: &UdpSocket, ssrc: u32) -> Result<(String, u16)> {
     Err(Error::Voice("IP discovery got no response".into()))
 }
 
-/// Receives audio packets and sends them as events.
 async fn receive_loop(
     udp: Arc<UdpSocket>,
     cipher: Arc<Cipher>,
@@ -1139,7 +1051,6 @@ async fn receive_loop(
 mod tests {
     use super::*;
 
-    /// Checks builds voice URL.
     #[test]
     fn builds_voice_url() {
         assert_eq!(
@@ -1149,7 +1060,6 @@ mod tests {
         assert_eq!(voice_url("wss://host/"), "wss://host/?v=8");
     }
 
-    /// Checks close code policy.
     #[test]
     fn close_code_policy() {
         assert!(VoiceCloseCode::VoiceServerCrashed.can_resume());

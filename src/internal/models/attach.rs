@@ -24,14 +24,12 @@ pub trait AfterAttach {
 }
 
 impl<T: Attach> Attach for Vec<T> {
-    /// Attaches the HTTP client to the value and everything inside it.
     fn attach(&mut self, http: &Http) {
         self.iter_mut().for_each(|item| item.attach(http));
     }
 }
 
 impl<T: Attach> Attach for Option<T> {
-    /// Attaches the HTTP client to the value and everything inside it.
     fn attach(&mut self, http: &Http) {
         if let Some(item) = self {
             item.attach(http);
@@ -40,20 +38,17 @@ impl<T: Attach> Attach for Option<T> {
 }
 
 impl<T: Attach + ?Sized> Attach for Box<T> {
-    /// Attaches the HTTP client to the value and everything inside it.
     fn attach(&mut self, http: &Http) {
         (**self).attach(http);
     }
 }
 
 impl<K, V: Attach> Attach for HashMap<K, V> {
-    /// Attaches the HTTP client to the value and everything inside it.
     fn attach(&mut self, http: &Http) {
         self.values_mut().for_each(|item| item.attach(http));
     }
 }
 
-/// Implements [`Attach`] for types that do not contain any models.
 macro_rules! nothing_to_attach {
     ($($ty:ty),* $(,)?) => {
         $(
@@ -82,7 +77,6 @@ nothing_to_attach!(
 // ---- scoping: copy IDs Discord leaves out into nested objects ----------
 
 impl AfterAttach for super::Guild {
-    /// Copies IDs that Discord leaves out to the nested objects.
     fn after_attach(&mut self) {
         for role in &mut self.roles {
             role.guild_id = Some(self.id);
@@ -94,7 +88,6 @@ impl AfterAttach for super::Guild {
 }
 
 impl AfterAttach for super::Message {
-    /// Copies IDs that Discord leaves out to the nested objects.
     fn after_attach(&mut self) {
         // Interactive components remember their message (for cached data).
         super::component::set_message_id(&mut self.components, self.id);
@@ -109,7 +102,6 @@ impl AfterAttach for super::Message {
 }
 
 impl AfterAttach for super::ThreadMember {
-    /// Copies IDs that Discord leaves out to the nested objects.
     fn after_attach(&mut self) {
         if let Some(member) = &mut self.member {
             member.guild_id = member.guild_id.or(self.guild_id);
@@ -118,7 +110,6 @@ impl AfterAttach for super::ThreadMember {
 }
 
 impl AfterAttach for super::VoiceState {
-    /// Copies IDs that Discord leaves out to the nested objects.
     fn after_attach(&mut self) {
         if let Some(member) = &mut self.member {
             member.guild_id = member.guild_id.or(self.guild_id);
@@ -152,7 +143,6 @@ pub trait ProbeAttach {
 }
 
 impl<T: Attach> ProbeAttach for Probe<'_, T> {
-    /// Attaches the HTTP client if the type supports it.
     fn probe_attach(&self, http: &Http) {
         if let Some(value) = self.0.take() {
             value.attach(http);
@@ -177,7 +167,6 @@ pub trait ProbeAfterAttach {
 }
 
 impl<T: AfterAttach> ProbeAfterAttach for Probe<'_, T> {
-    /// Calls ``after_attach`` if the type implements it.
     fn probe_after_attach(&self) {
         if let Some(value) = self.0.take() {
             value.after_attach();
@@ -199,7 +188,6 @@ mod tests {
     use super::*;
     use crate::internal::models::{Message, Snowflake};
 
-    /// The message used by the tests.
     const MESSAGE: &str = r#"{
         "id": "10", "channel_id": "20", "guild_id": "30", "type": 0,
         "author": {"id": "40", "username": "a", "discriminator": "0", "global_name": null, "avatar": null},
@@ -209,7 +197,6 @@ mod tests {
         "attachments": [], "embeds": [], "pinned": false
     }"#;
 
-    /// Checks attaches recursively and scopes.
     #[test]
     fn attaches_recursively_and_scopes() {
         let mut message: Message = serde_json::from_str(MESSAGE).unwrap();
@@ -231,7 +218,6 @@ mod tests {
         assert!(json["author"].get("http").is_none());
     }
 
-    /// Checks detached objects fail cleanly.
     #[tokio::test]
     async fn detached_objects_fail_cleanly() {
         let message: Message = serde_json::from_str(MESSAGE).unwrap();

@@ -200,7 +200,6 @@ pub struct ApplicationCommand {
     pub handler: Option<EntryPointCommandHandlerType>,
 }
 
-/// Returns the type of commands that are sent without one.
 fn chat_input() -> ApplicationCommandType {
     ApplicationCommandType::ChatInput
 }
@@ -454,7 +453,6 @@ impl CommandDefinition {
 }
 
 impl From<ApplicationCommand> for CommandDefinition {
-    /// Returns the definition of a registered command.
     fn from(command: ApplicationCommand) -> Self {
         Self {
             id: Some(command.id),
@@ -511,7 +509,6 @@ pub enum CommandTarget {
     Message(Box<Message>),
 }
 
-/// Returns the name of a subcommand or group, and the options inside it.
 fn nested_options(options: &[Value]) -> Option<(&str, &[Value])> {
     let option = options.first()?;
     if !matches!(option.get("type")?.as_u64()?, 1 | 2) {
@@ -525,7 +522,6 @@ fn nested_options(options: &[Value]) -> Option<(&str, &[Value])> {
 }
 
 impl Interaction {
-    /// Returns the data of the interaction if it comes from a command.
     fn command_data(&self) -> Option<&InteractionData> {
         let command = matches!(
             self.kind,
@@ -549,7 +545,6 @@ impl Interaction {
         path
     }
 
-    /// Returns the options of the command or subcommand that was used, as sent by Discord.
     fn raw_command_options(&self) -> &[Value] {
         let mut options = self
             .command_data()
@@ -616,7 +611,6 @@ impl Interaction {
         }
     }
 
-    /// Attaches the interaction's HTTP client to an object.
     #[cfg(feature = "http")]
     fn attached<T: super::Attach>(&self, mut value: T) -> T {
         if let Ok(http) = self.http() {
@@ -625,15 +619,13 @@ impl Interaction {
         value
     }
 
-    /// Returns the object unchanged, as there is no HTTP client to attach.
     #[cfg(not(feature = "http"))]
     fn attached<T>(&self, value: T) -> T {
         value
     }
 
-    /// Returns a resolved member, or the user if they are not in the guild.
     fn resolved_user(&self, id: Snowflake) -> Option<CommandValue> {
-        let resolved = self.command_data()?.resolved.as_ref()?;
+        let resolved = self.data.as_ref()?.resolved.as_ref()?;
         let user = resolved.users.get(&id);
         if let Some(member) = resolved.members.get(&id) {
             let mut member = member.clone();
@@ -644,7 +636,6 @@ impl Interaction {
         user.cloned().map(|user| CommandValue::User(Box::new(user)))
     }
 
-    /// Returns the value of an option, with the object it refers to if Discord included it.
     fn command_value(&self, option: &Value) -> Option<CommandValue> {
         use ApplicationCommandOptionType as Type;
 
@@ -664,26 +655,43 @@ impl Interaction {
         }
 
         let id: Snowflake = serde_json::from_value(value.clone()).ok()?;
-        let resolved = self.command_data()?.resolved.as_ref();
-        let role = || {
-            let mut role = resolved?.roles.get(&id)?.clone();
-            role.guild_id = role.guild_id.or(self.guild_id);
-            Some(CommandValue::Role(Box::new(role)))
-        };
         let found = match kind {
             Type::User => self.resolved_user(id),
-            Type::Role => role(),
-            Type::Mentionable => self.resolved_user(id).or_else(role),
-            Type::Channel => resolved
-                .and_then(|resolved| resolved.channels.get(&id))
-                .and_then(|channel| serde_json::from_value::<Channel>(channel.clone()).ok())
-                .map(|channel| CommandValue::Channel(Box::new(self.attached(channel)))),
-            Type::Attachment => resolved
-                .and_then(|resolved| resolved.attachments.get(&id))
-                .map(|attachment| CommandValue::Attachment(Box::new(attachment.clone()))),
+            Type::Role => self.resolved_role(id),
+            Type::Mentionable => self.resolved_user(id).or_else(|| self.resolved_role(id)),
+            Type::Channel => self.resolved_channel(id),
+            Type::Attachment => self.resolved_attachment(id),
             _ => None,
         };
         Some(found.unwrap_or(CommandValue::Id(id)))
+    }
+
+    fn resolved_role(&self, id: Snowflake) -> Option<CommandValue> {
+        let resolved = self.data.as_ref()?.resolved.as_ref()?;
+        let mut role = resolved.roles.get(&id)?.clone();
+        role.guild_id = role.guild_id.or(self.guild_id);
+        Some(CommandValue::Role(Box::new(role)))
+    }
+
+    fn resolved_channel(&self, id: Snowflake) -> Option<CommandValue> {
+        let resolved = self.data.as_ref()?.resolved.as_ref()?;
+        let channel: Channel = serde_json::from_value(resolved.channels.get(&id)?.clone()).ok()?;
+        Some(CommandValue::Channel(Box::new(self.attached(channel))))
+    }
+
+    fn resolved_attachment(&self, id: Snowflake) -> Option<CommandValue> {
+        let resolved = self.data.as_ref()?.resolved.as_ref()?;
+        let attachment = resolved.attachments.get(&id)?.clone();
+        Some(CommandValue::Attachment(Box::new(attachment)))
+    }
+
+    /// Returns the object with the given ID that was selected or uploaded in a command, select menu
+    /// or modal, if Discord included it.
+    pub fn resolve(&self, id: Snowflake) -> Option<CommandValue> {
+        self.resolved_user(id)
+            .or_else(|| self.resolved_role(id))
+            .or_else(|| self.resolved_channel(id))
+            .or_else(|| self.resolved_attachment(id))
     }
 }
 
@@ -692,7 +700,6 @@ pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Creates an interaction with the given type and data.
     pub(crate) fn interaction(kind: u8, data: Value) -> Interaction {
         serde_json::from_value(json!({
             "id": "1", "application_id": "2", "type": kind, "token": "t", "version": 1, "guild_id": "3", "data": data
@@ -700,7 +707,6 @@ pub(crate) mod tests {
         .unwrap()
     }
 
-    /// Returns the objects resolved in the tests.
     fn resolved() -> Value {
         json!({
             "users": {
@@ -712,7 +718,25 @@ pub(crate) mod tests {
         })
     }
 
-    /// Checks that options are read from the subcommand and resolved.
+    #[test]
+    fn resolves_objects_of_modals() {
+        let interaction = interaction(5, json!({"custom_id": "form", "resolved": resolved()}));
+        let Some(CommandValue::Member(member)) = interaction.resolve(Snowflake(5)) else {
+            panic!("expected a member");
+        };
+        assert_eq!(member.user.unwrap().id, Snowflake(5));
+        assert_eq!(member.guild_id, Some(Snowflake(3)));
+        assert!(matches!(
+            interaction.resolve(Snowflake(6)),
+            Some(CommandValue::User(_))
+        ));
+        assert!(matches!(
+            interaction.resolve(Snowflake(7)),
+            Some(CommandValue::Channel(_))
+        ));
+        assert!(interaction.resolve(Snowflake(8)).is_none());
+    }
+
     #[test]
     fn resolves_subcommand_options() {
         let interaction = interaction(
@@ -739,7 +763,6 @@ pub(crate) mod tests {
         assert!(matches!(options["ratio"], CommandValue::Number(2.0)));
     }
 
-    /// Checks that commands without options and other interactions are handled.
     #[test]
     fn commands_without_options() {
         let command = interaction(2, json!({"id": "9", "name": "ping", "type": 1}));
@@ -750,7 +773,6 @@ pub(crate) mod tests {
         assert!(component.command_path().is_empty());
     }
 
-    /// Checks that the focused option is found, including numbers that are still being typed.
     #[test]
     fn finds_the_focused_option() {
         let interaction = interaction(
@@ -769,7 +791,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// Checks that the target of a context menu command is resolved.
     #[test]
     fn resolves_the_target() {
         let data = |id: &str| json!({"id": "9", "name": "Info", "type": 2, "target_id": id, "resolved": resolved()});

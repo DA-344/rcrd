@@ -119,7 +119,6 @@ pub struct Message {
     pub channel_type: Option<ChannelType>,
 }
 
-/// Returns the type used when Discord does not send one.
 fn default_message_type() -> MessageType {
     MessageType::Default
 }
@@ -785,7 +784,6 @@ impl AttachmentRequest {
         Self::with_id(AttachmentId::New(index))
     }
 
-    /// Creates the data of an attachment with the given ID.
     fn with_id(id: AttachmentId) -> Self {
         Self {
             id,
@@ -946,7 +944,6 @@ int_enum! {
 mod tests {
     use super::*;
 
-    /// Checks embed serializes only set fields.
     #[test]
     fn embed_serializes_only_set_fields() {
         let embed = Embed::new().title("hi").field("a", "b", true);
@@ -958,7 +955,6 @@ mod tests {
         assert_eq!(embed.text_len(), 4);
     }
 
-    /// Checks that attachments can refer to existing and new files.
     #[test]
     fn attachment_ids() {
         assert_eq!(serde_json::to_string(&AttachmentId::New(0)).unwrap(), "0");
@@ -968,7 +964,6 @@ mod tests {
         );
     }
 
-    /// Checks minimal message.
     #[test]
     fn minimal_message() {
         let raw = r#"{

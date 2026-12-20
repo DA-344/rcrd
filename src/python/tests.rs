@@ -6,7 +6,6 @@ use pyo3::types::PyDict;
 use crate::internal::http::Http;
 use crate::internal::models::Message;
 
-/// The message used by the tests.
 const MESSAGE: &str = r#"{
     "id": "10", "channel_id": "20", "guild_id": "30", "type": 0,
     "author": {"id": "40", "username": "a", "discriminator": "0", "global_name": null, "avatar": null},
@@ -19,14 +18,12 @@ const MESSAGE: &str = r#"{
     ], "pinned": false
 }"#;
 
-/// Creates a native Python module for the binding tests.
 fn module(py: Python<'_>) -> Bound<'_, PyModule> {
     let module = PyModule::new(py, "rcrd").unwrap();
     super::register(&module).unwrap();
     module
 }
 
-/// Checks models are python classes.
 #[test]
 fn models_are_python_classes() {
     Python::initialize();
@@ -113,7 +110,6 @@ except AttributeError:
     });
 }
 
-/// Checks errors map to exceptions.
 #[test]
 fn errors_map_to_exceptions() {
     Python::initialize();
@@ -125,7 +121,6 @@ fn errors_map_to_exceptions() {
     });
 }
 
-/// Checks events convert to name and payload.
 #[cfg(feature = "gateway")]
 #[test]
 fn events_convert_to_name_and_payload() {
@@ -139,10 +134,6 @@ fn events_convert_to_name_and_payload() {
     });
 }
 
-/// Generates python/rcrd/{_rcrd.pyi, enums.py, _events.py} (with
-/// `RCRD_WRITE_STUBS=1`) or checks that they are up to date, and checks the
-/// stubs against the real classes: every public method has a stub with the
-/// same parameters, and no method hides a field.
 #[test]
 fn stubs() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -234,7 +225,6 @@ if problems:
     });
 }
 
-/// Custom Python caches can mix immediate results and awaitables.
 #[test]
 fn python_cache_bridge() {
     use crate::internal::cache::Cache;
@@ -242,7 +232,6 @@ fn python_cache_bridge() {
     use crate::internal::models::Snowflake;
     use pyo3::wrap_pyfunction;
 
-    /// Runs cache protocol checks in the Python event loop context.
     #[pyfunction]
     fn exercise_cache(py: Python<'_>, cache: Py<PyAny>) -> PyResult<Bound<'_, PyAny>> {
         let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
@@ -361,12 +350,10 @@ asyncio.run(main())
     });
 }
 
-/// Checks login and guild references use the native client.
 #[test]
 fn login_and_guild_references_use_the_native_client() {
     use pyo3::wrap_pyfunction;
 
-    /// Creates an HTTP client pointed at the test server.
     #[pyfunction]
     fn test_http(port: u16, token: String) -> super::http::PyHttp {
         super::http::PyHttp(
@@ -458,12 +445,10 @@ asyncio.run(main())
     });
 }
 
-/// Checks sent components wait for python cache.
 #[test]
 fn sent_components_wait_for_python_cache() {
     use pyo3::wrap_pyfunction;
 
-    /// Creates an HTTP client pointed at the test server.
     #[pyfunction]
     fn test_http(port: u16) -> super::http::PyHttp {
         super::http::PyHttp(
@@ -499,6 +484,12 @@ class Cache:
     async def get_component_data(self, custom_id, message_id):
         return self.data.get((custom_id, message_id))
 
+    def set_modal_data(self, custom_id, user_id, data):
+        self.data["modal", custom_id, user_id] = data
+
+    async def get_modal_data(self, custom_id, user_id):
+        return self.data.get(("modal", custom_id, user_id))
+
 async def build_data():
     await asyncio.sleep(0)
     return {"selected": 42}
@@ -514,6 +505,10 @@ async def main():
             payload = json.loads(await reader.readexactly(int(lengths[0])))
             request_line = headers.splitlines()[0]
             requests.append((request_line, payload))
+            if request_line.startswith("POST /interactions/"):
+                writer.write(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                await writer.drain()
+                return
             message = json.loads(message_json)
             if request_line == "POST /channels/21/threads HTTP/1.1":
                 message.update(id="11", channel_id="81", components=payload["message"]["components"])
@@ -569,6 +564,26 @@ async def main():
         else:
             raise AssertionError("create_post accepted a text channel")
 
+        # The interaction reads and replaces the data of its component.
+        assert await interaction.get_cached_data() == {"selected": 42}
+        await interaction.set_cached_data({"selected": 43})
+        assert cache.data["confirm:42", 10] == {"selected": 43}
+
+        # The data of a modal belongs to the user who opened it.
+        user = {"id": "5", "username": "u", "discriminator": "0", "global_name": None, "avatar": None}
+        def used(kind, **data):
+            return native.Interaction.from_dict({
+                "id": "61", "application_id": "70", "type": kind, "token": "test", "version": 1,
+                "user": user, "data": data,
+            }, gateway.http)
+        fields = [native.Label("Name", native.TextInput("name"))]
+        await used(2, name="open", type=1).send_modal("form:1", "Form", fields, cache_data=build_data)
+        assert "cache_data" not in repr(requests[-1][1])
+        assert cache.data["modal", "form:1", 5] == {"selected": 42}
+        assert await used(5, custom_id="form:1").get_cached_data() == {"selected": 42}
+        assert await used(5, custom_id="form:2").get_cached_data() is None
+        assert await used(2, name="open", type=1).get_cached_data() is None
+
 asyncio.run(main())
 "#,
             Some(&globals),
@@ -577,6 +592,133 @@ asyncio.run(main())
         .unwrap_or_else(|err| {
             err.print(py);
             panic!("Python component integration failed");
+        });
+    });
+}
+
+#[test]
+fn rate_limiters_control_requests() {
+    use pyo3::wrap_pyfunction;
+
+    #[pyfunction]
+    fn test_http(port: u16, limiter: Bound<'_, PyAny>) -> super::http::PyHttp {
+        super::http::PyHttp(
+            Http::builder()
+                .token("test".into())
+                .base_url(format!("http://127.0.0.1:{port}"))
+                .timeout(std::time::Duration::from_secs(5))
+                .rate_limiter(super::ratelimit::to_limiter(&limiter))
+                .build(),
+        )
+    }
+
+    Python::initialize();
+    Python::attach(|py| {
+        let globals = PyDict::new(py);
+        globals.set_item("native", module(py)).unwrap();
+        globals
+            .set_item("test_http", wrap_pyfunction!(test_http, py).unwrap())
+            .unwrap();
+        py.run(
+            cr#"
+import asyncio
+import json
+import time
+
+class Limiter:
+    def __init__(self):
+        self.inner = native.MemoryRateLimiter()
+        self.calls = []
+
+    async def acquire(self, request):
+        self.calls.append(("acquire", request.id, request.route, request.major))
+        if request.major == "channels:13":
+            raise LookupError("not allowed")
+        await self.inner.acquire(request)
+
+    def update(self, request, response):
+        self.calls.append(("update", request.id, response.status, response.retry_after))
+        self.inner.update(request, response)
+
+    async def release(self, request):
+        self.calls.append(("release", request.id))
+        self.inner.release(request)
+
+async def main():
+    count = 0
+    hang = asyncio.Event()
+
+    async def respond(reader, writer):
+        nonlocal count
+        try:
+            _, path, _ = (await reader.readuntil(b"\r\n\r\n")).decode().splitlines()[0].split()
+            if path == "/channels/7":
+                hang.set()
+                await reader.read()
+                return
+            count += 1
+            status, headers, result = "200 OK", "", {"id": "1", "type": 2}
+            if path == "/channels/1" and count == 1:
+                status, result = "429 Too Many Requests", {"retry_after": 0.3, "global": False}
+            elif path == "/channels/2":
+                headers = "X-RateLimit-Limit: 1\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset-After: 0.3\r\nX-RateLimit-Bucket: b\r\n"
+            body = json.dumps(result).encode()
+            writer.write(f"HTTP/1.1 {status}\r\nConnection: close\r\n{headers}Content-Length: {len(body)}\r\n\r\n".encode() + body)
+            await writer.drain()
+        finally:
+            writer.close()
+
+    async with await asyncio.start_server(respond, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        limiter = Limiter()
+        http = test_http(port, limiter)
+        assert http.rate_limiter is limiter
+        assert native.GatewayClient("test", 0, rate_limiter=limiter).http.rate_limiter is limiter
+        assert isinstance(native.Http().rate_limiter, native.MemoryRateLimiter)
+
+        start = time.monotonic()
+        await http.fetch_channel(1)
+        assert time.monotonic() - start >= 0.29
+        (_, first, route, major), update, (_, second, *_), _ = limiter.calls
+        assert (route, major) == ("GET /channels/{major}", "channels:1")
+        assert update == ("update", first, 429, 0.3) and first != second
+
+        limiter.calls.clear()
+        try:
+            await http.fetch_channel(13)
+        except LookupError as error:
+            assert str(error) == "not allowed"
+        else:
+            raise AssertionError("the request was sent")
+
+        task = asyncio.ensure_future(http.fetch_channel(7))
+        await hang.wait()
+        task.cancel()
+        while limiter.calls[-1][0] != "release" or len(limiter.calls) < 4:
+            await asyncio.sleep(0.01)
+        assert [call[0] for call in limiter.calls] == ["acquire", "release"] * 2
+
+        count = 10
+        start = time.monotonic()
+        http = test_http(port, native.MemoryRateLimiter())
+        await asyncio.gather(*(http.fetch_channel(2) for _ in range(3)))
+        assert 0.59 <= time.monotonic() - start < 3
+        assert count == 13
+
+        # Without a rate limiter, the client still waits before it tries again.
+        count = 0
+        start = time.monotonic()
+        await test_http(port, object()).fetch_channel(1)
+        assert time.monotonic() - start >= 0.29
+
+asyncio.run(main())
+"#,
+            Some(&globals),
+            None,
+        )
+        .unwrap_or_else(|err| {
+            err.print(py);
+            panic!("Python rate limiter integration failed");
         });
     });
 }

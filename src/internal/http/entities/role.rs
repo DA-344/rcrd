@@ -7,7 +7,6 @@ use crate::internal::http::{RoleParams, RolePosition};
 use crate::internal::models::{Permissions, Role, RoleColors, Snowflake};
 
 impl Role {
-    /// Returns the ID of the guild the role belongs to.
     fn guild(&self) -> Result<Snowflake> {
         self.guild_id.ok_or(Error::MissingField("guild_id"))
     }

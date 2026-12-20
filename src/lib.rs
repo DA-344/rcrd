@@ -16,7 +16,6 @@ pub mod python;
 #[cfg(feature = "python")]
 pub(crate) use python::model::model_hook;
 
-/// Declares a model without making it available in Python.
 #[cfg(not(feature = "python"))]
 macro_rules! model_hook {
     (
@@ -36,7 +35,6 @@ pub(crate) use model_hook;
 #[cfg(feature = "python")]
 pub(crate) use python::enums::enum_hook;
 
-/// Does nothing, as enums are only made available in Python with the ``python`` feature.
 #[cfg(not(feature = "python"))]
 macro_rules! enum_hook {
     ($($tokens:tt)*) => {};

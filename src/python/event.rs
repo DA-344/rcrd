@@ -14,7 +14,6 @@ use pyo3::types::PyDict;
 use super::convert::{Probe, ProbeToPy, ToPyFallback, to_py_serde};
 use crate::internal::gateway::Event;
 
-/// The name of each event and the type of its data. These are used to generate the type stubs.
 pub const EVENTS: &[(&str, &str)] = &[
     ("READY", "Box<Ready>"),
     (
@@ -114,7 +113,6 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("DISCONNECTED", "HashMap<String, Value>"),
 ];
 
-/// Returns the name of an event and its data as a Python object.
 #[allow(clippy::needless_borrow, unused_imports)]
 pub fn event_to_py<'py>(py: Python<'py>, event: &Event) -> PyResult<(String, Bound<'py, PyAny>)> {
     let (name, payload): (&str, Bound<'py, PyAny>) = match event {

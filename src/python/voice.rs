@@ -13,7 +13,6 @@ use crate::internal::voice::{
     SpeakingFlags, VoiceConnection, VoiceEvent, VoiceEvents, VoiceOptions,
 };
 
-/// Returns the settings of a voice connection.
 pub(super) fn voice_options(receive_audio: bool, e2ee: bool) -> VoiceOptions {
     let mut options = VoiceOptions {
         receive_audio,
@@ -31,14 +30,11 @@ pub(super) fn voice_options(receive_audio: bool, e2ee: bool) -> VoiceOptions {
 /// duration of 20 milliseconds.
 #[pyclass(name = "VoiceConnection", module = "rcrd", frozen)]
 pub struct PyVoiceConnection {
-    /// The voice connection.
     connection: VoiceConnection,
-    /// The events of the connection.
     events: Option<Arc<Mutex<VoiceEvents>>>,
 }
 
 impl PyVoiceConnection {
-    /// Creates a Python object for a voice connection.
     pub fn new(connection: VoiceConnection, events: Option<VoiceEvents>) -> Self {
         Self {
             connection,
@@ -48,7 +44,6 @@ impl PyVoiceConnection {
 }
 
 impl ToPy for PyVoiceConnection {
-    /// Converts the value to a Python object.
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let copy = Self {
             connection: self.connection.clone(),
@@ -58,7 +53,6 @@ impl ToPy for PyVoiceConnection {
     }
 }
 
-/// Returns the name of an event and its data as a Python object.
 fn event_to_py<'py>(
     py: Python<'py>,
     event: VoiceEvent,
@@ -317,7 +311,6 @@ class VoiceConnection:
 "#
 }
 
-/// Adds the classes and functions to the native Python module.
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyVoiceConnection>()
 }

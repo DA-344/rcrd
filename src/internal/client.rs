@@ -35,33 +35,26 @@ use gateway_support::*;
 
 /// Builder for [`DiscordClient`].
 pub struct ClientBuilder {
-    /// The token used to authenticate.
     token: String,
-    /// The HTTP client.
     #[cfg(feature = "http")]
     http: Option<Http>,
-    /// The gateway intents to subscribe to.
+    #[cfg(feature = "http")]
+    rate_limiter: Option<Arc<dyn crate::internal::http::RateLimiter>>,
     #[cfg(feature = "gateway")]
     intents: crate::internal::gateway::Intents,
-    /// The number of shards.
     #[cfg(feature = "gateway")]
     shard_count: Option<u32>,
-    /// Whether to receive compressed gateway messages.
     #[cfg(feature = "gateway")]
     compress: bool,
-    /// The number of members above which a guild no longer sends its offline members.
     #[cfg(feature = "gateway")]
     large_threshold: Option<u8>,
-    /// The initial presence.
     #[cfg(feature = "gateway")]
     presence: Option<crate::internal::gateway::UpdatePresence>,
-    /// The cache.
     #[cfg(feature = "gateway")]
     cache: Option<Arc<dyn crate::internal::cache::Cache>>,
 }
 
 impl std::fmt::Debug for ClientBuilder {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ClientBuilder").finish_non_exhaustive()
     }
@@ -87,6 +80,16 @@ impl ClientBuilder {
     #[cfg(feature = "http")]
     pub fn http(mut self, http: Http) -> Self {
         self.http = Some(http);
+        self
+    }
+
+    /// Sets the rate limiter. The default is
+    /// [`InMemoryRateLimiter`](crate::internal::http::InMemoryRateLimiter), and
+    /// [`NoRateLimiter`](crate::internal::http::NoRateLimiter) sends requests without waiting. This
+    /// is ignored if an HTTP client is set.
+    #[cfg(feature = "http")]
+    pub fn rate_limiter(mut self, limiter: Arc<dyn crate::internal::http::RateLimiter>) -> Self {
+        self.rate_limiter = Some(limiter);
         self
     }
 
@@ -132,9 +135,12 @@ impl ClientBuilder {
         #[cfg(feature = "gateway")]
         let gateway = self.gateway_state();
         #[cfg(feature = "http")]
-        let http = self
-            .http
-            .unwrap_or_else(|| Http::builder().token(self.token.clone()).build());
+        let http = self.http.unwrap_or_else(|| {
+            Http::builder()
+                .token(self.token.clone())
+                .maybe_rate_limiter(self.rate_limiter)
+                .build()
+        });
         #[cfg(all(feature = "http", feature = "gateway"))]
         let inner = Arc::new_cyclic(|client| ClientInner {
             http: http.with_gateway(client.clone()),
@@ -159,7 +165,6 @@ impl ClientBuilder {
         DiscordClient { inner }
     }
 
-    /// Creates the gateway state from the settings.
     #[cfg(feature = "gateway")]
     fn gateway_state(&self) -> GatewayState {
         GatewayState {
@@ -178,21 +183,15 @@ impl ClientBuilder {
     }
 }
 
-/// The state shared by every clone of a client.
 pub(crate) struct ClientInner {
-    /// The bot token.
     #[cfg_attr(not(feature = "gateway"), allow(dead_code))]
     token: String,
-    /// The HTTP client.
     #[cfg(feature = "http")]
     http: Http,
-    /// The current user, which is known after logging in.
     #[cfg(feature = "http")]
     user: std::sync::RwLock<Option<crate::internal::models::User>>,
-    /// The state of the gateway connection.
     #[cfg(feature = "gateway")]
     gateway: GatewayState,
-    /// The voice connections of the client.
     #[cfg(feature = "voice")]
     voice: VoiceRegistry,
 }
@@ -200,13 +199,11 @@ pub(crate) struct ClientInner {
 /// A client that connects to Discord. Clones share the same connection.
 #[derive(Clone)]
 pub struct DiscordClient {
-    /// The state shared by every clone.
     #[cfg_attr(not(any(feature = "http", feature = "gateway")), allow(dead_code))]
     pub(crate) inner: Arc<ClientInner>,
 }
 
 impl std::fmt::Debug for DiscordClient {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DiscordClient").finish_non_exhaustive()
     }
@@ -219,6 +216,8 @@ impl DiscordClient {
             token: token.into(),
             #[cfg(feature = "http")]
             http: None,
+            #[cfg(feature = "http")]
+            rate_limiter: None,
             #[cfg(feature = "gateway")]
             intents: crate::internal::gateway::Intents::non_privileged(),
             #[cfg(feature = "gateway")]
@@ -279,7 +278,6 @@ impl DiscordClient {
     }
 }
 
-/// The gateway state and event stream of the client.
 #[cfg(feature = "gateway")]
 mod gateway_support {
     use std::sync::{OnceLock, RwLock};
@@ -289,23 +287,14 @@ mod gateway_support {
     use crate::internal::gateway::{Event, Intents, ShardHandle, UpdatePresence};
     use crate::internal::models::Snowflake;
 
-    /// The settings and state of the gateway connection.
     pub(super) struct GatewayState {
-        /// The gateway intents to subscribe to.
         pub intents: Intents,
-        /// The number of shards.
         pub shard_count: Option<u32>,
-        /// Whether to receive compressed gateway messages.
         pub compress: bool,
-        /// The number of members above which a guild no longer sends its offline members.
         pub large_threshold: Option<u8>,
-        /// The initial presence.
         pub presence: Option<UpdatePresence>,
-        /// The handles of the running shards.
         pub shards: RwLock<Vec<ShardHandle>>,
-        /// The ID of the current user.
         pub user_id: OnceLock<Snowflake>,
-        /// The cache.
         pub cache: std::sync::Arc<dyn crate::internal::cache::Cache>,
     }
 
@@ -329,7 +318,6 @@ mod gateway_support {
     #[cfg(feature = "voice")]
     pub(super) use voice_support::*;
 
-    /// The voice state of the client.
     #[cfg(feature = "voice")]
     mod voice_support {
         use std::collections::HashMap;
@@ -340,13 +328,9 @@ mod gateway_support {
         use crate::internal::models::Snowflake;
         use crate::internal::voice::VoiceConnection;
 
-        /// A voice connection that is waiting for its gateway events.
         pub(in crate::internal::client) struct PendingVoice {
-            /// The ID of the voice session.
             pub session_id: Option<String>,
-            /// The address of the voice server and the voice token.
             pub server: Option<(String, String)>,
-            /// The channel that receives the session ID, address and token once they are known.
             pub done: Option<oneshot::Sender<(String, String, String)>>,
         }
 
@@ -366,12 +350,9 @@ mod gateway_support {
             }
         }
 
-        /// The voice connections of a client, mapped by guild ID.
         #[derive(Default)]
         pub(in crate::internal::client) struct VoiceRegistry {
-            /// The connections that are waiting for gateway events.
             pub pending: Mutex<HashMap<Snowflake, PendingVoice>>,
-            /// The active connections.
             pub connections: Mutex<HashMap<Snowflake, VoiceConnection>>,
         }
     }
@@ -393,7 +374,6 @@ impl DiscordClient {
         .await
     }
 
-    /// Connects every shard and runs the event loop with the given spawn function.
     pub(crate) async fn start_with_dispatch(
         &self,
         spawn: impl FnOnce(futures_util::future::BoxFuture<'static, ()>) + Send,
@@ -501,7 +481,6 @@ impl DiscordClient {
         &*self.inner.gateway.cache
     }
 
-    /// Returns a shared reference to the cache.
     #[cfg(feature = "http")]
     pub(crate) fn cache_arc(&self) -> Arc<dyn crate::internal::cache::Cache> {
         self.inner.gateway.cache.clone()
@@ -593,7 +572,6 @@ impl DiscordClient {
 #[cfg(feature = "gateway")]
 use crate::internal::models::Snowflake;
 
-/// Handles the events the client needs itself, then forwards them.
 #[cfg(feature = "gateway")]
 async fn dispatch(
     inner: std::sync::Weak<ClientInner>,
@@ -643,7 +621,6 @@ async fn dispatch(
     }
 }
 
-/// Handles a voice state update of the current user.
 #[cfg(feature = "voice")]
 fn on_own_voice_state(
     inner: &ClientInner,
@@ -677,7 +654,6 @@ fn on_own_voice_state(
     }
 }
 
-/// Handles a voice server update for a pending or active connection.
 #[cfg(feature = "voice")]
 fn on_voice_server(inner: &ClientInner, update: &crate::internal::gateway::VoiceServerUpdate) {
     let Some(endpoint) = update.endpoint.clone() else {
@@ -816,7 +792,6 @@ impl DiscordClient {
         self.leave_voice_inner(guild_id, None)
     }
 
-    /// Leaves the voice channel if the given connection is still the active one.
     pub(crate) fn leave_voice_connection(
         &self,
         connection: &crate::internal::voice::VoiceConnection,
@@ -824,7 +799,6 @@ impl DiscordClient {
         self.leave_voice_inner(connection.guild_id(), Some(connection))
     }
 
-    /// Sends the update that leaves the channel and closes the voice connection.
     fn leave_voice_inner(
         &self,
         guild_id: Snowflake,
@@ -883,7 +857,6 @@ mod tests {
     use super::*;
     use crate::internal::gateway::{Event, GuildMemberRequest};
 
-    /// Checks guild from ready sends commands to its shard.
     #[tokio::test]
     async fn guild_from_ready_sends_commands_to_its_shard() {
         tokio::time::timeout(std::time::Duration::from_secs(5), async {

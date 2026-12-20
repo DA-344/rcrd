@@ -123,8 +123,6 @@ impl VoiceChannelRef {
     }
 }
 
-/// Declares a type for each kind of channel, along with the [`Channel`] enum that holds any of
-/// them.
 macro_rules! channel_variants {
     ($($(#[$doc:meta])* $variant:ident => $model:ident),* $(,)?) => {
         $(
@@ -275,7 +273,6 @@ channel_variants! {
 
 #[cfg(feature = "http")]
 impl super::Attach for Channel {
-    /// Attaches the HTTP client to the value and everything inside it.
     fn attach(&mut self, http: &crate::internal::http::Http) {
         self.data_mut().attach(http);
     }
@@ -320,7 +317,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Checks numeric tags select channel structs.
     #[test]
     fn numeric_tags_select_channel_structs() {
         let payload = json!({"id": "42", "type": 2, "guild_id": "20", "bitrate": 64000});
@@ -336,7 +332,6 @@ mod tests {
         assert!(serde_json::from_value::<TextChannel>(payload).is_err());
     }
 
-    /// Checks unknown channel keeps its tag.
     #[test]
     fn unknown_channel_keeps_its_tag() {
         let channel: Channel = serde_json::from_value(json!({"id": "7", "type": 255})).unwrap();

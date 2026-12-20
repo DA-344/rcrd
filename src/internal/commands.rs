@@ -45,14 +45,10 @@ use crate::internal::models::{
     InteractionType, Locale, Member, Permissions, Role, Snowflake, User,
 };
 
-/// The number of choices Discord accepts in a response.
 const MAX_CHOICES: usize = 25;
 
-/// The future returned by a handler.
 type HandlerFuture<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
-/// A function that handles a command.
 type Handler = Arc<dyn Fn(CommandContext) -> HandlerFuture<()> + Send + Sync>;
-/// A function that suggests values for an option.
 type Autocompleter = Arc<
     dyn Fn(CommandContext, String) -> HandlerFuture<Vec<ApplicationCommandOptionChoice>>
         + Send
@@ -71,10 +67,8 @@ pub struct CommandContext {
 }
 
 impl std::ops::Deref for CommandContext {
-    /// The type of the inner value.
     type Target = Interaction;
 
-    /// Returns a reference to the interaction.
     fn deref(&self) -> &Interaction {
         &self.interaction
     }
@@ -171,20 +165,14 @@ impl CommandContext {
 /// A command, or a group of commands, with the functions that handle it.
 #[derive(Clone)]
 pub struct Command {
-    /// The data used to register the command, without its subcommands.
     definition: CommandDefinition,
-    /// The guilds the command is registered to. The command is global if this is empty.
     guild_ids: Vec<Snowflake>,
-    /// The subcommands, if the command is a group.
     children: Vec<Command>,
-    /// The function that handles the command.
     handler: Option<Handler>,
-    /// The functions that suggest values, mapped by option name.
     autocompleters: HashMap<String, Autocompleter>,
 }
 
 impl std::fmt::Debug for Command {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Command")
             .field("definition", &self.definition)
@@ -195,7 +183,6 @@ impl std::fmt::Debug for Command {
 }
 
 impl Command {
-    /// Creates a command of the given type.
     fn new(
         kind: ApplicationCommandType,
         name: impl Into<String>,
@@ -337,7 +324,6 @@ impl Command {
         definition
     }
 
-    /// Returns the option that represents the command inside a group.
     fn to_option(&self) -> ApplicationCommandOption {
         let kind = if self.children.is_empty() {
             ApplicationCommandOptionType::SubCommand
@@ -353,7 +339,6 @@ impl Command {
         option
     }
 
-    /// Returns the command with the given path below this one.
     fn find(&self, path: &[&str]) -> Option<&Command> {
         match path.split_first() {
             None => Some(self),
@@ -369,7 +354,6 @@ impl Command {
 /// The commands of an app. It registers them on Discord and calls their handlers.
 #[derive(Debug, Clone, Default)]
 pub struct CommandTree {
-    /// The registered commands.
     commands: Vec<Command>,
 }
 
@@ -399,7 +383,6 @@ impl CommandTree {
         self.scope(guild_id).map(Command::definition).collect()
     }
 
-    /// Returns the global commands, or the commands of a guild.
     fn scope(&self, guild_id: Option<Snowflake>) -> impl Iterator<Item = &Command> {
         self.commands.iter().filter(move |command| match guild_id {
             Some(id) => command.guild_ids.contains(&id),
@@ -482,7 +465,6 @@ mod tests {
     use super::*;
     use crate::internal::models::command::tests::interaction;
 
-    /// Creates a tree whose ``/admin users ban`` command stores the reason it receives.
     fn tree(seen: &Arc<Mutex<Vec<String>>>) -> CommandTree {
         let seen = seen.clone();
         let ban = Command::chat_input("ban", "Bans a user.")
@@ -512,7 +494,6 @@ mod tests {
         tree
     }
 
-    /// Checks that groups are converted to nested options.
     #[test]
     fn groups_become_nested_options() {
         let tree = tree(&Default::default());
@@ -533,7 +514,6 @@ mod tests {
         );
     }
 
-    /// Checks that interactions reach the handler of their subcommand.
     #[tokio::test]
     async fn dispatches_to_subcommands() {
         let seen = Arc::default();
@@ -572,7 +552,6 @@ mod tests {
         );
     }
 
-    /// Checks that syncing registers every scope and keeps the entry point command.
     #[tokio::test]
     async fn sync_keeps_the_entry_point() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

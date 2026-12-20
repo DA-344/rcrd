@@ -10,7 +10,6 @@ use crate::internal::models::{
     ReactionEmoji, ReactionType, Snowflake, User,
 };
 
-/// Creates the parameters of a message. The content is left out if it is empty.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn new_message(
     content: String,

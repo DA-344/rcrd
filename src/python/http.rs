@@ -7,6 +7,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
 use super::convert::{Json, awaitable};
+use super::ratelimit::{from_limiter, to_limiter};
 use super::stubs::{init_doc, stubs};
 use crate::internal::http::{FileUpload, GetCurrentUserGuilds, Http};
 use crate::internal::models::{CommandDefinition, Snowflake};
@@ -27,10 +28,23 @@ impl PyHttp {
     /// token: :class:`str` | :data:`None`
     ///     The bot token. Only requests that do not require authentication will work
     ///     without one.
+    /// rate_limiter: :class:`RateLimiter` | :data:`None`
+    ///     The rate limiter to use. Defaults to a :class:`MemoryRateLimiter`.
     #[new]
-    #[pyo3(signature = (token = None))]
-    fn new(token: Option<String>) -> Self {
-        Self(Http::builder().maybe_token(token).build())
+    #[pyo3(signature = (token = None, *, rate_limiter = None))]
+    fn new(token: Option<String>, rate_limiter: Option<Bound<'_, PyAny>>) -> Self {
+        Self(
+            Http::builder()
+                .maybe_token(token)
+                .maybe_rate_limiter(rate_limiter.as_ref().map(to_limiter))
+                .build(),
+        )
+    }
+
+    /// :class:`RateLimiter`: The rate limiter used by the client.
+    #[getter]
+    fn rate_limiter(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        from_limiter(py, self.0.rate_limiter())
     }
 
     /// :class:`bool`: Whether the client has a token.
@@ -684,7 +698,6 @@ impl PyFile {
     }
 }
 
-/// Returns the files of an optional argument.
 pub fn files(files: Option<Vec<PyFile>>) -> Vec<FileUpload> {
     files
         .unwrap_or_default()
@@ -702,6 +715,8 @@ init_doc! {
     /// token: :class:`str` | :data:`None`
     ///     The bot token. Only requests that do not require authentication will work
     ///     without one.
+    /// rate_limiter: :class:`RateLimiter` | :data:`None`
+    ///     The rate limiter to use. Defaults to a :class:`MemoryRateLimiter`.
 }
 
 init_doc! {
@@ -729,7 +744,9 @@ init_doc! {
 stubs! {
     "" => r#"
 class Http:
-    def __init__(self, token: str | None = None) -> None: ...
+    def __init__(self, token: str | None = None, *, rate_limiter: RateLimiter | None = None) -> None: ...
+    @property
+    def rate_limiter(self) -> RateLimiter: ...
     @property
     def has_token(self) -> bool: ...
     async def fetch_me(self) -> User: ...
@@ -762,7 +779,6 @@ class File:
 "#
 }
 
-/// Adds the classes and functions to the native Python module.
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyHttp>()?;
     module.add_class::<PyFile>()?;

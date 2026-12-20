@@ -22,7 +22,6 @@ use crate::internal::models::component::*;
 
 // ---- Component <-> Python ------------------------------------------------------------
 
-/// Calls a macro with every component type.
 macro_rules! for_each_component {
     ($mac:ident) => {
         $mac! {
@@ -37,7 +36,6 @@ macro_rules! for_each_component {
     };
 }
 
-/// Implements [`ToPy`] and the conversion from Python for the component types.
 macro_rules! impl_to_py {
     ($($variant:ident($ty:ty)),*) => {
         impl ToPy for Component {
@@ -66,10 +64,8 @@ macro_rules! impl_to_py {
 for_each_component!(impl_to_py);
 
 impl<'a, 'py> FromPyObject<'a, 'py> for Component {
-    /// The error returned when the operation fails.
     type Error = PyErr;
 
-    /// Converts a Python argument to the Rust type.
     fn extract(obj: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         let obj = obj.to_owned();
         if let Some(component) = native(&obj) {
@@ -89,7 +85,6 @@ impl<'a, 'py> FromPyObject<'a, 'py> for Component {
     }
 }
 
-/// Converts a component argument to JSON. Strings are converted to text displays.
 fn component_json(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
     if let Ok(text) = obj.cast::<PyString>() {
         return Ok(
@@ -117,7 +112,6 @@ fn component_json(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
     )))
 }
 
-/// Converts an argument that contains components to JSON.
 fn components_json(key: &str, value: &Bound<'_, PyAny>) -> PyResult<Value> {
     match key {
         "components" if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() => {
@@ -132,11 +126,8 @@ fn components_json(key: &str, value: &Bound<'_, PyAny>) -> PyResult<Value> {
     }
 }
 
-/// The functions that build cached data, mapped by custom ID.
 type Builders = HashMap<String, CacheData>;
 
-/// Collects the ``cache_data`` functions of the components in an argument, including components
-/// inside others.
 fn collect_builders(obj: &Bound<'_, PyAny>, out: &mut Builders) -> PyResult<()> {
     if let Some(component) = native(obj) {
         for nested in component.walk() {
@@ -169,7 +160,6 @@ fn collect_builders(obj: &Bound<'_, PyAny>, out: &mut Builders) -> PyResult<()> 
     Ok(())
 }
 
-/// Restores the ``cache_data`` functions of a component and the components inside it.
 fn reattach(component: &mut Component, builders: &Builders) {
     if let Some(interactive) = component.as_interactive_mut()
         && interactive.cache_data_builder().is_none()
@@ -182,9 +172,7 @@ fn reattach(component: &mut Component, builders: &Builders) {
     }
 }
 
-/// Creates a builder from a ``cache_data`` argument, which is a function, a coroutine function or
-/// the data itself.
-fn cache_data(value: Bound<'_, PyAny>) -> PyResult<CacheData> {
+pub(super) fn cache_data(value: Bound<'_, PyAny>) -> PyResult<CacheData> {
     if !value.is_callable() {
         return Ok(CacheData::value(py_to_json(&value)?));
     }
@@ -216,7 +204,6 @@ fn cache_data(value: Bound<'_, PyAny>) -> PyResult<CacheData> {
 
 // ---- constructors --------------------------------------------------------------------
 
-/// Creates a component from the arguments of its constructor.
 fn build<T>(kind: ComponentType, args: Vec<(&str, Option<Bound<'_, PyAny>>)>) -> PyResult<T>
 where
     T: serde::de::DeserializeOwned + Into<Component> + TryFrom<Component, Error = Component>,
@@ -280,7 +267,6 @@ where
     T::try_from(component).map_err(|_| PyValueError::new_err("component type mismatch"))
 }
 
-/// Declares the Python constructors of components, along with their type stubs.
 macro_rules! constructors {
     (@stub $name:ident [$($pos:ident : $pos_ty:literal),*] [$($kw:ident : $kw_ty:literal),*] $($extra:literal)?) => {
         stubs! {
@@ -737,7 +723,6 @@ constructors! {
     ColorPicker = ColorPicker(custom_id: "str"; required: "bool", default: "int", id: "int");
 }
 
-/// Declares the Python constructors of objects used inside components.
 macro_rules! part_constructors {
     ($($(#[$($doc:tt)*])* $name:ident ( $($pos:ident : $pos_ty:literal),* ; $($kw:ident : $kw_ty:literal),* $(,)? );)*) => {$(
         init_doc!($name $(#[$($doc)*])*);
@@ -918,15 +903,12 @@ stubs! {
     "UnfurledMediaItem" => "    def __init__(self, url: str) -> None: ...\n",
 }
 
-/// Implemented by objects used inside components, which can contain components themselves.
 trait PartReattach {
-    /// Returns the components inside the value, if it can contain any.
     fn components_mut(&mut self) -> Option<&mut Vec<Component>> {
         None
     }
 }
 
-/// Restores the ``cache_data`` functions of the components inside an object.
 fn part_reattach<T: PartReattach>(part: &mut T, builders: &Builders) {
     if let Some(components) = part.components_mut() {
         for component in components {
@@ -936,13 +918,11 @@ fn part_reattach<T: PartReattach>(part: &mut T, builders: &Builders) {
 }
 
 impl PartReattach for CollapsibleItem {
-    /// Returns the components inside the value, if it can contain any.
     fn components_mut(&mut self) -> Option<&mut Vec<Component>> {
         Some(&mut self.components)
     }
 }
 impl PartReattach for OverflowMenuGroup {
-    /// Returns the components inside the value, if it can contain any.
     fn components_mut(&mut self) -> Option<&mut Vec<Component>> {
         Some(&mut self.components)
     }
@@ -954,8 +934,6 @@ impl PartReattach for PartialEmoji {}
 
 // ---- cached data ---------------------------------------------------------------------
 
-/// Returns the data that was cached for a component. Both synchronous and asynchronous caches are
-/// supported.
 fn get_cached_data<'py>(
     py: Python<'py>,
     component: &dyn Interactive,
@@ -980,7 +958,6 @@ fn get_cached_data<'py>(
     })
 }
 
-/// Declares the Python methods shared by interactive components.
 macro_rules! interactive_methods {
     ($($ty:ident),*) => {$(
         #[pymethods]
@@ -1021,7 +998,6 @@ interactive_methods!(
     MenuActionItem
 );
 
-/// Declares the Python ``children`` property of layout components.
 macro_rules! children_methods {
     ($($model:ident),* $(,)?) => {$(
         #[pymethods]

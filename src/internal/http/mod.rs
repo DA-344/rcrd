@@ -12,5 +12,8 @@ pub mod route;
 
 pub use client::Http;
 pub use endpoints::*;
-pub use ratelimit::Ratelimiter;
+pub use ratelimit::{
+    InMemoryRateLimiter, NoRateLimiter, RateLimitConfig, RateLimitFuture, RateLimitRequest,
+    RateLimitResponse, RateLimiter,
+};
 pub use route::{Body, FileField, FileUpload, Method, Request};

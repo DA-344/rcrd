@@ -34,7 +34,6 @@ pub use user::*;
 pub use voice::*;
 pub use webhook::*;
 
-/// Whether an optional field has no value, in which case it is not serialized.
 pub(crate) fn is_none<T>(value: &Option<T>) -> bool {
     value.is_none()
 }

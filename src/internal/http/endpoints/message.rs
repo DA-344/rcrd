@@ -144,7 +144,6 @@ pub struct EditMessage {
     pub files: Vec<FileUpload>,
 }
 
-/// Returns the attachment data for the files, unless the caller already provided it.
 pub(crate) fn attachments_for(
     existing: &[AttachmentRequest],
     files: &[FileUpload],
@@ -443,7 +442,6 @@ impl Http {
 mod tests {
     use super::*;
 
-    /// Checks create message body.
     #[test]
     fn create_message_body() {
         let msg = CreateMessage::new()

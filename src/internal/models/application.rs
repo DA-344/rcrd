@@ -173,7 +173,6 @@ impl DynamicField {
 }
 
 impl Serialize for DynamicField {
-    /// Serializes the value in the format used by Discord.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(3))?;
         map.serialize_entry("type", &self.kind())?;
@@ -188,17 +187,12 @@ impl Serialize for DynamicField {
 }
 
 impl<'de> Deserialize<'de> for DynamicField {
-    /// Deserializes the value from the format used by Discord.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        /// The data of a dynamic field before its type is known.
         #[derive(Deserialize)]
         struct Raw {
-            /// The type of the field.
             #[serde(rename = "type")]
             kind: DynamicFieldType,
-            /// The name of the field.
             name: String,
-            /// The value of the field.
             value: serde_json::Value,
         }
 
@@ -238,7 +232,6 @@ pub struct Media {
 mod tests {
     use super::*;
 
-    /// Checks dynamic field uses integer type.
     #[test]
     fn dynamic_field_uses_integer_type() {
         let field = DynamicField::Number {

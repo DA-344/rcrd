@@ -48,7 +48,6 @@ impl GuildRef {
     }
 }
 
-/// Implements the methods of [`GuildRef`] for a guild type that has an ID.
 macro_rules! guild_operations {
     ($($guild:ty),+ $(,)?) => {$(
         impl $guild {
@@ -120,7 +119,6 @@ impl VoiceChannelRef {
     }
 }
 
-/// Implements ``connect`` for a voice channel type.
 macro_rules! voice_operations {
     ($($channel:ty),+ $(,)?) => {$(
         #[cfg(feature = "voice")]

@@ -38,14 +38,11 @@ mod webhook;
 
 use crate::internal::models::{Channel, Emoji, Member, Role, Snowflake};
 
-/// Sets the guild ID of objects that Discord sends without one.
 pub(crate) trait InGuild {
-    /// Sets the guild ID of the value and everything inside it.
     fn in_guild(self, guild_id: Snowflake) -> Self;
 }
 
 impl InGuild for Channel {
-    /// Sets the guild ID of the value and everything inside it.
     fn in_guild(mut self, guild_id: Snowflake) -> Self {
         self.data_mut().guild_id.get_or_insert(guild_id);
         self
@@ -53,7 +50,6 @@ impl InGuild for Channel {
 }
 
 impl InGuild for Member {
-    /// Sets the guild ID of the value and everything inside it.
     fn in_guild(mut self, guild_id: Snowflake) -> Self {
         self.guild_id = Some(guild_id);
         self
@@ -61,7 +57,6 @@ impl InGuild for Member {
 }
 
 impl InGuild for Role {
-    /// Sets the guild ID of the value and everything inside it.
     fn in_guild(mut self, guild_id: Snowflake) -> Self {
         self.guild_id = Some(guild_id);
         self
@@ -69,7 +64,6 @@ impl InGuild for Role {
 }
 
 impl InGuild for Emoji {
-    /// Sets the guild ID of the value and everything inside it.
     fn in_guild(mut self, guild_id: Snowflake) -> Self {
         self.guild_id = Some(guild_id);
         self
@@ -77,7 +71,6 @@ impl InGuild for Emoji {
 }
 
 impl<T: InGuild> InGuild for Vec<T> {
-    /// Sets the guild ID of the value and everything inside it.
     fn in_guild(self, guild_id: Snowflake) -> Self {
         self.into_iter()
             .map(|item| item.in_guild(guild_id))

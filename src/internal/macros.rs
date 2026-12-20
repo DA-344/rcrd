@@ -19,7 +19,6 @@
 //! `Unknown`/retained bits means a new value never breaks deserialization of a
 //! whole event.
 
-/// Creates a JSON object with the syntax of ``serde_json::json!``.
 #[allow(unused_macros)]
 macro_rules! json_map {
     ($($tt:tt)*) => {
@@ -30,8 +29,7 @@ macro_rules! json_map {
     }
 }
 
-/// Declares an enum that is represented by an integer. Unrecognised values are kept in an
-/// ``Unknown`` variant.
+// Unrecognised values are kept in an ``Unknown`` variant.
 macro_rules! int_enum {
     (
         $(#[$($meta:tt)*])*
@@ -96,8 +94,7 @@ macro_rules! int_enum {
     };
 }
 
-/// Declares an enum that is represented by a string. Unrecognised values are kept in an ``Unknown``
-/// variant.
+// Unrecognised values are kept in an ``Unknown`` variant.
 macro_rules! string_enum {
     (
         $(#[$($meta:tt)*])*
@@ -162,7 +159,6 @@ macro_rules! string_enum {
     };
 }
 
-/// Declares a set of bit flags that is represented by an integer, or by a string that contains one.
 macro_rules! flags {
     (
         $(#[$($meta:tt)*])*
@@ -309,11 +305,10 @@ macro_rules! flags {
     };
 }
 
-/// `#[apply(api_model)]`: a model that carries the REST client it came from.
-///
-/// Adds `#[serde(skip)] http: Option<Http>` (only with the `http` feature),
-/// `with_client()`, `http()` and an `Attach` impl that also attaches every
-/// nested model field.
+// `#[apply(api_model)]`: a model that carries the REST client it came from.
+//
+// Adds `#[serde(skip)] http: Option<Http>` (only with the `http` feature), `with_client()`,
+// `http()` and an `Attach` impl that also attaches every nested model field.
 macro_rules! api_model {
     (
         $(#[$meta:meta])*
@@ -367,10 +362,6 @@ macro_rules! api_model {
     };
 }
 
-/// `#[apply(component_model)]`: an [`api_model!`] for interactive message
-/// components, with two more hidden fields: the ID of the message the
-/// component was received on and an optional builder of its cached data (see
-/// `models::component::CacheData`).
 macro_rules! component_model {
     ($($item:tt)*) => {
         $crate::internal::macros::api_model! {
@@ -387,7 +378,6 @@ macro_rules! component_model {
     };
 }
 
-/// `#[apply(attachable)]`: forwards the client to nested models.
 macro_rules! attachable {
     (@impl $name:ident [$self:ident, $http:ident => $set:block] $($field:ident)*) => {
         #[cfg(feature = "http")]

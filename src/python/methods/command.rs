@@ -12,7 +12,6 @@ use crate::python::convert::{Json, ToPy, awaitable, json};
 use crate::python::stubs::stubs;
 
 impl ToPy for CommandValue {
-    /// Converts the value to a Python object.
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         match self {
             Self::String(value) => value.to_py(py),
@@ -30,7 +29,6 @@ impl ToPy for CommandValue {
 }
 
 impl ToPy for CommandTarget {
-    /// Converts the value to a Python object.
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         match self {
             Self::User(value) => value.to_py(py),

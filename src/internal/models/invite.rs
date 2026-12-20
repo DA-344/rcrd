@@ -55,7 +55,6 @@ pub struct Invite {
     pub created_at: Option<Timestamp>,
 }
 
-/// Returns the type used when Discord does not send one.
 fn default_invite_type() -> InviteType {
     InviteType::Guild
 }

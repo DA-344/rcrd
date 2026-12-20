@@ -17,6 +17,7 @@
 //! * [`event`]: gateway events to Python.
 //! * [`stubs`]: `.pyi` / enum / event file generation.
 
+mod callback;
 mod channel;
 pub mod component;
 pub mod convert;
@@ -27,18 +28,19 @@ pub mod gateway;
 pub mod http;
 mod methods;
 pub mod model;
+pub mod ratelimit;
 pub mod stubs;
 #[cfg(feature = "voice")]
 pub mod voice;
 
 use pyo3::prelude::*;
 
-/// Adds every class and function to the native Python module.
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     model::register(module)?;
     channel::register(module)?;
     error::register(module)?;
     http::register(module)?;
+    ratelimit::register(module)?;
     gateway::register(module)?;
     #[cfg(feature = "voice")]
     voice::register(module)?;

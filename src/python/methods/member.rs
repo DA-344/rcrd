@@ -6,14 +6,11 @@ use crate::internal::models::{GuildMemberFlags, Member, Snowflake};
 use crate::python::convert::awaitable;
 use crate::python::stubs::stubs;
 
-/// A timestamp given as a string or a ``datetime``.
 struct TimestampArg(String);
 
 impl<'a, 'py> FromPyObject<'a, 'py> for TimestampArg {
-    /// The error returned when the operation fails.
     type Error = PyErr;
 
-    /// Converts a Python argument to the Rust type.
     fn extract(obj: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         if let Ok(text) = obj.extract::<String>() {
             return Ok(Self(text));

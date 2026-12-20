@@ -49,7 +49,6 @@ pub struct IdentifyProperties {
 }
 
 impl Default for IdentifyProperties {
-    /// Returns the default value.
     fn default() -> Self {
         Self {
             os: std::env::consts::OS.to_owned(),
@@ -261,12 +260,9 @@ impl Command {
 
     /// Converts the command to JSON. An error is returned if it is larger than 4096 bytes.
     pub fn to_json(&self) -> Result<String> {
-        /// The envelope of a command sent to the gateway.
         #[derive(Serialize)]
         struct Payload<'a, T: Serialize> {
-            /// The opcode of the command.
             op: OpCode,
-            /// The data of the command.
             d: &'a T,
         }
         let op = self.opcode();
@@ -294,7 +290,6 @@ impl Command {
 mod tests {
     use super::*;
 
-    /// Checks serializes payloads.
     #[test]
     fn serializes_payloads() {
         let json = Command::Heartbeat(None).to_json().unwrap();

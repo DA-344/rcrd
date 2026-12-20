@@ -14,7 +14,6 @@ use super::convert::{PyFields, ToPy, dir_with_fields, from_py, repr, to_py_serde
 use super::http::PyHttp;
 use super::model::ModelClass;
 
-/// The Python classes registered for each channel type.
 static CHANNEL_TYPES: PyOnceLock<Py<PyDict>> = PyOnceLock::new();
 
 /// Represents a channel.
@@ -25,16 +24,13 @@ static CHANNEL_TYPES: PyOnceLock<Py<PyDict>> = PyOnceLock::new();
 pub(crate) struct PyChannel(Arc<Channel>);
 
 impl std::ops::Deref for PyChannel {
-    /// The type of the inner value.
     type Target = Channel;
 
-    /// Returns a reference to the inner value.
     fn deref(&self) -> &Channel {
         &self.0
     }
 }
 
-/// Returns the Python class registered for a channel type.
 fn channel_class(py: Python<'_>, kind: u8) -> PyResult<Option<Bound<'_, PyType>>> {
     let Some(types) = CHANNEL_TYPES.get(py) else {
         return Ok(None);
@@ -50,14 +46,12 @@ fn channel_class(py: Python<'_>, kind: u8) -> PyResult<Option<Bound<'_, PyType>>
 }
 
 impl ToPy for Channel {
-    /// Converts the value to a Python object.
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let class = channel_class(py, self.kind.value())?;
         to_python(py, self.clone(), class.as_ref())
     }
 }
 
-/// Creates an instance of the channel's Python class.
 fn to_python<'py>(
     py: Python<'py>,
     channel: Channel,
@@ -71,10 +65,8 @@ fn to_python<'py>(
 }
 
 impl<'a, 'py> FromPyObject<'a, 'py> for Channel {
-    /// The error returned when the operation fails.
     type Error = PyErr;
 
-    /// Converts a Python argument to the Rust type.
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         Ok((*obj.cast::<PyChannel>()?.get().0).clone())
     }
@@ -199,7 +191,6 @@ fn _register_channel_types(py: Python<'_>, classes: &Bound<'_, PyDict>) -> PyRes
         .map_err(|_| PyTypeError::new_err("channel classes are already registered"))
 }
 
-/// Adds the classes and functions to the native Python module.
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_register_channel_types, module)?)
 }

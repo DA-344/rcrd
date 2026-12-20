@@ -81,7 +81,6 @@ impl ReactionEmoji {
 }
 
 impl fmt::Display for ReactionEmoji {
-    /// Formats the value.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unicode(emoji) => f.write_str(emoji),
@@ -91,21 +90,18 @@ impl fmt::Display for ReactionEmoji {
 }
 
 impl From<String> for ReactionEmoji {
-    /// Converts the given value.
     fn from(value: String) -> Self {
         Self::from(value.as_str())
     }
 }
 
 impl From<&String> for ReactionEmoji {
-    /// Converts the given value.
     fn from(value: &String) -> Self {
         Self::from(value.as_str())
     }
 }
 
 impl From<&str> for ReactionEmoji {
-    /// Parses a Unicode emoji, or a custom emoji string such as ``name:id`` or ``<:name:id>``.
     fn from(value: &str) -> Self {
         let trimmed = value.trim_start_matches('<').trim_end_matches('>');
         let trimmed = trimmed.strip_prefix("a:").unwrap_or(trimmed);
@@ -122,7 +118,6 @@ impl From<&str> for ReactionEmoji {
     }
 }
 
-/// Encodes text for use in a URL.
 pub(crate) fn percent_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 3);
     for byte in input.bytes() {
@@ -140,7 +135,6 @@ pub(crate) fn percent_encode(input: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Checks reaction parsing and encoding.
     #[test]
     fn reaction_parsing_and_encoding() {
         assert_eq!(

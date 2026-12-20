@@ -73,7 +73,6 @@ pub fn parse_webhook_url(url: &str) -> Option<(Snowflake, String)> {
 mod tests {
     use super::*;
 
-    /// Checks parses webhook URL.
     #[test]
     fn parses_webhook_url() {
         let (id, token) =

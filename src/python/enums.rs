@@ -11,38 +11,27 @@
 //!   be imported);
 //! * extractable from Python (the enum member, or a raw `int`/`str`).
 
-/// The kinds of Python enums.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnumKind {
-    /// The enum is an ``enum.IntFlag``.
     Flags,
-    /// The enum is an ``enum.IntEnum``.
     Int,
-    /// The enum is a string enum.
     Str,
 }
 
-/// An enum that is available in Python.
 #[doc(hidden)]
 pub struct EnumClass {
-    /// The name of the enum.
     pub name: &'static str,
-    /// The kind of the enum.
     pub kind: EnumKind,
-    /// The documentation of the enum.
     pub doc: &'static str,
-    /// The name, value and documentation of each member.
     pub members: fn() -> Vec<(String, String, &'static str)>,
 }
 
 inventory::collect!(EnumClass);
 
-/// Returns every enum that is available in Python.
 pub fn classes() -> impl Iterator<Item = &'static EnumClass> {
     inventory::iter::<EnumClass>.into_iter()
 }
 
-/// Converts a name such as ``GuildText`` to ``GUILD_TEXT``.
 pub fn upper_snake(name: &str) -> String {
     let mut out = String::with_capacity(name.len() + 4);
     let chars: Vec<char> = name.chars().collect();
@@ -59,7 +48,6 @@ pub fn upper_snake(name: &str) -> String {
     out
 }
 
-/// Returns the Python class of an enum, if ``rcrd.enums`` can be imported.
 #[doc(hidden)]
 pub fn python_class<'py>(
     py: pyo3::Python<'py>,
@@ -77,7 +65,6 @@ pub fn python_class<'py>(
     .map(|class| class.bind(py).clone())
 }
 
-/// Makes an enum available in Python.
 macro_rules! enum_hook {
     (@topy $name:ident, $raw:expr) => {
         impl $crate::python::convert::ToPy for $name {

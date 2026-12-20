@@ -83,7 +83,6 @@ pub struct Activity {
 }
 
 impl Activity {
-    /// Creates the base activity with the supplied name and type.
     fn base(kind: ActivityType, name: impl Into<String>) -> Self {
         Self {
             name: name.into(),

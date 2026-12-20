@@ -6,6 +6,7 @@ use crate::internal::models::{
     AllowedMentions, Attach, Component, ComponentType, Embed, Interaction, InteractionType,
     MessageFlags, Modal, Snowflake,
 };
+use crate::python::component::cache_data as cache_data_builder;
 use crate::python::convert::{Json, ToPy, awaitable, json};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
@@ -67,10 +68,67 @@ impl Interaction {
         component.to_py(py)
     }
 
-    /// dict[:class:`str`, Any]: The values submitted in a modal, mapped by custom ID.
+    /// dict[:class:`str`, Any]: The values submitted in a modal, mapped by the custom ID of the
+    /// field. They are passed as sent by Discord: for example, a checkbox is a :class:`bool`, and the
+    /// users of a :class:`UserSelect` are a list of IDs. A :func:`modal_listener` receives
+    /// converted values.
     #[getter(modal_values)]
     fn py_modal_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.modal_values().to_py(py)
+    }
+
+    /// Returns an object that was selected or uploaded in a command, select menu or modal.
+    ///
+    /// Parameters
+    /// -----------
+    /// object_id: :class:`SnowflakeLike`
+    ///     The ID of the object, such as one of :attr:`values`.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`User` | :class:`Member` | :class:`Role` | :class:`Channel` | :class:`Attachment` | :data:`None`
+    ///     The object, or :data:`None` if Discord did not include it.
+    #[pyo3(name = "resolve")]
+    fn py_resolve<'py>(
+        &self,
+        py: Python<'py>,
+        object_id: Snowflake,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.resolve(object_id).to_py(py)
+    }
+
+    /// |coro|
+    ///
+    /// Returns the data that was cached for the component that was used, or for the modal that
+    /// was submitted.
+    ///
+    /// Returns
+    /// --------
+    /// Any
+    ///     The cached data, or :data:`None` if there is none.
+    #[pyo3(name = "get_cached_data")]
+    fn py_get_cached_data<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(py, async move { interaction.cached_data().await })
+    }
+
+    /// |coro|
+    ///
+    /// Replaces the data that is cached for the component that was used, or for the modal that
+    /// was submitted. Nothing happens for other interactions.
+    ///
+    /// Parameters
+    /// -----------
+    /// data: Any
+    ///     The data to store.
+    #[pyo3(name = "set_cached_data")]
+    fn py_set_cached_data<'py>(
+        &self,
+        py: Python<'py>,
+        data: Json<serde_json::Value>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        awaitable(py, async move { interaction.set_cached_data(data.0).await })
     }
 
     /// |coro|
@@ -230,6 +288,10 @@ impl Interaction {
     ///
     /// Responds to the interaction by opening a modal.
     ///
+    /// The ``custom_id`` of the modal selects the :func:`modal_listener` that is called when it is
+    /// submitted. The ``custom_id`` of every field in it is the name of the parameter that
+    /// receives the value of the field: ``rcrd.TextInput("idea")`` is passed to ``idea``.
+    ///
     /// Parameters
     /// -----------
     /// custom_id: :class:`str`
@@ -238,25 +300,30 @@ impl Interaction {
     ///     The title of the modal, up to 45 characters.
     /// components: Sequence[:class:`ModalComponentLike`]
     ///     The components of the modal, up to 5.
+    /// cache_data: :class:`CacheDataBuilder` | :data:`None`
+    ///     The data to cache until the modal is submitted, or a function that returns it. It is
+    ///     returned by :meth:`get_cached_data`. Only the data of the last modal opened by a user
+    ///     is kept.
     ///
     /// Raises
     /// -------
     /// HTTPException
     ///     Opening the modal failed.
-    #[pyo3(name = "send_modal", signature = (custom_id, title, components))]
+    #[pyo3(name = "send_modal", signature = (custom_id, title, components, *, cache_data = None))]
     fn py_send_modal<'py>(
         &self,
         py: Python<'py>,
         custom_id: String,
         title: String,
         components: Vec<Component>,
+        cache_data: Option<Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let interaction = self.clone();
-        awaitable(py, async move {
-            interaction
-                .send_modal(Modal::new(custom_id, title, components))
-                .await
-        })
+        let mut modal = Modal::new(custom_id, title, components);
+        if let Some(data) = cache_data {
+            modal = modal.cache_data(cache_data_builder(data)?);
+        }
+        awaitable(py, async move { interaction.send_modal(modal).await })
     }
 
     /// |coro|
@@ -474,6 +541,9 @@ stubs! {
     def component(self) -> Component | dict[str, Any] | None: ...
     @property
     def modal_values(self) -> dict[str, Any]: ...
+    def resolve(self, object_id: SnowflakeLike) -> User | Member | Role | Channel | Attachment | None: ...
+    async def get_cached_data(self) -> Any: ...
+    async def set_cached_data(self, data: Any) -> None: ...
     async def respond(
         self,
         content: str = "",
@@ -497,7 +567,14 @@ stubs! {
         allowed_mentions: Mapping[str, Any] | None = None,
         flags: MessageFlags | int | None = None,
     ) -> Message | None: ...
-    async def send_modal(self, custom_id: str, title: str, components: Sequence[ModalComponentLike]) -> None: ...
+    async def send_modal(
+        self,
+        custom_id: str,
+        title: str,
+        components: Sequence[ModalComponentLike],
+        *,
+        cache_data: CacheDataBuilder | None = None,
+    ) -> None: ...
     async def autocomplete(self, choices: Sequence[Mapping[str, Any]]) -> None: ...
     async def followup(
         self,

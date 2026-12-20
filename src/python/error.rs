@@ -31,7 +31,7 @@ create_exception!(
     rcrd,
     RateLimitExceeded,
     HTTPException,
-    "Still rate limited after the configured retries."
+    "Rate limited, or the rate limiter did not send the request."
 );
 create_exception!(
     rcrd,
@@ -46,7 +46,6 @@ create_exception!(
     "The request could not be made."
 );
 
-/// Adds the classes and functions to the native Python module.
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
     module.add("DiscordException", py.get_type::<DiscordException>())?;
@@ -58,7 +57,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 impl From<Error> for PyErr {
-    /// Converts the given value.
     fn from(err: Error) -> PyErr {
         let text = err.to_string();
         match err {
@@ -81,6 +79,17 @@ impl From<Error> for PyErr {
                 let _ = value.setattr("is_global", global);
                 exc
             }),
+            Error::TooManyInvalidRequests { retry_after } => Python::attach(|py| {
+                let exc = RateLimitExceeded::new_err(text);
+                let value = exc.value(py);
+                let _ = value.setattr("retry_after", retry_after);
+                let _ = value.setattr("is_global", true);
+                exc
+            }),
+            Error::RateLimiter(err) => match err.downcast::<PyErr>() {
+                Ok(err) => *err,
+                Err(_) => ClientException::new_err(text),
+            },
             Error::Json(_) | Error::Http(_) | Error::Io(_) => HTTPException::new_err(text),
             #[cfg(feature = "gateway")]
             Error::WebSocket(_) => GatewayException::new_err(text),

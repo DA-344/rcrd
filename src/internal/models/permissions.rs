@@ -135,7 +135,6 @@ pub struct PermissionsResponse {
 mod tests {
     use super::*;
 
-    /// Checks permissions roundtrip as string.
     #[test]
     fn permissions_roundtrip_as_string() {
         let p: Permissions = serde_json::from_str("\"66321471\"").unwrap();

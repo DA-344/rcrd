@@ -22,7 +22,6 @@ pub struct ApiError {
 }
 
 impl fmt::Display for ApiError {
-    /// Formats the value.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
@@ -50,8 +49,14 @@ pub struct GatewayCloseError {
 pub enum Error {
     /// The HTTP API returned an error.
     Api(ApiError),
-    /// The request was still rate limited after every retry.
+    /// The request was still rate limited after every retry, or the rate limiter would have to wait
+    /// for too long before sending it.
     RateLimited { retry_after: f64, global: bool },
+    /// The request was not sent, as Discord would block the IP address for making too many invalid
+    /// requests.
+    TooManyInvalidRequests { retry_after: f64 },
+    /// A custom rate limiter failed.
+    RateLimiter(Box<dyn std::error::Error + Send + Sync>),
     /// The data could not be converted to or from JSON.
     Json(serde_json::Error),
     /// The HTTP request could not be completed.
@@ -81,7 +86,6 @@ pub enum Error {
 }
 
 impl fmt::Display for Error {
-    /// Formats the value.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Api(err) => write!(f, "{err}"),
@@ -94,6 +98,11 @@ impl fmt::Display for Error {
                     "rate limited (global: {global}), retry after {retry_after}s"
                 )
             }
+            Self::TooManyInvalidRequests { retry_after } => write!(
+                f,
+                "too many requests failed with the status 401, 403 or 429, retry after {retry_after}s"
+            ),
+            Self::RateLimiter(err) => write!(f, "rate limiter error: {err}"),
             Self::Json(err) => write!(f, "json error: {err}"),
             #[cfg(feature = "http")]
             Self::Http(err) => write!(f, "http error: {err}"),
@@ -120,10 +129,10 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {
-    /// Returns the error that caused this one, if there is one.
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Json(err) => Some(err),
+            Self::RateLimiter(err) => Some(&**err),
             #[cfg(feature = "http")]
             Self::Http(err) => Some(err),
             #[cfg(feature = "gateway")]
@@ -135,14 +144,12 @@ impl std::error::Error for Error {
 }
 
 impl From<serde_json::Error> for Error {
-    /// Converts the given value.
     fn from(err: serde_json::Error) -> Self {
         Self::Json(err)
     }
 }
 
 impl From<std::io::Error> for Error {
-    /// Converts the given value.
     fn from(err: std::io::Error) -> Self {
         Self::Io(err)
     }
@@ -150,7 +157,6 @@ impl From<std::io::Error> for Error {
 
 #[cfg(feature = "http")]
 impl From<reqwest::Error> for Error {
-    /// Converts the given value.
     fn from(err: reqwest::Error) -> Self {
         Self::Http(err)
     }
@@ -158,7 +164,6 @@ impl From<reqwest::Error> for Error {
 
 #[cfg(feature = "gateway")]
 impl From<tokio_tungstenite::tungstenite::Error> for Error {
-    /// Converts the given value.
     fn from(err: tokio_tungstenite::tungstenite::Error) -> Self {
         Self::WebSocket(err)
     }

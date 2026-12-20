@@ -25,7 +25,6 @@ pub enum DaveOutgoing {
 pub struct DaveError(pub String);
 
 impl std::fmt::Display for DaveError {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
@@ -198,7 +197,6 @@ pub fn client_binary(op: u8, payload: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// Checks that integers can be written and read.
     #[test]
     fn uleb128() {
         for value in [0u64, 1, 127, 128, 300, 0xFFFF_FFFF, u64::MAX] {
@@ -211,7 +209,6 @@ mod tests {
         assert_eq!(out, [0xE5, 0x8E, 0x26]);
     }
 
-    /// Checks protocol frame round trip.
     #[test]
     fn protocol_frame_round_trip() {
         let frame = ProtocolFrame {
@@ -226,7 +223,6 @@ mod tests {
         assert_eq!(nonce_generation(0x0100_0005), 1);
     }
 
-    /// Checks binary framing.
     #[test]
     fn binary_framing() {
         assert_eq!(

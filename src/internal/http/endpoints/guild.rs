@@ -326,7 +326,6 @@ pub struct BeginGuildPrune {
 }
 
 impl Default for BeginGuildPrune {
-    /// Returns the default value.
     fn default() -> Self {
         Self {
             days: 7,
@@ -822,7 +821,6 @@ impl Http {
 mod tests {
     use super::*;
 
-    /// Checks nullable fields.
     #[test]
     fn nullable_fields() {
         let params = ModifyGuildMember {

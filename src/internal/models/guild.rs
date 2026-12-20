@@ -539,7 +539,6 @@ pub struct PruneCount {
 mod tests {
     use super::*;
 
-    /// Checks role tags null means true.
     #[test]
     fn role_tags_null_means_true() {
         let tags: RoleTags =
@@ -552,7 +551,6 @@ mod tests {
         assert!(back.get("guild_connections").is_none());
     }
 
-    /// Checks member without user.
     #[test]
     fn member_without_user() {
         let m: Member = serde_json::from_str(r#"{"roles":["1"],"joined_at":"2015-04-26T06:26:56.936000+00:00","deaf":false,"mute":false}"#).unwrap();

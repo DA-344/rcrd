@@ -11,7 +11,6 @@ use crate::python::stubs::stubs;
 #[cfg(feature = "voice")]
 use crate::python::voice::{PyVoiceConnection, voice_options};
 
-/// Declares the Python methods shared by guilds and guild references.
 macro_rules! guild_commands {
     ($($guild:ident),+ $(,)?) => {$(
         #[pymethods]
@@ -116,7 +115,6 @@ macro_rules! guild_commands {
 
 guild_commands!(Guild, GuildRef, PartialGuild, UnavailableGuild);
 
-/// Declares the Python method that creates a guild reference.
 macro_rules! guild_reference {
     ($($guild:ident),+ $(,)?) => {$(
         #[pymethods]

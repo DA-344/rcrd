@@ -7,7 +7,6 @@ use crate::internal::http::ModifyGuildMember;
 use crate::internal::models::{Guild, GuildMemberFlags, Member, Permissions, Snowflake, Timestamp};
 
 impl Member {
-    /// Returns the IDs of the guild and the user.
     fn ids(&self) -> Result<(Snowflake, Snowflake)> {
         let guild_id = self.guild_id.ok_or(Error::MissingField("guild_id"))?;
         let user_id = self
@@ -28,7 +27,6 @@ impl Member {
         self.user_id().map(|id| format!("<@{id}>"))
     }
 
-    /// Edits the member with the given parameters.
     async fn modify(&self, params: ModifyGuildMember) -> Result<Member> {
         let (guild_id, user_id) = self.ids()?;
         self.http()?

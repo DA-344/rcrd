@@ -34,7 +34,7 @@ pub fn shard_for_guild(guild_id: Snowflake, num_shards: u32) -> u32 {
     ((guild_id.0 >> 22) % u64::from(num_shards.max(1))) as u32
 }
 
-/// Returns a random integer. It is not suitable for cryptography.
+// This is not suitable for cryptography.
 pub(crate) fn random_u64() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
@@ -45,7 +45,6 @@ pub(crate) fn random_u64() -> u64 {
     hasher.finish()
 }
 
-/// Returns a random number from 0 up to, but not including, 1.
 pub(crate) fn random_unit() -> f64 {
     (random_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
@@ -54,7 +53,6 @@ pub(crate) fn random_unit() -> f64 {
 mod tests {
     use super::*;
 
-    /// Checks sharding formula.
     #[test]
     fn sharding_formula() {
         // 41771983423143937 >> 22 = 9959267186 (example guild ID from the docs)

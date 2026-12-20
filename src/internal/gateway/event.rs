@@ -682,7 +682,6 @@ pub enum Event {
 
 #[cfg(feature = "http")]
 impl crate::internal::models::Attach for Event {
-    /// Attaches the HTTP client to the value and everything inside it.
     #[allow(clippy::needless_borrow, unused_imports)]
     fn attach(&mut self, http: &crate::internal::http::Http) {
         use crate::internal::models::attach::{AttachFallback, Probe, ProbeAttach};
@@ -773,14 +772,12 @@ impl crate::internal::models::Attach for Event {
     }
 }
 
-/// Adds guild IDs to the objects inside an event, as Discord leaves them out.
 #[cfg(feature = "http")]
 mod scope {
     use super::*;
     use crate::internal::models::AfterAttach;
 
     impl AfterAttach for GuildCreate {
-        /// Copies IDs that Discord leaves out to the nested objects.
         fn after_attach(&mut self) {
             let id = self.guild.id;
             self.members.iter_mut().for_each(|m| m.guild_id = Some(id));
@@ -798,14 +795,12 @@ mod scope {
     }
 
     impl AfterAttach for GuildRole {
-        /// Copies IDs that Discord leaves out to the nested objects.
         fn after_attach(&mut self) {
             self.role.guild_id = Some(self.guild_id);
         }
     }
 
     impl AfterAttach for GuildEmojisUpdate {
-        /// Copies IDs that Discord leaves out to the nested objects.
         fn after_attach(&mut self) {
             self.emojis
                 .iter_mut()
@@ -814,7 +809,6 @@ mod scope {
     }
 
     impl AfterAttach for GuildMembersChunk {
-        /// Copies IDs that Discord leaves out to the nested objects.
         fn after_attach(&mut self) {
             self.members
                 .iter_mut()
@@ -823,7 +817,6 @@ mod scope {
     }
 
     impl AfterAttach for MessageReaction {
-        /// Copies IDs that Discord leaves out to the nested objects.
         fn after_attach(&mut self) {
             if let Some(member) = &mut self.member {
                 member.guild_id = member.guild_id.or(self.guild_id);
@@ -832,7 +825,6 @@ mod scope {
     }
 
     impl AfterAttach for TypingStart {
-        /// Copies IDs that Discord leaves out to the nested objects.
         fn after_attach(&mut self) {
             if let Some(member) = &mut self.member {
                 member.guild_id = member.guild_id.or(self.guild_id);
@@ -841,25 +833,19 @@ mod scope {
     }
 }
 
-/// Deserializes a gateway event payload.
 fn de<T: DeserializeOwned>(json: &str) -> serde_json::Result<T> {
     serde_json::from_str(json)
 }
 
-/// Deserializes a gateway event payload into a boxed value.
 fn de_box<T: DeserializeOwned>(json: &str) -> serde_json::Result<Box<T>> {
     serde_json::from_str(json).map(Box::new)
 }
 
-/// Checks deserialization of a guild creation event.
 fn guild_create(json: &str) -> serde_json::Result<Event> {
-    /// A probe for model values with optional conversion or attachment support.
     #[derive(Deserialize)]
     struct Probe {
-        /// Whether the guild is currently unavailable.
         #[serde(default)]
         unavailable: bool,
-        /// The name.
         name: Option<IgnoredAny>,
     }
     let probe: Probe = de(json)?;
@@ -1001,7 +987,6 @@ impl Event {
 mod tests {
     use super::*;
 
-    /// Checks unavailable guild create.
     #[test]
     fn unavailable_guild_create() {
         let event = Event::from_dispatch(
@@ -1013,7 +998,6 @@ mod tests {
         );
     }
 
-    /// Checks voice server update.
     #[test]
     fn voice_server_update() {
         let event = Event::from_dispatch(
@@ -1029,7 +1013,6 @@ mod tests {
         );
     }
 
-    /// Checks unknown and malformed.
     #[test]
     fn unknown_and_malformed() {
         assert!(matches!(
@@ -1042,7 +1025,6 @@ mod tests {
         ));
     }
 
-    /// Checks reaction add.
     #[test]
     fn reaction_add() {
         let json = r#"{"user_id":"1","channel_id":"2","message_id":"3","guild_id":"4","emoji":{"id":null,"name":"🔥"},"burst":false,"type":0}"#;

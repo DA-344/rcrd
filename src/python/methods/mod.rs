@@ -37,14 +37,11 @@ use pyo3::types::PyString;
 
 use crate::internal::models::{Emoji, ReactionEmoji};
 
-/// An emoji given as a string or an ``Emoji``.
 pub(crate) struct EmojiArg(pub ReactionEmoji);
 
 impl<'a, 'py> FromPyObject<'a, 'py> for EmojiArg {
-    /// The error returned when the operation fails.
     type Error = PyErr;
 
-    /// Converts a Python argument to the Rust type.
     fn extract(obj: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         if let Ok(text) = obj.cast::<PyString>() {
             return Ok(Self(ReactionEmoji::from(text.to_str()?)));

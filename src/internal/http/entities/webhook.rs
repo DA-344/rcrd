@@ -19,7 +19,6 @@ impl Http {
 }
 
 impl Webhook {
-    /// Returns the token of the webhook.
     fn token(&self) -> Result<&str> {
         self.token.as_deref().ok_or(Error::MissingField("token"))
     }

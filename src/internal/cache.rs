@@ -37,12 +37,9 @@ impl<'a, T> CacheResult<'a, T> {
 }
 
 impl<'a, T> IntoFuture for CacheResult<'a, T> {
-    /// The type of the value.
     type Output = T;
-    /// The future that resolves to the value.
     type IntoFuture = Either<Ready<T>, Pin<Box<dyn Future<Output = T> + Send + 'a>>>;
 
-    /// Returns the future that resolves to the value.
     fn into_future(self) -> Self::IntoFuture {
         match self {
             Self::Ready(value) => Either::Left(ready(value)),
@@ -171,6 +168,26 @@ pub trait Cache: std::any::Any + Send + Sync + 'static {
     ) -> CacheResult<'a, ()> {
         CacheResult::Ready(())
     }
+
+    /// Returns the data stored for the modal a user has open.
+    fn modal_data<'a>(
+        &'a self,
+        _custom_id: &'a str,
+        _user_id: Snowflake,
+    ) -> CacheResult<'a, Option<Value>> {
+        CacheResult::Ready(None)
+    }
+
+    /// Stores data for the modal a user has open. Users can only have one open modal, so this can
+    /// replace the data of their previous one.
+    fn set_modal_data<'a>(
+        &'a self,
+        _custom_id: &'a str,
+        _user_id: Snowflake,
+        _data: Value,
+    ) -> CacheResult<'a, ()> {
+        CacheResult::Ready(())
+    }
 }
 
 /// A cache that stores nothing.
@@ -197,7 +214,6 @@ pub struct CacheConfig {
 }
 
 impl Default for CacheConfig {
-    /// Returns the default value.
     fn default() -> Self {
         Self {
             guilds: true,
@@ -210,51 +226,36 @@ impl Default for CacheConfig {
     }
 }
 
-/// The cached data of a guild.
 #[derive(Default)]
 struct GuildEntry {
-    /// The guild, or ``None`` while it is unavailable.
     guild: Option<Guild>,
-    /// The IDs of the guild's channels and threads.
     channels: HashSet<Snowflake>,
-    /// The guild's members, mapped by user ID.
     members: HashMap<Snowflake, Member>,
-    /// The guild's voice states, mapped by user ID.
     voice_states: HashMap<Snowflake, VoiceState>,
 }
 
-/// The data stored in the cache.
 #[derive(Default)]
 struct State {
-    /// The current user.
     current_user: Option<User>,
-    /// The cached users, mapped by ID.
     users: HashMap<Snowflake, User>,
-    /// The cached guilds, mapped by ID.
     guilds: HashMap<Snowflake, GuildEntry>,
-    /// The cached channels and threads, mapped by ID.
     channels: HashMap<Snowflake, Channel>,
-    /// The cached messages, mapped by ID.
     messages: HashMap<Snowflake, Message>,
-    /// The IDs of the cached messages, from oldest to newest.
     message_order: VecDeque<Snowflake>,
-    /// The component data, mapped by message ID and custom ID. It is removed along with the
-    /// message.
+    // It is removed along with the message.
     component_data: HashMap<Snowflake, HashMap<String, Value>>,
+    modal_data: HashMap<Snowflake, (String, Value)>,
 }
 
 /// The default cache, which stores the data received from gateway events. The available data
 /// depends on the gateway intents.
 #[derive(Default)]
 pub struct InMemoryCache {
-    /// The settings of the cache.
     config: CacheConfig,
-    /// The data stored in the cache.
     state: RwLock<State>,
 }
 
 impl std::fmt::Debug for InMemoryCache {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let state = self.read();
         f.debug_struct("InMemoryCache")
@@ -280,26 +281,22 @@ impl InMemoryCache {
         self.config
     }
 
-    /// Locks the state for reading.
     fn read(&self) -> std::sync::RwLockReadGuard<'_, State> {
         self.state.read().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Locks the state for writing.
     fn write(&self) -> std::sync::RwLockWriteGuard<'_, State> {
         self.state.write().unwrap_or_else(|e| e.into_inner())
     }
 }
 
 impl State {
-    /// Stores a user, if users are cached.
     fn store_user(&mut self, config: &CacheConfig, user: &User) {
         if config.users {
             self.users.insert(user.id, user.clone());
         }
     }
 
-    /// Stores a member and its user, if they are cached.
     fn store_member(&mut self, config: &CacheConfig, guild_id: Snowflake, member: &Member) {
         if let Some(user) = &member.user {
             self.store_user(config, user);
@@ -315,7 +312,6 @@ impl State {
         }
     }
 
-    /// Stores a channel and links it to its guild.
     fn store_channel(&mut self, config: &CacheConfig, channel: &Channel) {
         if !config.channels {
             return;
@@ -330,7 +326,6 @@ impl State {
         self.channels.insert(channel.id, channel.clone());
     }
 
-    /// Removes a channel and its link to the guild.
     fn remove_channel(&mut self, channel_id: Snowflake, guild_id: Option<Snowflake>) {
         self.channels.remove(&channel_id);
         if let Some(entry) = guild_id.and_then(|id| self.guilds.get_mut(&id)) {
@@ -338,7 +333,6 @@ impl State {
         }
     }
 
-    /// Stores a voice state, or removes it if the user left the voice channel.
     fn store_voice_state(&mut self, config: &CacheConfig, guild_id: Snowflake, state: &VoiceState) {
         if let Some(member) = &state.member {
             self.store_member(config, guild_id, member);
@@ -356,7 +350,6 @@ impl State {
         }
     }
 
-    /// Stores a message and removes the oldest ones if there are too many.
     fn store_message(&mut self, config: &CacheConfig, message: &Message) {
         self.store_user(config, &message.author);
         if let Some(channel) = self.channels.get_mut(&message.channel_id) {
@@ -375,14 +368,12 @@ impl State {
         }
     }
 
-    /// Returns a cached guild for editing.
     fn guild_mut(&mut self, guild_id: Snowflake) -> Option<&mut Guild> {
         self.guilds
             .get_mut(&guild_id)
             .and_then(|entry| entry.guild.as_mut())
     }
 
-    /// Removes a guild and its cached channels.
     fn remove_guild(&mut self, guild_id: Snowflake) {
         if let Some(entry) = self.guilds.remove(&guild_id) {
             for channel in entry.channels {
@@ -630,10 +621,24 @@ impl InMemoryCache {
             }
         }
     }
+
+    /// Returns the data stored for the modal a user has open.
+    pub fn modal_data(&self, custom_id: &str, user_id: Snowflake) -> Option<Value> {
+        self.read()
+            .modal_data
+            .get(&user_id)
+            .filter(|(stored, _)| stored == custom_id)
+            .map(|(_, data)| data.clone())
+    }
+
+    /// Stores data for the modal a user has open. This replaces the data of their previous modal.
+    pub fn set_modal_data(&self, custom_id: &str, user_id: Snowflake, data: Value) {
+        self.write()
+            .modal_data
+            .insert(user_id, (custom_id.to_owned(), data));
+    }
 }
 
-/// Implements the methods of [`Cache`] by calling the methods of the same name on
-/// [`InMemoryCache`].
 macro_rules! memory_cache_methods {
     ($( $(#[$meta:meta])* fn $method:ident($($arg:ident: $ty:ty),*) -> $output:ty;)*) => {
         $(
@@ -646,7 +651,6 @@ macro_rules! memory_cache_methods {
 }
 
 impl Cache for InMemoryCache {
-    /// Updates the cache with a gateway event.
     fn update<'a>(&'a self, event: &'a Event) -> CacheResult<'a, ()> {
         CacheResult::Ready(InMemoryCache::update(self, event))
     }
@@ -678,7 +682,6 @@ impl Cache for InMemoryCache {
         fn voice_states(guild_id: Snowflake) -> Vec<VoiceState>;
     }
 
-    /// Returns the data stored for a component of a message.
     fn component_data<'a>(
         &'a self,
         custom_id: &'a str,
@@ -687,7 +690,6 @@ impl Cache for InMemoryCache {
         CacheResult::Ready(InMemoryCache::component_data(self, custom_id, message_id))
     }
 
-    /// Stores data for a component of a message.
     fn set_component_data<'a>(
         &'a self,
         custom_id: &'a str,
@@ -699,7 +701,6 @@ impl Cache for InMemoryCache {
         ))
     }
 
-    /// Removes the data stored for a component of a message.
     fn remove_component_data<'a>(
         &'a self,
         custom_id: &'a str,
@@ -709,18 +710,46 @@ impl Cache for InMemoryCache {
             self, custom_id, message_id,
         ))
     }
+
+    fn modal_data<'a>(
+        &'a self,
+        custom_id: &'a str,
+        user_id: Snowflake,
+    ) -> CacheResult<'a, Option<Value>> {
+        CacheResult::Ready(InMemoryCache::modal_data(self, custom_id, user_id))
+    }
+
+    fn set_modal_data<'a>(
+        &'a self,
+        custom_id: &'a str,
+        user_id: Snowflake,
+        data: Value,
+    ) -> CacheResult<'a, ()> {
+        CacheResult::Ready(InMemoryCache::set_modal_data(
+            self, custom_id, user_id, data,
+        ))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Creates a gateway event from its name and JSON data.
+    #[test]
+    fn keeps_one_modal_per_user() {
+        let cache = InMemoryCache::default();
+        cache.set_modal_data("a", Snowflake(1), serde_json::json!(1));
+        cache.set_modal_data("a", Snowflake(2), serde_json::json!(2));
+        cache.set_modal_data("b", Snowflake(1), serde_json::json!(3));
+        assert_eq!(cache.modal_data("a", Snowflake(1)), None);
+        assert_eq!(cache.modal_data("b", Snowflake(1)), Some(3.into()));
+        assert_eq!(cache.modal_data("a", Snowflake(2)), Some(2.into()));
+    }
+
     fn event(name: &str, json: &str) -> Event {
         Event::from_dispatch(name, json)
     }
 
-    /// Checks tracks guilds members roles and messages.
     #[test]
     fn tracks_guilds_members_roles_and_messages() {
         let cache = InMemoryCache::new(CacheConfig {
@@ -770,14 +799,11 @@ mod tests {
         assert!(cache.guild_channels(Snowflake(1)).is_empty());
     }
 
-    /// Checks cache trait resolves immediate and pending results.
     #[tokio::test]
     async fn cache_trait_resolves_immediate_and_pending_results() {
-        /// A cache used to test both kinds of results.
         struct CustomCache;
 
         impl Cache for CustomCache {
-            /// Returns the IDs of the cached guilds.
             fn guild_ids(&self) -> CacheResult<'_, Vec<Snowflake>> {
                 CacheResult::pending(async {
                     tokio::task::yield_now().await;
@@ -791,7 +817,6 @@ mod tests {
         assert!(cache.current_user().await.is_none());
     }
 
-    /// Checks no cache returns nothing.
     #[tokio::test]
     async fn no_cache_returns_nothing() {
         let cache = NoCache;

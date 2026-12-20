@@ -11,7 +11,6 @@ use crate::internal::models::{
     InteractionType, Message, MessageFlags, Modal, Snowflake,
 };
 
-/// Adds the ephemeral flag if ``ephemeral`` is true.
 fn with_ephemeral(flags: Option<MessageFlags>, ephemeral: bool) -> Option<MessageFlags> {
     if ephemeral {
         Some(flags.unwrap_or_default() | MessageFlags::EPHEMERAL)
@@ -20,7 +19,12 @@ fn with_ephemeral(flags: Option<MessageFlags>, ephemeral: bool) -> Option<Messag
     }
 }
 
-/// Returns the message created by the response, if there is one.
+#[cfg(feature = "gateway")]
+pub(crate) enum CacheKey<'a> {
+    Component(&'a str, Snowflake),
+    Modal(&'a str, Snowflake),
+}
+
 fn created_message(callback: Option<InteractionCallbackResponse>) -> Option<Message> {
     callback
         .and_then(|c| c.resource)
@@ -29,7 +33,6 @@ fn created_message(callback: Option<InteractionCallbackResponse>) -> Option<Mess
 }
 
 impl Interaction {
-    /// Sends the response to Discord.
     async fn callback(
         &self,
         response: InteractionResponse,
@@ -40,9 +43,62 @@ impl Interaction {
             .await
     }
 
+    #[cfg(feature = "gateway")]
+    pub(crate) fn cache_key(&self) -> Option<CacheKey<'_>> {
+        let custom_id = self.custom_id()?;
+        match self.kind {
+            InteractionType::MessageComponent => Some(CacheKey::Component(
+                custom_id,
+                self.message.as_ref().map(|message| message.id)?,
+            )),
+            InteractionType::ModalSubmit => Some(CacheKey::Modal(custom_id, self.author()?.id)),
+            _ => None,
+        }
+    }
+
+    /// Returns the data that was cached for the component that was used, or for the modal that was
+    /// submitted.
+    #[cfg(feature = "gateway")]
+    pub async fn cached_data(&self) -> Result<Option<Value>> {
+        let (Some(key), Some(cache)) = (self.cache_key(), self.http()?.cache()) else {
+            return Ok(None);
+        };
+        Ok(match key {
+            CacheKey::Component(custom_id, message_id) => {
+                cache.component_data(custom_id, message_id).await
+            }
+            CacheKey::Modal(custom_id, user_id) => cache.modal_data(custom_id, user_id).await,
+        })
+    }
+
+    /// Replaces the data that is cached for the component that was used, or for the modal that was
+    /// submitted. Nothing happens for other interactions.
+    #[cfg(feature = "gateway")]
+    pub async fn set_cached_data(&self, data: Value) -> Result<()> {
+        if let (Some(key), Some(cache)) = (self.cache_key(), self.http()?.cache()) {
+            match key {
+                CacheKey::Component(custom_id, message_id) => {
+                    cache.set_component_data(custom_id, message_id, data).await;
+                }
+                CacheKey::Modal(custom_id, user_id) => {
+                    cache.set_modal_data(custom_id, user_id, data).await;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Responds to the interaction by opening a modal. This is not possible after the interaction
     /// was deferred.
     pub async fn send_modal(&self, modal: Modal) -> Result<()> {
+        // The data is stored first, so it is available as soon as the modal can be submitted.
+        #[cfg(feature = "gateway")]
+        if let (Some(builder), Some(user), Some(cache)) =
+            (&modal.cache_data, self.author(), self.http()?.cache())
+        {
+            let data = builder.build().await?;
+            cache.set_modal_data(&modal.custom_id, user.id, data).await;
+        }
         let response = InteractionResponse::new(
             InteractionCallbackType::Modal,
             Some(InteractionCallbackData::Modal(modal)),

@@ -3,15 +3,16 @@
 
 use std::sync::Arc;
 
-use pyo3::exceptions::{PyAttributeError, PyRuntimeError};
+use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use pyo3::sync::PyOnceLock;
 use pyo3::types::PyTuple;
 use tokio::sync::Mutex;
 
+use super::callback::call_python;
 use super::convert::{Json, ToPy, awaitable, json};
 use super::event::event_to_py;
 use super::http::PyHttp;
+use super::ratelimit::to_limiter;
 use super::stubs::{init_doc, stubs};
 use crate::internal::DiscordClient;
 use crate::internal::cache::{Cache, CacheResult, InMemoryCache};
@@ -23,100 +24,24 @@ use crate::internal::models::{
 
 // ---- Python object as the Rust cache ---------------------------------------------
 
-/// A cache that is implemented in Python.
-///
-/// Missing methods use the default behaviour. Exceptions are reported to ``sys.unraisablehook`` and
-/// treated as if nothing was cached.
+// Missing methods use the default behaviour. Exceptions are reported to ``sys.unraisablehook`` and
+// treated as if nothing was cached.
 pub struct PyCache(pub Py<PyAny>);
 
-/// The Python function that calls the methods of a cache.
-static CACHE_CALLBACK: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
-
-/// Returns the Python function that calls the methods of a cache.
-fn cache_callback(py: Python<'_>) -> PyResult<&Bound<'_, PyAny>> {
-    let callback = CACHE_CALLBACK.get_or_try_init(py, || {
-        let module = PyModule::from_code(
-            py,
-            cr#"
-from inspect import isawaitable
-
-async def invoke(callback, args):
-    value = callback(*args)
-    if isawaitable(value):
-        return await value
-    return value
-"#,
-            c"<rcrd cache>",
-            c"_rcrd_cache",
-        )?;
-        Ok::<_, PyErr>(module.getattr("invoke")?.unbind())
-    })?;
-    Ok(callback.bind(py))
-}
-
 impl PyCache {
-    /// Calls a method of the cache and waits for its result. Returns :data:`None` if the method is
-    /// missing or fails.
     async fn invoke<T: Send>(
         &self,
         method: &str,
         args: impl for<'py> FnOnce(Python<'py>) -> PyResult<Bound<'py, PyTuple>> + Send,
         convert: impl for<'py> FnOnce(Bound<'py, PyAny>) -> PyResult<T> + Send,
     ) -> Option<T> {
-        let result = async {
-            let pending = Python::attach(|py| {
-                let callback = match self.0.bind(py).getattr(method) {
-                    Ok(callback) => callback,
-                    Err(error) if error.is_instance_of::<PyAttributeError>(py) => return Ok(None),
-                    Err(error) => return Err(error),
-                };
-                let args = args(py)?;
-                if let Ok(locals) = pyo3_async_runtimes::tokio::get_current_locals(py) {
-                    // Call on the Python loop so even a regular function can
-                    // create a loop-bound Future and return it.
-                    let coroutine = cache_callback(py)?.call1((callback, args))?;
-                    let future =
-                        pyo3_async_runtimes::into_future_with_locals(&locals, coroutine.clone());
-                    if future.is_err() {
-                        coroutine.call_method0("close")?;
-                    }
-                    Ok(Some(Err(future?)))
-                } else {
-                    let value = callback.call1(args)?;
-                    let inspect = py.import("inspect")?;
-                    if inspect
-                        .call_method1("isawaitable", (&value,))?
-                        .is_truthy()?
-                    {
-                        if inspect
-                            .call_method1("iscoroutine", (&value,))?
-                            .is_truthy()?
-                        {
-                            value.call_method0("close")?;
-                        }
-                        return Err(PyRuntimeError::new_err(
-                            "an async cache callback needs a running Python event loop",
-                        ));
-                    }
-                    Ok(Some(Ok(value.unbind())))
-                }
-            })?;
-            let value = match pending {
-                Some(Ok(value)) => value,
-                Some(Err(future)) => future.await?,
-                None => return Ok(None),
-            };
-            Python::attach(|py| convert(value.into_bound(py)).map(Some))
-        }
-        .await;
-
+        let result = call_python(&self.0, method, args, convert).await;
         result.unwrap_or_else(|error: PyErr| {
             Python::attach(|py| error.write_unraisable(py, Some(self.0.bind(py))));
             None
         })
     }
 
-    /// Calls a method of the cache and converts its result.
     async fn query<T>(&self, method: &str, ids: &[Snowflake]) -> T
     where
         T: Default + Send + for<'a, 'py> FromPyObject<'a, 'py>,
@@ -130,7 +55,6 @@ impl PyCache {
         .unwrap_or_default()
     }
 
-    /// Returns the data stored for the component on the specified message.
     pub(super) async fn get_component_data(
         &self,
         custom_id: &str,
@@ -146,7 +70,6 @@ impl PyCache {
 }
 
 impl Cache for PyCache {
-    /// Updates the cache with a gateway event.
     fn update<'a>(&'a self, event: &'a Event) -> CacheResult<'a, ()> {
         CacheResult::pending(async move {
             self.invoke(
@@ -158,47 +81,36 @@ impl Cache for PyCache {
         })
     }
 
-    /// Returns the current user, if it is cached.
     fn current_user(&self) -> CacheResult<'_, Option<User>> {
         CacheResult::pending(self.query("current_user", &[]))
     }
-    /// Returns a cached user.
     fn user(&self, user_id: Snowflake) -> CacheResult<'_, Option<User>> {
         CacheResult::pending(async move { self.query("user", &[user_id]).await })
     }
-    /// Returns a cached guild.
     fn guild(&self, guild_id: Snowflake) -> CacheResult<'_, Option<Guild>> {
         CacheResult::pending(async move { self.query("guild", &[guild_id]).await })
     }
-    /// Returns the IDs of the cached guilds.
     fn guild_ids(&self) -> CacheResult<'_, Vec<Snowflake>> {
         CacheResult::pending(self.query("guild_ids", &[]))
     }
-    /// Returns a cached channel or thread.
     fn channel(&self, channel_id: Snowflake) -> CacheResult<'_, Option<Channel>> {
         CacheResult::pending(async move { self.query("channel", &[channel_id]).await })
     }
-    /// Returns the cached channels and threads of a guild.
     fn guild_channels(&self, guild_id: Snowflake) -> CacheResult<'_, Vec<Channel>> {
         CacheResult::pending(async move { self.query("guild_channels", &[guild_id]).await })
     }
-    /// Returns a cached member of a guild.
     fn member(&self, guild_id: Snowflake, user_id: Snowflake) -> CacheResult<'_, Option<Member>> {
         CacheResult::pending(async move { self.query("member", &[guild_id, user_id]).await })
     }
-    /// Returns the cached members of a guild.
     fn members(&self, guild_id: Snowflake) -> CacheResult<'_, Vec<Member>> {
         CacheResult::pending(async move { self.query("members", &[guild_id]).await })
     }
-    /// Returns a cached role of a guild.
     fn role(&self, guild_id: Snowflake, role_id: Snowflake) -> CacheResult<'_, Option<Role>> {
         CacheResult::pending(async move { self.query("role", &[guild_id, role_id]).await })
     }
-    /// Returns a cached message.
     fn message(&self, message_id: Snowflake) -> CacheResult<'_, Option<Message>> {
         CacheResult::pending(async move { self.query("message", &[message_id]).await })
     }
-    /// Returns the cached voice state of a member.
     fn voice_state(
         &self,
         guild_id: Snowflake,
@@ -206,12 +118,10 @@ impl Cache for PyCache {
     ) -> CacheResult<'_, Option<VoiceState>> {
         CacheResult::pending(async move { self.query("voice_state", &[guild_id, user_id]).await })
     }
-    /// Returns the cached voice states of a guild.
     fn voice_states(&self, guild_id: Snowflake) -> CacheResult<'_, Vec<VoiceState>> {
         CacheResult::pending(async move { self.query("voice_states", &[guild_id]).await })
     }
 
-    /// Returns the data stored for a component of a message.
     fn component_data<'a>(
         &'a self,
         custom_id: &'a str,
@@ -228,7 +138,6 @@ impl Cache for PyCache {
         })
     }
 
-    /// Stores data for a component of a message.
     fn set_component_data<'a>(
         &'a self,
         custom_id: &'a str,
@@ -245,7 +154,6 @@ impl Cache for PyCache {
         })
     }
 
-    /// Removes the data stored for a component of a message.
     fn remove_component_data<'a>(
         &'a self,
         custom_id: &'a str,
@@ -260,17 +168,48 @@ impl Cache for PyCache {
             .await;
         })
     }
+
+    fn modal_data<'a>(
+        &'a self,
+        custom_id: &'a str,
+        user_id: Snowflake,
+    ) -> CacheResult<'a, Option<serde_json::Value>> {
+        CacheResult::pending(async move {
+            self.invoke(
+                "get_modal_data",
+                |py| (custom_id, user_id.0).into_pyobject(py),
+                |value| super::convert::py_to_json(&value),
+            )
+            .await
+            .filter(|value| !value.is_null())
+        })
+    }
+
+    fn set_modal_data<'a>(
+        &'a self,
+        custom_id: &'a str,
+        user_id: Snowflake,
+        data: serde_json::Value,
+    ) -> CacheResult<'a, ()> {
+        CacheResult::pending(async move {
+            self.invoke(
+                "set_modal_data",
+                |py| (custom_id, user_id.0, data.to_py(py)?).into_pyobject(py),
+                |_| Ok(()),
+            )
+            .await;
+        })
+    }
 }
 
 // ---- native cache view -----------------------------------------------------------------
 
 /// The built-in cache, which stores data in memory. This is the cache used by a
-/// :class:``Client`` unless a custom cache is given.
+/// :class:`Client` unless a custom cache is given.
 #[pyclass(name = "MemoryCache", module = "rcrd", frozen)]
 pub struct PyMemoryCache(DiscordClient);
 
 impl PyMemoryCache {
-    /// Returns the cache of the client.
     fn cache(&self) -> &InMemoryCache {
         let cache: &dyn std::any::Any = self.0.cache();
         cache
@@ -506,20 +445,58 @@ impl PyMemoryCache {
     fn remove_component_data(&self, custom_id: &str, message_id: Snowflake) {
         self.cache().remove_component_data(custom_id, message_id);
     }
+    /// Returns the data stored for the modal a user has open.
+    ///
+    /// Parameters
+    /// -----------
+    /// custom_id: :class:`str`
+    ///     The custom ID of the modal.
+    /// user_id: :class:`SnowflakeLike`
+    ///     The ID of the user.
+    ///
+    /// Returns
+    /// --------
+    /// Any
+    ///     The stored data, or :data:`None` if there is none.
+    fn get_modal_data<'py>(
+        &self,
+        py: Python<'py>,
+        custom_id: &str,
+        user_id: Snowflake,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.cache().modal_data(custom_id, user_id).to_py(py)
+    }
+    /// Stores data for the modal a user has open. This replaces the data of their previous modal.
+    ///
+    /// Parameters
+    /// -----------
+    /// custom_id: :class:`str`
+    ///     The custom ID of the modal.
+    /// user_id: :class:`SnowflakeLike`
+    ///     The ID of the user.
+    /// data: Any
+    ///     The data to store.
+    fn set_modal_data(
+        &self,
+        custom_id: &str,
+        user_id: Snowflake,
+        data: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.cache()
+            .set_modal_data(custom_id, user_id, super::convert::py_to_json(data)?);
+        Ok(())
+    }
 }
 
 // ---- gateway client -----------------------------------------------------------------------
 
 /// Represents the connection to the gateway.
 ///
-/// Most users should use :class:``Client`` instead, which uses this class internally.
+/// Most users should use :class:`Client` instead, which uses this class internally.
 #[pyclass(name = "GatewayClient", module = "rcrd", frozen)]
 pub struct PyGatewayClient {
-    /// The client that is connected to the gateway.
     client: DiscordClient,
-    /// The events received by the client.
     events: Arc<Mutex<Option<EventStream>>>,
-    /// The custom cache, if one was given.
     cache: Option<Py<PyAny>>,
 }
 
@@ -545,13 +522,14 @@ impl PyGatewayClient {
     ///     The number of members above which a guild no longer sends its offline members,
     ///     between 50 and 250.
     #[new]
-    #[pyo3(signature = (token, intents, *, cache = None, http = None, shard_count = None, compress = None, large_threshold = None))]
+    #[pyo3(signature = (token, intents, *, cache = None, http = None, rate_limiter = None, shard_count = None, compress = None, large_threshold = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         token: String,
         intents: Intents,
         cache: Option<Py<PyAny>>,
         http: Option<PyHttp>,
+        rate_limiter: Option<Bound<'_, PyAny>>,
         shard_count: Option<u32>,
         compress: Option<bool>,
         large_threshold: Option<u8>,
@@ -562,6 +540,9 @@ impl PyGatewayClient {
         }
         if let Some(http) = http {
             builder = builder.http(http.0);
+        }
+        if let Some(limiter) = rate_limiter {
+            builder = builder.rate_limiter(to_limiter(&limiter));
         }
         if let Some(shards) = shard_count {
             builder = builder.shard_count(shards);
@@ -751,7 +732,6 @@ impl PyGatewayClient {
 }
 
 impl ToPy for Py<PyAny> {
-    /// Converts the value to a Python object.
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         Ok(self.bind(py).clone())
     }
@@ -799,6 +779,8 @@ class MemoryCache:
     def get_component_data(self, custom_id: str, message_id: SnowflakeLike) -> Any: ...
     def set_component_data(self, custom_id: str, message_id: SnowflakeLike, data: Any) -> None: ...
     def remove_component_data(self, custom_id: str, message_id: SnowflakeLike) -> None: ...
+    def get_modal_data(self, custom_id: str, user_id: SnowflakeLike) -> Any: ...
+    def set_modal_data(self, custom_id: str, user_id: SnowflakeLike, data: Any) -> None: ...
 
 class GatewayClient:
     def __init__(
@@ -808,6 +790,7 @@ class GatewayClient:
         *,
         cache: Any | None = None,
         http: Http | None = None,
+        rate_limiter: RateLimiter | None = None,
         shard_count: int | None = None,
         compress: bool | None = None,
         large_threshold: int | None = None,
@@ -832,7 +815,6 @@ class GatewayClient:
 "#,
 }
 
-/// Adds the classes and functions to the native Python module.
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyMemoryCache>()?;
     module.add_class::<PyGatewayClient>()?;

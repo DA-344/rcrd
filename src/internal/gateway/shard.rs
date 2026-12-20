@@ -27,22 +27,15 @@ use super::{CloseCode, Intents, OpCode, random_unit};
 use crate::internal::API_VERSION;
 use crate::internal::error::{Error, Result};
 
-/// The type of the websocket stream.
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
-/// The type of the sending half of the websocket.
 type WsSink = SplitSink<WsStream, WsMessage>;
 
-/// The close code used when the session should be resumed. The codes 1000 and 1001 would invalidate
-/// it.
+// The codes 1000 and 1001 would invalidate the session.
 const RESUME_CLOSE_CODE: u16 = 4000;
-/// The maximum number of commands sent per minute. Discord allows 120, and the rest is kept for
-/// heartbeats and for identifying.
+// Discord allows 120. The rest is kept for heartbeats and for identifying.
 const COMMANDS_PER_MINUTE: usize = 115;
-/// How long to wait for the hello message.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(20);
-/// How long to wait for the websocket to connect.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-/// The longest delay between two attempts to reconnect.
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
 /// Controls when shards are allowed to identify. The same queue must be shared by every shard.
@@ -51,7 +44,6 @@ const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// ``shard_id % max_concurrency``.
 #[derive(Debug)]
 pub struct IdentifyQueue {
-    /// The last time a shard identified in each bucket.
     buckets: Vec<Mutex<Option<Instant>>>,
 }
 
@@ -80,7 +72,6 @@ impl IdentifyQueue {
 }
 
 impl Default for IdentifyQueue {
-    /// Returns the default value.
     fn default() -> Self {
         Self::new(1)
     }
@@ -129,13 +120,11 @@ impl ShardConfig {
         }
     }
 
-    /// Returns the token without the ``Bot`` prefix.
     fn raw_token(&self) -> &str {
         let token = self.token.trim();
         token.strip_prefix("Bot ").unwrap_or(token)
     }
 
-    /// Returns the websocket URL, including the version, encoding and compression.
     fn url(&self, base: &str) -> String {
         let compress = if self.compress {
             "&compress=zlib-stream"
@@ -167,41 +156,30 @@ pub enum ShardStage {
     Closed = 5,
 }
 
-/// The status of a shard, shared with its handles.
 #[derive(Debug)]
 struct ShardStatus {
-    /// The time between the last heartbeat and its acknowledgement, in milliseconds.
     latency_ms: AtomicU64,
-    /// The stage of the connection.
     stage: AtomicU8,
 }
 
 impl ShardStatus {
-    /// Sets the stage of the connection.
     fn set_stage(&self, stage: ShardStage) {
         self.stage.store(stage as u8, Ordering::Relaxed);
     }
 }
 
-/// A message sent from a handle to its shard.
 #[derive(Debug)]
 enum ShardMessage {
-    /// Sends a command to the gateway.
     Send(Command),
-    /// Closes the connection and resumes the session.
     Reconnect,
-    /// Closes the connection and stops the shard.
     Shutdown,
 }
 
 /// A handle that controls a running shard. Clones control the same shard.
 #[derive(Debug, Clone)]
 pub struct ShardHandle {
-    /// The ID of the shard.
     id: u32,
-    /// The channel used to send messages to the shard.
     tx: mpsc::UnboundedSender<ShardMessage>,
-    /// The status of the shard.
     status: Arc<ShardStatus>,
 }
 
@@ -278,22 +256,18 @@ impl Shard {
     }
 }
 
-/// The data needed to resume a gateway session.
 #[derive(Debug)]
 struct Session {
-    /// The ID of the session.
     id: String,
-    /// The gateway URL used to resume the session.
     resume_url: String,
 }
 
-/// The reason why a connection ended.
 enum End {
-    /// The shard was shut down.
     Shutdown,
-    /// The connection cannot be restored.
-    Fatal { code: u16, reason: String },
-    /// The connection should be opened again.
+    Fatal {
+        code: u16,
+        reason: String,
+    },
     Reconnect {
         code: Option<u16>,
         reason: String,
@@ -303,7 +277,6 @@ enum End {
 }
 
 impl End {
-    /// Creates the outcome for a connection that should be opened again.
     fn reconnect(reason: impl Into<String>, resume: bool) -> Self {
         Self::Reconnect {
             code: None,
@@ -314,7 +287,6 @@ impl End {
     }
 }
 
-/// Runs the connection task until it shuts down.
 async fn run(
     config: ShardConfig,
     mut rx: mpsc::UnboundedReceiver<ShardMessage>,
@@ -411,8 +383,6 @@ async fn run(
     status.set_stage(ShardStage::Closed);
 }
 
-/// Reports the disconnect and waits before reconnecting. Returns whether the shard should
-/// reconnect.
 async fn wait_reconnect(
     rx: &mut mpsc::UnboundedReceiver<ShardMessage>,
     pending: &mut VecDeque<Command>,
@@ -448,63 +418,40 @@ async fn wait_reconnect(
     }
 }
 
-/// The state of the heartbeats of a connection.
 struct Heartbeat {
-    /// The time between heartbeats.
     interval: Duration,
-    /// When the next heartbeat is sent.
     next: Instant,
-    /// Whether the last heartbeat has not been acknowledged yet.
     awaiting_ack: bool,
-    /// When the last heartbeat was sent.
     sent_at: Instant,
 }
 
-/// A gateway message whose data has not been parsed yet.
 #[derive(Deserialize)]
 struct RawPayload<'a> {
-    /// The opcode of the message.
     op: u8,
-    /// The data of the message.
     #[serde(borrow)]
     d: Option<&'a RawValue>,
-    /// The sequence number of the event.
     s: Option<u64>,
-    /// The name of the event.
     t: Option<String>,
 }
 
-/// The first message received after connecting to the gateway.
 #[derive(Deserialize)]
 struct Hello {
-    /// The time between heartbeats, in milliseconds.
     heartbeat_interval: u64,
 }
 
-/// A connection of a shard to the gateway.
 struct Connection<'a> {
-    /// The settings of the shard.
     config: &'a ShardConfig,
-    /// The current session, if there is one.
     session: &'a mut Option<Session>,
-    /// The last sequence number received.
     seq: &'a mut Option<u64>,
-    /// The channel events are sent to.
     events: &'a mpsc::UnboundedSender<(u32, Event)>,
-    /// The status of the shard.
     status: &'a ShardStatus,
-    /// The sending half of the websocket.
     sink: WsSink,
-    /// The state of the heartbeats, which is known after the hello message.
     heartbeat: Option<Heartbeat>,
-    /// Whether the session has been started or resumed.
     ready: bool,
-    /// When the recent commands were sent, which is used for the rate limit.
     sent: VecDeque<Instant>,
 }
 
 impl Connection<'_> {
-    /// Drives the connected shard until it closes or reconnects.
     async fn run(
         &mut self,
         mut stream: futures_util::stream::SplitStream<WsStream>,
@@ -590,7 +537,6 @@ impl Connection<'_> {
         }
     }
 
-    /// Whether another command can be sent within the rate limit.
     fn has_capacity(&mut self) -> bool {
         let now = Instant::now();
         while self
@@ -603,7 +549,6 @@ impl Connection<'_> {
         self.sent.len() < COMMANDS_PER_MINUTE
     }
 
-    /// Sends text over the websocket.
     async fn send_raw(&mut self, json: String) -> std::result::Result<(), End> {
         self.sink
             .send(WsMessage::text(json))
@@ -611,7 +556,6 @@ impl Connection<'_> {
             .map_err(|error| End::reconnect(format!("send failed: {error}"), true))
     }
 
-    /// Sends a command over the websocket.
     async fn send_command(&mut self, command: &Command) -> std::result::Result<(), End> {
         let Ok(json) = command.to_json() else {
             return Ok(());
@@ -620,13 +564,11 @@ impl Connection<'_> {
         self.send_raw(json).await
     }
 
-    /// Sends a heartbeat with the last sequence number.
     async fn send_heartbeat(&mut self) -> std::result::Result<(), End> {
         let json = Command::Heartbeat(*self.seq).to_json().unwrap_or_default();
         self.send_raw(json).await
     }
 
-    /// Sends the next heartbeat, or reconnects if the last one was not acknowledged.
     async fn on_heartbeat_timer(&mut self) -> std::result::Result<(), End> {
         let Some(heartbeat) = self.heartbeat.as_mut() else {
             return Err(End::reconnect("no Hello received", true));
@@ -645,7 +587,6 @@ impl Connection<'_> {
         self.send_heartbeat().await
     }
 
-    /// Closes the websocket with the given code.
     async fn close(&mut self, code: u16) {
         let frame = CloseFrame {
             code: code.into(),
@@ -655,14 +596,12 @@ impl Connection<'_> {
         let _ = self.sink.close().await;
     }
 
-    /// Sends an event to the receiver.
     fn emit(&self, event: Event) -> std::result::Result<(), End> {
         self.events
             .send((self.config.shard_id, event))
             .map_err(|_| End::Shutdown)
     }
 
-    /// Handles a message received from the gateway.
     async fn handle(&mut self, text: &str) -> std::result::Result<(), End> {
         let Ok(payload) = serde_json::from_str::<RawPayload<'_>>(text) else {
             return Ok(());
@@ -735,7 +674,6 @@ impl Connection<'_> {
         Ok(())
     }
 
-    /// Identifies, or resumes the previous session.
     async fn start_session(&mut self) -> std::result::Result<(), End> {
         let token = self.config.raw_token().to_owned();
         let command = match (self.session.as_ref(), *self.seq) {
@@ -769,7 +707,6 @@ impl Connection<'_> {
     }
 }
 
-/// Returns what to do after the gateway closed the connection.
 fn close_end(frame: Option<CloseFrame>) -> End {
     let Some(frame) = frame else {
         return End::reconnect("closed without a code", true);
@@ -796,7 +733,6 @@ fn close_end(frame: Option<CloseFrame>) -> End {
 mod tests {
     use super::*;
 
-    /// Checks that the gateway URL has the right parameters.
     #[test]
     fn urls() {
         let mut config = ShardConfig::new("Bot abc", Intents::GUILDS);
@@ -809,7 +745,6 @@ mod tests {
         assert_eq!(config.url("wss://x"), "wss://x/?v=10&encoding=json");
     }
 
-    /// Checks close codes.
     #[test]
     fn close_codes() {
         let frame = |code: u16| {
@@ -837,7 +772,6 @@ mod tests {
         ));
     }
 
-    /// Checks identify queue spacing.
     #[tokio::test(start_paused = true)]
     async fn identify_queue_spacing() {
         let queue = IdentifyQueue::new(2);

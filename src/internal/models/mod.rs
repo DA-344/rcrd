@@ -110,45 +110,38 @@ impl Snowflake {
 }
 
 impl fmt::Display for Snowflake {
-    /// Formats the value.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(&self.0, f)
     }
 }
 
 impl fmt::Debug for Snowflake {
-    /// Formats the value.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Snowflake({})", self.0)
     }
 }
 
 impl FromStr for Snowflake {
-    /// The error returned for an invalid input.
     type Err = std::num::ParseIntError;
 
-    /// Parses a snowflake from a string.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         s.parse().map(Self)
     }
 }
 
 impl From<u64> for Snowflake {
-    /// Converts the given value.
     fn from(id: u64) -> Self {
         Self(id)
     }
 }
 
 impl From<Snowflake> for u64 {
-    /// Converts the given value.
     fn from(id: Snowflake) -> Self {
         id.0
     }
 }
 
 impl Serialize for Snowflake {
-    /// Serializes the value in the format used by Discord.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // A string on the wire; the newtype name lets other serializers
         // (e.g. the Python one) recognise IDs. JSON output is unchanged.
@@ -157,37 +150,29 @@ impl Serialize for Snowflake {
 }
 
 impl<'de> Deserialize<'de> for Snowflake {
-    /// Deserializes the value from the format used by Discord.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         de_u64_lenient(deserializer).map(Self)
     }
 }
 
-/// Deserializes an integer that is sent as a number or as a string.
 pub(crate) fn de_u64_lenient<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-    /// Accepts Discord integer values and decimal integer strings.
     struct U64Visitor;
 
     impl Visitor<'_> for U64Visitor {
-        /// The value decoded by this visitor.
         type Value = u64;
 
-        /// Describes the expected value.
         fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             f.write_str("an unsigned integer or a string containing one")
         }
 
-        /// Accepts an unsigned integer.
         fn visit_u64<E: de::Error>(self, v: u64) -> Result<u64, E> {
             Ok(v)
         }
 
-        /// Accepts a signed integer.
         fn visit_i64<E: de::Error>(self, v: i64) -> Result<u64, E> {
             u64::try_from(v).map_err(|_| E::custom("negative value"))
         }
 
-        /// Accepts a floating point number that holds an integer.
         fn visit_f64<E: de::Error>(self, v: f64) -> Result<u64, E> {
             if v >= 0.0 && v.fract() == 0.0 && v <= u64::MAX as f64 {
                 Ok(v as u64)
@@ -196,7 +181,6 @@ pub(crate) fn de_u64_lenient<'de, D: Deserializer<'de>>(deserializer: D) -> Resu
             }
         }
 
-        /// Accepts a string that contains an integer.
         fn visit_str<E: de::Error>(self, v: &str) -> Result<u64, E> {
             v.parse().map_err(E::custom)
         }
@@ -205,18 +189,15 @@ pub(crate) fn de_u64_lenient<'de, D: Deserializer<'de>>(deserializer: D) -> Resu
     deserializer.deserialize_any(U64Visitor)
 }
 
-/// Deserializes a field that is true whenever it is present, even if it is null.
 pub(crate) fn de_present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     de::IgnoredAny::deserialize(deserializer)?;
     Ok(true)
 }
 
-/// Serializes a field that is true as null. This is the counterpart of [`de_present`].
 pub(crate) fn ser_present<S: Serializer>(_: &bool, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_unit()
 }
 
-/// Whether a field is false, in which case it is not serialized.
 pub(crate) fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -229,7 +210,6 @@ pub fn image_data(mime: &str, bytes: &[u8]) -> String {
 
 /// Encodes bytes as Base64.
 pub fn base64_encode(bytes: &[u8]) -> String {
-    /// The characters used by Base64.
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -259,7 +239,6 @@ pub fn base64_encode(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    /// Checks snowflake parses string and int.
     #[test]
     fn snowflake_parses_string_and_int() {
         let a: Snowflake = serde_json::from_str("\"175928847299117063\"").unwrap();
@@ -268,7 +247,6 @@ mod tests {
         assert_eq!(serde_json::to_string(&a).unwrap(), "\"175928847299117063\"");
     }
 
-    /// Checks snowflake timestamp.
     #[test]
     fn snowflake_timestamp() {
         // Example from the API reference: 175928847299117063 -> 2016-04-30 11:18:25.796 UTC
@@ -283,7 +261,6 @@ mod tests {
         );
     }
 
-    /// Checks base64.
     #[test]
     fn base64() {
         assert_eq!(base64_encode(b""), "");

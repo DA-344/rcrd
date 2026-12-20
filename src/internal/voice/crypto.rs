@@ -36,9 +36,7 @@ impl EncryptionMode {
     }
 }
 
-/// The size of the authentication tag, in bytes.
 const TAG_SIZE: usize = 16;
-/// The size of the nonce at the end of a packet, in bytes.
 const NONCE_SUFFIX: usize = 4;
 
 /// The cipher used to encrypt audio packets.
@@ -50,7 +48,6 @@ pub enum Cipher {
 }
 
 impl std::fmt::Debug for Cipher {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Aes256Gcm(_) => "Cipher::Aes256Gcm",
@@ -76,7 +73,6 @@ impl Cipher {
         }
     }
 
-    /// Encrypts data.
     fn seal(&self, nonce: u32, aad: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
         let payload = Payload { msg, aad };
         match self {
@@ -94,7 +90,6 @@ impl Cipher {
         .map_err(|_| Error::Voice("encryption failed".into()))
     }
 
-    /// Decrypts data.
     fn open(&self, nonce: [u8; 4], aad: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
         let payload = Payload { msg, aad };
         match self {
@@ -159,7 +154,6 @@ impl Cipher {
 mod tests {
     use super::*;
 
-    /// Checks round trip both modes.
     #[test]
     fn round_trip_both_modes() {
         let key = [7u8; 32];
@@ -181,7 +175,6 @@ mod tests {
         }
     }
 
-    /// Checks received packet with csrc extension and padding.
     #[test]
     fn received_packet_with_csrc_extension_and_padding() {
         let cipher = Cipher::new(&EncryptionMode::AeadAes256GcmRtpsize, &[3u8; 32]).unwrap();
@@ -209,7 +202,6 @@ mod tests {
         assert!(crate::internal::voice::rtp::is_rtcp(&[0x80, 206]));
     }
 
-    /// Checks choose mode.
     #[test]
     fn choose_mode() {
         let offered = [

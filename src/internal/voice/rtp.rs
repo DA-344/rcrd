@@ -15,11 +15,8 @@ pub const SILENCE_FRAME: [u8; 3] = [0xF8, 0xFF, 0xFE];
 /// The number of frames of silence to send before audio is paused.
 pub const SILENCE_FRAMES_BEFORE_STOP: usize = 5;
 
-/// The first byte of a sent RTP header, which contains its version.
 const RTP_VERSION_FLAGS: u8 = 0x80;
-/// The payload type of a sent RTP header.
 const RTP_PAYLOAD_TYPE: u8 = 0x78;
-/// The size of the fixed part of an RTP header, in bytes.
 const FIXED_HEADER: usize = 12;
 
 /// The header of a received RTP packet.
@@ -116,7 +113,6 @@ pub fn parse_ip_discovery(packet: &[u8]) -> Option<(String, u16)> {
 mod tests {
     use super::*;
 
-    /// Checks header round trip.
     #[test]
     fn header_round_trip() {
         let header = RtpHeader::build(0xABCD, 0x01020304, 99);
@@ -129,7 +125,6 @@ mod tests {
         assert_eq!((parsed.unencrypted_len, parsed.extension_body_len), (12, 0));
     }
 
-    /// Checks header with extension.
     #[test]
     fn header_with_extension() {
         let mut packet = RtpHeader::build(1, 2, 3).to_vec();
@@ -140,7 +135,6 @@ mod tests {
         assert_eq!((parsed.unencrypted_len, parsed.extension_body_len), (16, 8));
     }
 
-    /// Checks IP discovery.
     #[test]
     fn ip_discovery() {
         let request = ip_discovery_request(7);

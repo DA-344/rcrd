@@ -45,7 +45,6 @@ pub struct EditApplicationCommand {
 }
 
 impl Http {
-    /// Returns the path of the global commands, or of the commands of a guild.
     async fn commands_path(&self, guild_id: Option<Snowflake>) -> Result<String> {
         let application_id = self.application_id().await?;
         Ok(match guild_id {

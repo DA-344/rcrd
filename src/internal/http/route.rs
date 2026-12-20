@@ -182,17 +182,10 @@ impl Request {
         self.authenticated = false;
         self
     }
-
-    /// Returns the route and major parameter used to find the rate limit bucket.
-    pub fn bucket_key(&self) -> (String, String) {
-        bucket_key(&self.method, &self.path)
-    }
 }
 
-/// Splits a path into its route and major parameter.
-///
-/// Rate limits are tracked separately for each channel, guild and webhook, so their IDs are kept as
-/// the major parameter.
+// Rate limits are tracked separately for each channel, guild and webhook, so their IDs are kept as
+// the major parameter.
 pub(crate) fn bucket_key(method: &Method, path: &str) -> (String, String) {
     let path = path.split('?').next().unwrap_or_default().trim_matches('/');
     let segments: Vec<&str> = path.split('/').collect();
@@ -206,10 +199,16 @@ pub(crate) fn bucket_key(method: &Method, path: &str) -> (String, String) {
         route.push('/');
 
         let numeric = !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit());
-        if numeric && major.is_empty() && matches!(previous, "channels" | "guilds" | "webhooks") {
+        if numeric
+            && major.is_empty()
+            && matches!(
+                previous,
+                "channels" | "guilds" | "webhooks" | "interactions"
+            )
+        {
             major = format!("{previous}:{segment}");
             route.push_str("{major}");
-            if previous == "webhooks"
+            if matches!(previous, "webhooks" | "interactions")
                 && let Some(token) = segments.get(i + 1)
             {
                 major.push(':');
@@ -235,7 +234,6 @@ pub(crate) fn bucket_key(method: &Method, path: &str) -> (String, String) {
 mod tests {
     use super::*;
 
-    /// Checks that paths are split into a route and a major parameter.
     #[test]
     fn bucket_keys() {
         assert_eq!(
@@ -265,6 +263,13 @@ mod tests {
         assert_eq!(
             bucket_key(&Method::GET, "/guilds/7/members/8"),
             ("GET /guilds/{major}/members/{id}".into(), "guilds:7".into())
+        );
+        assert_eq!(
+            bucket_key(&Method::POST, "/interactions/9/tok-en/callback"),
+            (
+                "POST /interactions/{major}/{token}/callback".into(),
+                "interactions:9:tok-en".into()
+            )
         );
         assert_eq!(bucket_key(&Method::GET, "/users/@me").1, "");
     }

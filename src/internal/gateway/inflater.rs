@@ -5,21 +5,16 @@
 
 use flate2::{Decompress, FlushDecompress, Status};
 
-/// The bytes at the end of each complete compressed message.
 const ZLIB_SUFFIX: [u8; 4] = [0x00, 0x00, 0xff, 0xff];
 
 /// Decompresses the messages of a gateway connection.
 pub struct Inflater {
-    /// The state of the decompression.
     decompress: Decompress,
-    /// The compressed data received so far.
     buffer: Vec<u8>,
-    /// The decompressed data of the last message.
     output: Vec<u8>,
 }
 
 impl Default for Inflater {
-    /// Returns the default value.
     fn default() -> Self {
         Self::new()
     }
@@ -81,7 +76,6 @@ mod tests {
     use super::*;
     use flate2::{Compress, Compression, FlushCompress};
 
-    /// Checks inflates split stream.
     #[test]
     fn inflates_split_stream() {
         let mut compress = Compress::new(Compression::default(), true);

@@ -6,7 +6,6 @@ use crate::internal::error::{Error, Result};
 use crate::internal::models::{Emoji, Snowflake};
 
 impl Emoji {
-    /// Returns the IDs of the guild and the emoji.
     fn ids(&self) -> Result<(Snowflake, Snowflake)> {
         let guild_id = self.guild_id.ok_or(Error::MissingField("guild_id"))?;
         let id = self.id.ok_or(Error::MissingField("id"))?;

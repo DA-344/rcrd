@@ -10,7 +10,6 @@ use crate::internal::models::{
 use crate::python::convert::{Json, awaitable, json};
 use crate::python::stubs::stubs;
 
-/// Declares Python methods that call a method of the guild without any parameters.
 macro_rules! simple {
     ($($(#[$doc:meta])* $py:literal => $fn:ident / $rust:ident;)*) => {
         #[pymethods]

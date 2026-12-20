@@ -8,7 +8,9 @@ use reqwest::StatusCode;
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 use serde::de::DeserializeOwned;
 
-use super::ratelimit::{RateLimitHeaders, Ratelimiter};
+use super::ratelimit::{
+    InMemoryRateLimiter, RateLimitRequest, RateLimitResponse, RateLimiter, seconds,
+};
 use super::route::{Body, FileField, Request};
 use crate::internal::error::{ApiError, Error, Result};
 use crate::internal::models::emoji::percent_encode;
@@ -26,10 +28,8 @@ pub struct Http(
 );
 
 impl std::ops::Deref for Http {
-    /// The type of the inner value.
     type Target = HttpInner;
 
-    /// Returns a reference to the inner value.
     fn deref(&self) -> &HttpInner {
         &self.0
     }
@@ -37,25 +37,24 @@ impl std::ops::Deref for Http {
 
 /// The state shared by every clone of an HTTP client.
 #[doc(hidden)]
-#[derive(Debug)]
 pub struct HttpInner {
-    /// The client that performs the requests.
     client: reqwest::Client,
-    /// The authorization header, if the client has a token.
     token: Option<HeaderValue>,
-    /// The base URL of requests.
     base_url: String,
-    /// The rate limiter.
-    ratelimiter: Ratelimiter,
-    /// The number of times a request is tried again after a rate limit or server error.
+    rate_limiter: Arc<dyn RateLimiter>,
     max_retries: u32,
-    /// The timeout of a request.
     timeout: Duration,
-    /// The ID of the application, once it is known.
     application_id: OnceLock<Snowflake>,
-    /// The cache that stores component data.
     #[cfg(feature = "gateway")]
     cache: std::sync::RwLock<Option<std::sync::Weak<dyn crate::internal::cache::Cache>>>,
+}
+
+impl std::fmt::Debug for HttpInner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HttpInner")
+            .field("base_url", &self.base_url)
+            .finish_non_exhaustive()
+    }
 }
 
 #[bon]
@@ -81,6 +80,8 @@ impl Http {
         application_id: Option<Snowflake>,
         /// The base URL of requests, for example to use a proxy.
         base_url: Option<String>,
+        /// The rate limiter. The default is [`InMemoryRateLimiter`].
+        rate_limiter: Option<Arc<dyn RateLimiter>>,
     ) -> Self {
         let application = OnceLock::new();
         if let Some(id) = application_id {
@@ -93,7 +94,7 @@ impl Http {
                 .unwrap_or_else(|| format!("https://discord.com/api/v{api_version}"))
                 .trim_end_matches('/')
                 .to_owned(),
-            ratelimiter: Ratelimiter::default(),
+            rate_limiter: rate_limiter.unwrap_or_else(|| Arc::new(InMemoryRateLimiter::default())),
             max_retries,
             timeout,
             application_id: application,
@@ -121,8 +122,8 @@ impl Http {
     }
 
     /// Returns the rate limiter.
-    pub fn ratelimiter(&self) -> &Ratelimiter {
-        &self.ratelimiter
+    pub fn rate_limiter(&self) -> &Arc<dyn RateLimiter> {
+        &self.rate_limiter
     }
 
     /// Returns the base URL of requests.
@@ -135,14 +136,11 @@ impl Http {
         if let Some(id) = self.application_id.get() {
             return Ok(*id);
         }
-        /// The part of the application object that is needed.
         #[derive(serde::Deserialize)]
         struct App {
-            /// The object's ID.
             id: Snowflake,
         }
         impl crate::internal::models::Attach for App {
-            /// Attaches the HTTP client to the value and everything inside it.
             fn attach(&mut self, _http: &Http) {}
         }
         let app: App = self.request(Request::get("/applications/@me")).await?;
@@ -154,7 +152,6 @@ impl Http {
         let _ = self.application_id.set(id);
     }
 
-    /// Links the HTTP client to the gateway client that owns it.
     #[cfg(feature = "gateway")]
     pub(crate) fn with_gateway(
         mut self,
@@ -164,7 +161,6 @@ impl Http {
         self
     }
 
-    /// Returns the gateway client that owns the HTTP client.
     #[cfg(feature = "gateway")]
     pub(crate) fn gateway(&self) -> Result<crate::internal::DiscordClient> {
         let inner = self
@@ -198,8 +194,6 @@ impl Http {
         *self.cache.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::downgrade(cache));
     }
 
-    /// Builds the cached data of components that are about to be sent. Nothing is built if there is
-    /// no cache.
     pub(crate) async fn build_component_data(
         &self,
         components: &[crate::internal::models::Component],
@@ -212,7 +206,6 @@ impl Http {
         Ok(Vec::new())
     }
 
-    /// Stores the component data of a message that was sent.
     pub(crate) async fn store_component_data(
         &self,
         data: Vec<(String, serde_json::Value)>,
@@ -249,14 +242,17 @@ impl Http {
             return Err(Error::MissingToken);
         }
 
-        let (route, major) = request.bucket_key();
+        let mut info = self.rate_limit_request(&request);
         let mut attempt = 0u32;
+        let mut retry_at = None;
 
         loop {
-            let bucket = self.ratelimiter.bucket(&route, &major);
-            let mut state = bucket.state.lock().await;
-            state.wait().await;
-            self.ratelimiter.wait_global().await;
+            info.renew();
+            let pending = PendingRequest(&*self.rate_limiter, &info);
+            self.rate_limiter.acquire(&info).await?;
+            if let Some(retry_at) = retry_at.take() {
+                tokio::time::sleep_until(retry_at).await;
+            }
 
             let response = self.build(&request)?.send().await;
             let response = match response {
@@ -264,7 +260,7 @@ impl Http {
                 Err(err)
                     if (err.is_timeout() || err.is_connect()) && attempt < self.max_retries =>
                 {
-                    drop(state);
+                    drop(pending);
                     attempt += 1;
                     tokio::time::sleep(backoff(attempt)).await;
                     continue;
@@ -273,41 +269,30 @@ impl Http {
             };
 
             let status = response.status();
-            let headers = RateLimitHeaders::parse(response.headers());
-            if let Some(hash) = &headers.bucket {
-                self.ratelimiter.record_hash(&route, hash);
-            }
-            state.update(&headers);
+            let mut limits = RateLimitResponse::from_headers(status.as_u16(), response.headers());
 
             if status == StatusCode::TOO_MANY_REQUESTS {
                 let body: RateLimitBody = response.json().await.unwrap_or_default();
                 let retry_after = body
                     .retry_after
-                    .filter(|s| s.is_finite() && *s >= 0.0)
-                    .map(Duration::from_secs_f64)
-                    .or(headers.retry_after)
+                    .and_then(seconds)
+                    .or(limits.retry_after)
                     .unwrap_or(Duration::from_secs(1));
-                let global = body.global || headers.global;
-                if global {
-                    self.ratelimiter.block_global(retry_after);
-                } else {
-                    state.block_for(retry_after);
-                }
-                drop(state);
+                limits.retry_after = Some(retry_after);
+                limits.is_global |= body.global;
+                retry_at = Some(tokio::time::Instant::now() + retry_after);
+                pending.answered(&limits).await;
 
                 if attempt >= self.max_retries {
                     return Err(Error::RateLimited {
                         retry_after: retry_after.as_secs_f64(),
-                        global,
+                        global: limits.is_global,
                     });
                 }
                 attempt += 1;
-                if !global {
-                    tokio::time::sleep(retry_after).await;
-                }
                 continue;
             }
-            drop(state);
+            pending.answered(&limits).await;
 
             if status.is_server_error() && attempt < self.max_retries {
                 attempt += 1;
@@ -331,7 +316,20 @@ impl Http {
         }
     }
 
-    /// Creates the HTTP request with its headers and body.
+    fn rate_limit_request(&self, request: &Request) -> RateLimitRequest {
+        let mut info = RateLimitRequest::new(request.method.clone(), &request.path, true);
+        // Interaction responses and their followups, which use the ID of the application.
+        info.is_global = match info.major.split(':').collect::<Vec<_>>()[..] {
+            ["interactions", ..] => false,
+            ["webhooks", id, _] => self
+                .application_id
+                .get()
+                .is_none_or(|application| application.to_string() != id),
+            _ => true,
+        };
+        info
+    }
+
     fn build(&self, request: &Request) -> Result<reqwest::RequestBuilder> {
         let url = format!("{}/{}", self.base_url, request.path.trim_start_matches('/'));
         let mut builder = self
@@ -397,17 +395,29 @@ impl Http {
     }
 }
 
-/// The data of a response to a rate limited request.
+// Tells the rate limiter about requests that fail or are cancelled.
+struct PendingRequest<'a>(&'a dyn RateLimiter, &'a RateLimitRequest);
+
+impl PendingRequest<'_> {
+    async fn answered(self, response: &RateLimitResponse) {
+        let pending = std::mem::ManuallyDrop::new(self);
+        pending.0.update(pending.1, response).await;
+    }
+}
+
+impl Drop for PendingRequest<'_> {
+    fn drop(&mut self) {
+        self.0.release(self.1);
+    }
+}
+
 #[derive(Debug, Default, serde::Deserialize)]
 struct RateLimitBody {
-    /// The number of seconds to wait before trying again.
     retry_after: Option<f64>,
-    /// Whether every request is rate limited.
     #[serde(default)]
     global: bool,
 }
 
-/// Returns the authorization header for a token.
 fn normalize_token(token: &str) -> HeaderValue {
     let token = token.trim();
     let value = if token.starts_with("Bot ") || token.starts_with("Bearer ") {
@@ -420,7 +430,6 @@ fn normalize_token(token: &str) -> HeaderValue {
     header
 }
 
-/// Returns the user agent header, in the format required by Discord.
 fn user_agent() -> HeaderValue {
     let url = option_env!("CARGO_PKG_HOMEPAGE")
         .filter(|s| !s.is_empty())
@@ -429,7 +438,6 @@ fn user_agent() -> HeaderValue {
         .unwrap_or_else(|_| HeaderValue::from_static("DiscordBot (rcrd, 0)"))
 }
 
-/// Returns the delay before a request is tried again.
 fn backoff(attempt: u32) -> Duration {
     Duration::from_millis(500u64.saturating_mul(1 << attempt.min(5)))
 }
@@ -438,7 +446,6 @@ fn backoff(attempt: u32) -> Duration {
 mod tests {
     use super::*;
 
-    /// Checks token prefix.
     #[test]
     fn token_prefix() {
         assert_eq!(normalize_token("abc").to_str().unwrap(), "Bot abc");
@@ -449,7 +456,6 @@ mod tests {
         assert!(normalize_token("abc").is_sensitive());
     }
 
-    /// Checks user agent format.
     #[test]
     fn user_agent_format() {
         let ua = user_agent();
@@ -457,7 +463,6 @@ mod tests {
         assert!(ua.starts_with("DiscordBot (") && ua.ends_with(')'), "{ua}");
     }
 
-    /// Checks missing token is reported before sending.
     #[tokio::test]
     async fn missing_token_is_reported_before_sending() {
         let http = Http::without_token();

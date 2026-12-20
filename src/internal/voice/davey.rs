@@ -26,37 +26,25 @@ use serde_json::{Value, json};
 use super::dave::{DaveError, DaveOutgoing, DaveSession};
 use crate::internal::models::Snowflake;
 
-/// The opcode that tells the server the client is ready for a transition.
 const TRANSITION_READY: u8 = 23;
-/// The opcode that sends the client's key package.
 const KEY_PACKAGE: u8 = 26;
-/// The opcode that sends a commit and welcome message.
 const COMMIT_WELCOME: u8 = 28;
-/// The opcode that reports an invalid commit or welcome message.
 const INVALID_COMMIT_WELCOME: u8 = 31;
 
 /// A DAVE session that uses the ``davey`` library. Each voice connection needs its own session.
 #[derive(Default)]
 pub struct DaveySession {
-    /// The ID of the client's user.
     user_id: u64,
-    /// The ID of the voice channel.
     channel_id: u64,
-    /// The session of the library, once it has been created.
     session: Option<davey::DaveSession>,
-    /// The version of the protocol used for sent audio. A value of 0 means end-to-end
-    /// encryption is not used.
+    // 0 means that end-to-end encryption is not used.
     protocol_version: u16,
-    /// The prepared transitions and the protocol version each of them changes to.
     pending: HashMap<u16, u16>,
-    /// The IDs of the users who are expected in the call.
     recognized: BTreeSet<u64>,
-    /// The last error, if there was one.
     last_error: Option<String>,
 }
 
 impl std::fmt::Debug for DaveySession {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DaveySession")
             .field("protocol_version", &self.protocol_version)
@@ -96,12 +84,10 @@ impl DaveySession {
         self.last_error.as_deref()
     }
 
-    /// Stores the last error.
     fn fail(&mut self, what: &str, error: impl std::fmt::Display) {
         self.last_error = Some(format!("{what}: {error}"));
     }
 
-    /// Returns the IDs of the users who are expected in the group.
     fn recognized(&self) -> Vec<u64> {
         self.recognized
             .iter()
@@ -110,7 +96,6 @@ impl DaveySession {
             .collect()
     }
 
-    /// Creates a new group for a protocol version and returns the key package to send.
     fn reset_group(&mut self, version: u16) -> Vec<DaveOutgoing> {
         let Some(version) = NonZeroU16::new(version) else {
             return Vec::new();
@@ -130,7 +115,6 @@ impl DaveySession {
         self.key_package()
     }
 
-    /// Returns the message with the client's key package.
     fn key_package(&mut self) -> Vec<DaveOutgoing> {
         let Some(session) = &mut self.session else {
             return Vec::new();
@@ -147,7 +131,6 @@ impl DaveySession {
         }
     }
 
-    /// Returns the message that tells the server the client is ready for a transition.
     fn ready(transition_id: u16) -> Vec<DaveOutgoing> {
         if transition_id == 0 {
             return Vec::new();
@@ -158,7 +141,6 @@ impl DaveySession {
         }]
     }
 
-    /// Prepares a transition. A transition with the ID 0 is executed immediately.
     fn prepare(&mut self, transition_id: u16, version: u16) -> Vec<DaveOutgoing> {
         let Some(session) = &mut self.session else {
             return Self::ready(transition_id);
@@ -179,7 +161,6 @@ impl DaveySession {
         Self::ready(transition_id)
     }
 
-    /// Reports an invalid message and creates a new group.
     fn invalid(&mut self, transition_id: u16) -> Vec<DaveOutgoing> {
         let mut out = vec![DaveOutgoing::Json {
             op: INVALID_COMMIT_WELCOME,
@@ -194,46 +175,38 @@ impl DaveySession {
     }
 }
 
-/// Splits a payload into the transition ID and the remaining data.
 fn split_transition(payload: &[u8]) -> Option<(u16, &[u8])> {
     let (id, rest) = payload.split_first_chunk::<2>()?;
     Some((u16::from_be_bytes(*id), rest))
 }
 
-/// Reads an integer from a field of a JSON object.
 fn json_u16(data: &Value, key: &str) -> Option<u16> {
     data.get(key)?.as_u64().and_then(|v| u16::try_from(v).ok())
 }
 
 impl DaveSession for DaveySession {
-    /// Returns the highest supported version of the protocol.
     fn max_protocol_version(&self) -> u16 {
         davey::DAVE_PROTOCOL_VERSION
     }
 
-    /// Sets the user and channel of the session.
     fn init(&mut self, user_id: Snowflake, channel_id: Option<Snowflake>) {
         self.user_id = user_id.0;
         self.channel_id = channel_id.map_or(0, |id| id.0);
     }
 
-    /// Updates the DAVE session from the voice server's session description.
     fn on_session_description(&mut self, protocol_version: u16) -> Vec<DaveOutgoing> {
         self.protocol_version = protocol_version;
         self.reset_group(protocol_version)
     }
 
-    /// Adds users who joined the voice channel.
     fn on_clients_connect(&mut self, user_ids: &[Snowflake]) {
         self.recognized.extend(user_ids.iter().map(|id| id.0));
     }
 
-    /// Removes a user who left the voice channel.
     fn on_client_disconnect(&mut self, user_id: Snowflake) {
         self.recognized.remove(&user_id.0);
     }
 
-    /// Handles a JSON message.
     fn handle_json(&mut self, op: u8, data: &Value) -> Vec<DaveOutgoing> {
         match op {
             // Prepare Transition
@@ -278,7 +251,6 @@ impl DaveSession for DaveySession {
         }
     }
 
-    /// Handles a binary message.
     fn handle_binary(&mut self, op: u8, payload: &[u8]) -> Vec<DaveOutgoing> {
         match op {
             // External Sender
@@ -364,7 +336,6 @@ impl DaveSession for DaveySession {
         }
     }
 
-    /// Whether audio must be end-to-end encrypted.
     fn is_active(&self) -> bool {
         self.protocol_version != 0
             && self
@@ -373,7 +344,6 @@ impl DaveSession for DaveySession {
                 .is_some_and(davey::DaveSession::can_encrypt)
     }
 
-    /// Encrypts an Opus frame.
     fn encrypt_opus(&mut self, frame: &[u8]) -> Result<Vec<u8>, DaveError> {
         let session = self
             .session
@@ -385,7 +355,6 @@ impl DaveSession for DaveySession {
             .map_err(|e| DaveError(e.to_string()))
     }
 
-    /// Decrypts an Opus frame received from a user.
     fn decrypt_opus(&mut self, user_id: Snowflake, frame: &[u8]) -> Result<Vec<u8>, DaveError> {
         let session = self
             .session
@@ -401,7 +370,6 @@ impl DaveSession for DaveySession {
 mod tests {
     use super::*;
 
-    /// Checks session description creates group and key package.
     #[test]
     fn session_description_creates_group_and_key_package() {
         let mut dave = DaveySession::new();
@@ -439,7 +407,6 @@ mod tests {
         );
     }
 
-    /// Checks bad welcome reports invalid and rejoins.
     #[test]
     fn bad_welcome_reports_invalid_and_rejoins() {
         let mut dave = DaveySession::new();

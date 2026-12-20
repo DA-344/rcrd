@@ -80,7 +80,6 @@ impl Intents {
 mod tests {
     use super::*;
 
-    /// Checks identify example value.
     #[test]
     fn identify_example_value() {
         // The docs' identify example uses 513 = GUILDS | GUILD_MESSAGES.

@@ -22,25 +22,19 @@
 
 use pyo3::prelude::*;
 
-/// A model that is available in Python.
 #[doc(hidden)]
 pub struct ModelClass {
-    /// The name of the model.
     pub name: &'static str,
-    /// The name, Rust type and documentation of each field.
     pub fields: &'static [(&'static str, &'static str, &'static str)],
-    /// The function that adds the class to the native module.
     pub add: fn(&Bound<'_, PyModule>) -> PyResult<()>,
 }
 
 inventory::collect!(ModelClass);
 
-/// Returns every model that is available in Python.
 pub fn classes() -> impl Iterator<Item = &'static ModelClass> {
     inventory::iter::<ModelClass>.into_iter()
 }
 
-/// Adds the classes and functions to the native Python module.
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     for class in classes() {
         (class.add)(module)?;
@@ -48,7 +42,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-/// Makes a model available in Python. It is called for every model declared in ``internal``.
 macro_rules! model_hook {
     (
         $(#[$meta:meta])*

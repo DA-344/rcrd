@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::command::ApplicationCommandType;
-use super::component::{Component, ComponentType, find_component};
+use super::component::{CacheData, Component, ComponentType, find_component};
 use super::{
     AllowedMentions, Attachment, AttachmentRequest, Channel, Embed, Member, Message, MessageFlags,
     Permissions, Role, Snowflake, User,
@@ -215,7 +215,6 @@ impl Interaction {
 
     /// Returns the values submitted in a modal, mapped by custom ID.
     pub fn modal_values(&self) -> HashMap<String, Value> {
-        /// Collects the values of components, including components inside others.
         fn collect(components: &[Value], out: &mut HashMap<String, Value>) {
             for component in components {
                 if let Some(inner) = component.get("component") {
@@ -245,7 +244,6 @@ impl Interaction {
 
 #[cfg(feature = "http")]
 impl crate::internal::models::AfterAttach for Interaction {
-    /// Copies IDs that Discord leaves out to the nested objects.
     fn after_attach(&mut self) {
         if let Some(member) = &mut self.member {
             member.guild_id = member.guild_id.or(self.guild_id);
@@ -307,6 +305,9 @@ pub struct Modal {
     pub title: String,
     /// The components shown in the modal.
     pub components: Vec<Component>,
+    #[serde(skip)]
+    #[cfg_attr(not(feature = "gateway"), allow(dead_code))]
+    pub(crate) cache_data: Option<CacheData>,
 }
 
 impl Modal {
@@ -320,7 +321,15 @@ impl Modal {
             custom_id: custom_id.into(),
             title: title.into(),
             components: components.into_iter().collect(),
+            cache_data: None,
         }
+    }
+
+    /// Sets the function that builds the data to cache when the modal is opened. It is returned by
+    /// [`Interaction::cached_data`] when the modal is submitted.
+    pub fn cache_data(mut self, builder: CacheData) -> Self {
+        self.cache_data = Some(builder);
+        self
     }
 }
 
@@ -361,7 +370,6 @@ impl InteractionResponse {
         )
     }
 
-    /// Returns the components of the message in the response.
     #[cfg_attr(not(feature = "http"), allow(dead_code))]
     pub(crate) fn components(&self) -> &[Component] {
         match &self.data {
@@ -420,7 +428,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Checks component interaction finds its component.
     #[test]
     fn component_interaction_finds_its_component() {
         let interaction: Interaction = serde_json::from_value(json!({
@@ -445,7 +452,6 @@ mod tests {
         );
     }
 
-    /// Checks modal values unwrap labels.
     #[test]
     fn modal_values_unwrap_labels() {
         let interaction: Interaction = serde_json::from_value(json!({

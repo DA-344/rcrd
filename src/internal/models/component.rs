@@ -196,7 +196,6 @@ flags! {
     }
 }
 
-/// Implements [`Default`] for enums.
 macro_rules! default_variant {
     ($($ty:ident => $variant:expr),* $(,)?) => {
         $(
@@ -260,7 +259,6 @@ impl CacheData {
 }
 
 impl std::fmt::Debug for CacheData {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("CacheData(..)")
     }
@@ -289,7 +287,6 @@ pub trait Interactive {
     ) -> crate::internal::cache::CacheResult<'_, crate::internal::Result<Option<Value>>>;
 }
 
-/// Implements [`Interactive`] for a component type.
 macro_rules! interactive {
     ($($ty:ident),*) => {$(
         impl Interactive for $ty {
@@ -345,7 +342,6 @@ macro_rules! interactive {
     (@custom_id $self:ident $ty:ident) => { Some($self.custom_id.as_str()) };
 }
 
-/// Implements methods that set the optional fields of a component.
 macro_rules! setters {
     ($ty:ident { $($field:ident : $fty:ident),* $(,)? }) => {
         impl $ty {
@@ -393,7 +389,6 @@ pub struct PartialEmoji {
 }
 
 impl From<&str> for PartialEmoji {
-    /// Parses a Unicode emoji, or a custom emoji string such as ``<:name:id>``.
     fn from(text: &str) -> Self {
         let inner = text.strip_prefix('<').and_then(|t| t.strip_suffix('>'));
         if let Some(inner) = inner {
@@ -464,14 +459,12 @@ impl UnfurledMediaItem {
 }
 
 impl From<&str> for UnfurledMediaItem {
-    /// Converts the given value.
     fn from(url: &str) -> Self {
         Self::new(url)
     }
 }
 
 impl From<String> for UnfurledMediaItem {
-    /// Converts the given value.
     fn from(url: String) -> Self {
         Self::new(url)
     }
@@ -1043,7 +1036,6 @@ setters!(StringSelect {
     disabled: bool
 });
 
-/// Declares the select menus whose options are chosen by Discord.
 macro_rules! entity_select {
     ($($(#[$meta:meta])* $name:ident = $kind:ident $({ $($extra:tt)* })?;)*) => {$(
         $(#[$meta])*
@@ -1522,7 +1514,6 @@ setters!(ColorPicker {
 
 // ---- any component -------------------------------------------------------------------
 
-/// Declares the [`Component`] enum, and the conversions between it and the component types.
 macro_rules! components {
     ($($variant:ident($ty:ty) = $kind:ident),* $(,)?) => {
         /// Any component; (de)serialized by its `type`.
@@ -1637,7 +1628,6 @@ components! {
 }
 
 impl Serialize for Component {
-    /// Serializes the value in the format used by Discord.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.to_json()
             .map_err(serde::ser::Error::custom)?
@@ -1646,20 +1636,17 @@ impl Serialize for Component {
 }
 
 impl<'de> Deserialize<'de> for Component {
-    /// Deserializes the value from the format used by Discord.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Value::deserialize(deserializer).map(Self::from_json)
     }
 }
 
 impl From<&str> for Component {
-    /// Creates a text display from a string.
     fn from(content: &str) -> Self {
         TextDisplay::new(content).into()
     }
 }
 
-/// Implements ``children`` for a component type.
 macro_rules! component_children {
     ($model:ident, $this:ident => $children:expr) => {
         impl $model {
@@ -1694,7 +1681,6 @@ impl Component {
         }
     }
 
-    /// Returns the components that are directly inside the component, for editing.
     #[cfg_attr(not(feature = "http"), allow(dead_code))]
     pub(crate) fn children_mut(&mut self) -> Vec<&mut Component> {
         match self {
@@ -1743,7 +1729,6 @@ impl Component {
         }
     }
 
-    /// Returns the component as an interactive component for editing, if it is one.
     #[cfg_attr(not(feature = "http"), allow(dead_code))]
     pub(crate) fn as_interactive_mut(&mut self) -> Option<&mut dyn Interactive> {
         match self {
@@ -1771,7 +1756,6 @@ impl Component {
         }
     }
 
-    /// Sets the ID of the message the component is attached to.
     #[cfg_attr(not(feature = "http"), allow(dead_code))]
     pub(crate) fn set_message_id(&mut self, message_id: Snowflake) {
         if let Some(interactive) = self.as_interactive_mut() {
@@ -1791,7 +1775,6 @@ pub fn find_component<'a>(components: &'a [Component], custom_id: &str) -> Optio
         .find(|component| component.custom_id() == Some(custom_id))
 }
 
-/// Sets the ID of the message for every component, including components inside others.
 #[cfg_attr(not(feature = "http"), allow(dead_code))]
 pub(crate) fn set_message_id(components: &mut [Component], message_id: Snowflake) {
     for component in components {
@@ -1799,8 +1782,6 @@ pub(crate) fn set_message_id(components: &mut [Component], message_id: Snowflake
     }
 }
 
-/// Builds the cached data of every component. Returns the data along with the custom ID of its
-/// component.
 #[cfg_attr(not(feature = "http"), allow(dead_code))]
 pub(crate) async fn build_cache_data(
     components: &[Component],
@@ -1826,21 +1807,7 @@ pub(crate) async fn build_cache_data(
 /// Link preview made of components (Link Previews > Component Embeds): the
 /// JSON a website serves so Discord shows a component layout instead of the
 /// usual embed when one of its links is posted. In the message API, Discord
-/// returns the rendered layout in [`Embed::components`](super::Embed::components).
-///
-/// ```
-/// use rcrd::internal::models::component::*;
-///
-/// let embed = ComponentEmbed::new(
-///     Container::new([
-///         "# Patch Notes".into(),
-///         ActionRow::new([Button::link("https://example.com/notes").label("Read").into()]).into(),
-///     ])
-///     .accent_color(0x5865F2),
-/// );
-/// embed.validate().unwrap();
-/// assert!(embed.to_script_tag().unwrap().starts_with("<script id=\"discord:component-embed\""));
-/// ```
+/// returns the rendered layout in the components of the embed.
 #[apply(attachable)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ComponentEmbed {
@@ -1853,7 +1820,6 @@ pub struct ComponentEmbed {
 pub struct ComponentEmbedError(pub String);
 
 impl std::fmt::Display for ComponentEmbedError {
-    /// Formats the value.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
@@ -1886,6 +1852,20 @@ impl ComponentEmbed {
 
     /// Converts the embed to a ``<script>`` element that can be placed in the ``<head>`` of a web
     /// page. The embed is checked with [`validate`](Self::validate) first.
+    ///
+    /// ```
+    /// use rcrd::internal::models::component::*;
+    ///
+    /// let embed = ComponentEmbed::new(
+    ///     Container::new([
+    ///         "# Patch Notes".into(),
+    ///         ActionRow::new([Button::link("https://example.com/notes").label("Read").into()]).into(),
+    ///     ])
+    ///     .accent_color(0x5865F2),
+    /// );
+    /// embed.validate().unwrap();
+    /// assert!(embed.to_script_tag().unwrap().starts_with("<script id=\"discord:component-embed\""));
+    /// ```
     pub fn to_script_tag(&self) -> Result<String, ComponentEmbedError> {
         self.validate()?;
         let json = self.to_json().replace('<', "\\u003c");
@@ -1972,7 +1952,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Checks round trip keeps types and unknowns.
     #[test]
     fn round_trip_keeps_types_and_unknowns() {
         let raw = json!([
@@ -2009,7 +1988,6 @@ mod tests {
         ));
     }
 
-    /// Checks builders serialize with type.
     #[test]
     fn builders_serialize_with_type() {
         let section = Section::new(
@@ -2032,7 +2010,6 @@ mod tests {
         assert_eq!(PartialEmoji::from("🔥").name.as_deref(), Some("🔥"));
     }
 
-    /// Runs a future until it completes.
     fn block_on<F: Future>(future: F) -> F::Output {
         let mut future = std::pin::pin!(future);
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -2043,7 +2020,6 @@ mod tests {
         }
     }
 
-    /// Checks cache data builders run per custom ID.
     #[test]
     fn cache_data_builders_run_per_custom_id() {
         let row = ActionRow::new([
@@ -2065,7 +2041,6 @@ mod tests {
         );
     }
 
-    /// Checks component embed limits.
     #[test]
     fn component_embed_limits() {
         let ok = ComponentEmbed::new(Container::new([Section::new(
