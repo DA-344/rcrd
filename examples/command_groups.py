@@ -8,13 +8,12 @@ import os
 import sys
 
 import rcrd
-from rcrd import commands
 
 client = rcrd.Client(intents=rcrd.default_intents())
 
 # A group puts several commands under one name: /mod kick and /mod nick.
 # The group itself cannot be used as a command.
-mod = commands.Group(
+mod = client.create_group(
     "mod",
     "Moderation commands.",
     # Only members with this permission see the commands. Server admins can change this.
@@ -57,10 +56,6 @@ async def on_mod_error(interaction: rcrd.Interaction, error: Exception) -> None:
     else:
         # Raise anything unexpected again, so that it is logged.
         raise error
-
-
-# Unlike commands created with @client.command(), groups have to be added to the client.
-client.commands.add(mod)
 
 
 # Context menu commands are in the "Apps" menu when you right-click a message or a user.

@@ -46,24 +46,52 @@ async def feedback(interaction: rcrd.Interaction) -> None:
     )
 
 
-# Modals do not have their own decorator. Submitting one creates an interaction, so listen
-# to every interaction and check that it is the right type and has the right custom ID.
-@client.event
-async def on_interaction_create(interaction: rcrd.Interaction) -> None:
-    if interaction.kind != rcrd.InteractionType.MODAL_SUBMIT:
-        return
-    if interaction.custom_id != "feedback":
-        return
-
-    # modal_values maps the custom ID of each field to what the user entered.
-    values = interaction.modal_values
-    subject = values["subject"]  # Text inputs are a str.
-    rating = values["rating"][0]  # Select menus are a list, even with a single value.
-    details = values["details"] or "No details"
-
+# This is called when a modal whose custom ID is "feedback" is submitted.
+# Every other parameter receives the field whose custom ID is the parameter's name, converted to
+# the annotated type. Fields that were left empty are None if the annotation allows it.
+@client.modal_listener("feedback")
+async def on_feedback(
+    interaction: rcrd.Interaction, subject: str, rating: str, details: str | None
+) -> None:
     await interaction.respond(
-        f"Thanks! **{subject}** ({rating})\n{details}", ephemeral=True
+        f"Thanks! **{subject}** ({rating})\n{details or 'No details'}", ephemeral=True
     )
+
+
+@client.context_menu("Report")
+async def report(interaction: rcrd.Interaction, message: rcrd.Message) -> None:
+    await interaction.send_modal(
+        # Like with components, the custom ID can store small values.
+        f"report:{message.id}",
+        "Report message",
+        [
+            rcrd.Label("Reason", rcrd.TextInput("reason")),
+            rcrd.Label("Who should look at this?", rcrd.UserSelect("helper")),
+        ],
+        # Larger values can be stored in the cache until the modal is submitted.
+        cache_data={"content": message.content},
+    )
+
+
+# Placeholders such as {message_id} are passed to the parameter with the same name.
+@client.modal_listener("report:{message_id}")
+async def on_report(
+    interaction: rcrd.Interaction, message_id: int, reason: str, helper: rcrd.User
+) -> None:
+    # This is None if the bot was restarted, unless you use a cache that is persistent.
+    data = await interaction.get_cached_data()
+    content = data["content"] if data else "unknown"
+    await interaction.respond(
+        f"{helper.username} will look at {message_id} ({content!r}): {reason}",
+        ephemeral=True,
+    )
+
+
+# Handles the exceptions of a listener, for example if a value could not be converted.
+@on_report.error
+async def on_report_error(interaction: rcrd.Interaction, error: Exception) -> None:
+    await interaction.respond("Something went wrong, try again.", ephemeral=True)
+    raise error
 
 
 # Registers the commands on Discord. See slash_commands.py for when this is needed.

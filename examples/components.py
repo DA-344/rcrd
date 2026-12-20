@@ -95,6 +95,30 @@ async def on_color(interaction: rcrd.Interaction, menu: rcrd.StringSelect) -> No
     await interaction.respond(f"You like {', '.join(interaction.values)}.")
 
 
+@client.command()
+async def poll(interaction: rcrd.Interaction) -> None:
+    """Shows a button that remembers who clicked it."""
+    button = rcrd.Button(
+        style=rcrd.ButtonStyle.PRIMARY,
+        label="Join",
+        custom_id="join",
+        # Stored in the cache for this message. It can be anything that can be converted to JSON.
+        cache_data={"names": []},
+    )
+    await interaction.respond("Who joins?", components=[rcrd.ActionRow([button])])
+
+
+# The component parameter can be left out if you do not need it.
+@client.component_listener("join")
+async def on_join(interaction: rcrd.Interaction) -> None:
+    data = await interaction.get_cached_data() or {"names": []}
+    name = interaction.author.username if interaction.author else "someone"
+    if name not in data["names"]:
+        data["names"].append(name)
+        await interaction.set_cached_data(data)
+    await interaction.update(content=f"Who joins? {', '.join(data['names'])}")
+
+
 # Registers the commands on Discord. See slash_commands.py for when this is needed.
 async def sync() -> None:
     await client.login(os.environ["DISCORD_TOKEN"])
