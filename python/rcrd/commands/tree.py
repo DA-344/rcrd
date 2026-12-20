@@ -2,25 +2,29 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, Any, Unpack
 
 from .._rcrd import ApplicationCommand
-from .._typing import CoroutineFunction
+from .._typing import CoroutineFunction, added, check_callback
 from ..enums import ApplicationCommandType, InteractionType
+from .context import Context
 from .core import (
     AnyCommand,
-    BaseCommand,
     Command,
     CommandCallback,
+    CommandNode,
     CommandOptions,
     ContextMenu,
     ErrorCallback,
     Group,
-    _check_callback,
     _snowflake,
+    command,
+    context_menu,
 )
+from .errors import UnknownCommand, UnsyncedCommand
+from .hooks import Hook, HookHolder, handle_error
+from .prefixed import Duet, PrefixCommand, split_word
 
 if TYPE_CHECKING:
     from .._rcrd import Http, Interaction
@@ -28,36 +32,98 @@ if TYPE_CHECKING:
 
 __all__ = ("CommandTree",)
 
-log = logging.getLogger("rcrd.commands")
-"""The logger used by the command framework."""
+
+def _same_name(
+    command: AnyCommand | PrefixCommand, other: AnyCommand | PrefixCommand
+) -> bool:
+    if isinstance(command, PrefixCommand):
+        names = {command.name, *command.aliases}
+        return isinstance(other, PrefixCommand) and not names.isdisjoint(
+            (other.name, *other.aliases)
+        )
+    return (
+        not isinstance(other, PrefixCommand)
+        and other.type == command.type
+        and other.name == command.name
+    )
 
 
-class CommandTree:
-    """Holds the application commands of a client.
+class CommandTree(HookHolder):
+    """Holds the commands of a client.
 
-    Commands have to be registered on Discord with :meth:`sync` before they can be used. This is
+    Application commands have to be registered on Discord with :meth:`sync` before they can be used. This is
     only needed again when their name, description, options or settings change.
     """
 
     def __init__(self) -> None:
         """Creates an empty tree."""
         self._commands: list[AnyCommand] = []
+        self._prefix_commands: list[PrefixCommand] = []
         self._error_handler: ErrorCallback | None = None
+        self._hooks: list[Hook] = []
 
     def __iter__(self) -> Iterator[AnyCommand]:
-        """Returns an iterator over the commands in the tree. Subcommands are not included."""
+        """Returns an iterator over the application commands in the tree. Subcommands are not included."""
         return iter(tuple(self._commands))
 
     def __len__(self) -> int:
-        """Returns the number of commands in the tree. Subcommands are not included."""
+        """Returns the number of application commands in the tree. Subcommands are not included."""
         return len(self._commands)
 
-    def add(self, command: AnyCommand) -> None:
-        """Adds a command, context menu command or group.
+    @property
+    def prefix_commands(self) -> tuple[PrefixCommand, ...]:
+        """tuple[:class:`PrefixCommand`, ...]: The commands that can only be used with a prefix."""
+        return tuple(self._prefix_commands)
+
+    def walk(self) -> Iterator[CommandNode]:
+        """Returns an iterator over every command and group, including prefix commands.
+
+        Returns
+        --------
+        Iterator[:class:`CommandNode`]
+            The commands and groups. Groups are followed by their commands.
+        """
+        for item in (*self._commands, *self._prefix_commands):
+            yield item
+            if isinstance(item, Group):
+                yield from item.walk()
+
+    def __truediv__(self, name: str) -> CommandNode:
+        """Returns the command with the given name, such as ``tree / "admin" / "kick"``.
+
+        Use :meth:`get` to choose the guild or the type of the command.
 
         Parameters
         -----------
-        command: :class:`Command` | :class:`ContextMenu` | :class:`Group`
+        name: :class:`str`
+            The name, or several names separated by spaces.
+
+        Raises
+        -------
+        KeyError
+            The command does not exist.
+
+        Returns
+        --------
+        :class:`CommandNode`
+            The command.
+        """
+        for item in (*self._commands, *self._prefix_commands):
+            if item.name == name:
+                return item
+            path = name.split()
+            if path and item.name == path[0]:
+                found = item.find(path[1:])
+                if found is not None:
+                    return found
+        raise KeyError(name)
+
+    def add(self, command: AnyCommand | PrefixCommand) -> None:
+        """Adds a command, context menu command, group or prefix command.
+
+        Parameters
+        -----------
+        command: :class:`Command` | :class:`ContextMenu` | :class:`Group` | :class:`PrefixCommand`
             The command to add.
 
         Raises
@@ -68,26 +134,34 @@ class CommandTree:
             The command belongs to a group, or its name is already used by a command with the same
             type in the same place.
         """
-        if not isinstance(command, BaseCommand):
+        if not isinstance(command, (Command, ContextMenu, Group, PrefixCommand)):
             raise TypeError(f"{command!r} is not a command")
         if command.parent is not None:
             raise ValueError(
                 f"{command.name!r} belongs to the group {command.parent.qualified_name!r}"
             )
-        for other in self._commands:
+        existing = (
+            self._prefix_commands
+            if isinstance(command, PrefixCommand)
+            else self._commands
+        )
+        for other in existing:
             same_place = other.guild_ids & command.guild_ids or not (
                 other.guild_ids or command.guild_ids
             )
-            if other.type == command.type and other.name == command.name and same_place:
+            if same_place and _same_name(command, other):
                 raise ValueError(f"there is already a command called {command.name!r}")
-        self._commands.append(command)
+        if isinstance(command, PrefixCommand):
+            self._prefix_commands.append(command)
+        else:
+            self._commands.append(command)
 
-    def remove(self, command: AnyCommand) -> None:
+    def remove(self, command: AnyCommand | PrefixCommand) -> None:
         """Removes a command. It stays registered on Discord until the next :meth:`sync`.
 
         Parameters
         -----------
-        command: :class:`Command` | :class:`ContextMenu` | :class:`Group`
+        command: :class:`Command` | :class:`ContextMenu` | :class:`Group` | :class:`PrefixCommand`
             The command to remove.
 
         Raises
@@ -95,7 +169,10 @@ class CommandTree:
         ValueError
             The command is not in the tree.
         """
-        self._commands.remove(command)
+        if isinstance(command, PrefixCommand):
+            self._prefix_commands.remove(command)
+        else:
+            self._commands.remove(command)
 
     def get(
         self,
@@ -103,7 +180,7 @@ class CommandTree:
         *,
         type: ApplicationCommandType = ApplicationCommandType.CHAT_INPUT,
         guild: SnowflakeLike | None = None,
-    ) -> BaseCommand | None:
+    ) -> CommandNode | None:
         """Returns a command by its name.
 
         Parameters
@@ -124,18 +201,6 @@ class CommandTree:
         return self._find(path, type, None if guild is None else _snowflake(guild))
 
     def _scope(self, guild_id: int | None) -> list[AnyCommand]:
-        """Returns the global commands, or the commands of a guild.
-
-        Parameters
-        -----------
-        guild_id: :class:`int` | :data:`None`
-            The ID of the guild.
-
-        Returns
-        --------
-        list[:class:`Command` | :class:`ContextMenu` | :class:`Group`]
-            The commands.
-        """
         return [
             c
             for c in self._commands
@@ -144,27 +209,62 @@ class CommandTree:
 
     def _find(
         self, path: list[str], kind: Any, guild_id: int | None
-    ) -> BaseCommand | None:
-        """Returns the command with the given path.
+    ) -> CommandNode | None:
+        for item in self._scope(guild_id):
+            if item.type == kind and item.name == path[0]:
+                return item.find(path[1:])
+        return None
+
+    def find_text(
+        self, text: str, guild_id: int | None
+    ) -> tuple[PrefixCommand | Duet, str] | None:
+        """Finds the command a message without its prefix belongs to.
 
         Parameters
         -----------
-        path: list[:class:`str`]
-            The names of the command, its group and its subcommand.
-        kind: Any
-            The type of the command.
+        text: :class:`str`
+            The content of the message after the prefix.
         guild_id: :class:`int` | :data:`None`
-            The ID of the guild the command is registered to.
+            The ID of the guild the message was sent in.
 
         Returns
         --------
-        :class:`BaseCommand` | :data:`None`
-            The command, if it exists.
+        tuple[:class:`PrefixCommand` | :class:`Duet`, :class:`str`] | :data:`None`
+            The command and the text after its name, if it exists.
         """
-        for command in self._scope(guild_id):
-            if command.type == kind and command.name == path[0]:
-                return command.find(path[1:])
-        return None
+        command, rest, _ = self._search_text(text, guild_id)
+        return None if command is None else (command, rest)
+
+    def _search_text(
+        self, text: str, guild_id: int | None
+    ) -> tuple[PrefixCommand | Duet | None, str, Group | None]:
+        candidates: list[AnyCommand | PrefixCommand] = [
+            *(
+                command
+                for command in self._prefix_commands
+                if not command.guild_ids or guild_id in command.guild_ids
+            ),
+            *(self._scope(guild_id) if guild_id is not None else ()),
+            *self._scope(None),
+        ]
+        path: list[str] = []
+        group: Group | None = None
+        while True:
+            word, rest = split_word(text)
+            name = word.casefold()
+            for item in candidates:
+                if isinstance(item, (PrefixCommand, Duet)):
+                    if name in (item.name, *item.aliases):
+                        return item, rest, group
+            groups = [c for c in candidates if isinstance(c, Group) and c.name == name]
+            if name:
+                path.append(name)
+            if not groups:
+                # The name is needed to report that the command does not exist.
+                return None, " ".join(path), group
+            # A guild and a global group can have the same name.
+            group, text = groups[0], rest
+            candidates = [c for item in groups for c in item.commands.values()]
 
     def command(
         self,
@@ -191,13 +291,7 @@ class CommandTree:
             The decorator that creates the command.
         """
 
-        def decorator(callback: CommandCallback) -> Command:
-            """Creates the command and adds it to the tree."""
-            command = Command(callback, name=name, description=description, **options)
-            self.add(command)
-            return command
-
-        return decorator
+        return added(command(name, description=description, **options), self.add)
 
     def context_menu(
         self, name: str | None = None, **options: Unpack[CommandOptions]
@@ -217,13 +311,7 @@ class CommandTree:
             The decorator that creates the command.
         """
 
-        def decorator(callback: CommandCallback) -> ContextMenu:
-            """Creates the command and adds it to the tree."""
-            command = ContextMenu(callback, name=name, **options)
-            self.add(command)
-            return command
-
-        return decorator
+        return added(context_menu(name, **options), self.add)
 
     def group(
         self, name: str, description: str = "...", **options: Unpack[CommandOptions]
@@ -249,9 +337,11 @@ class CommandTree:
         return group
 
     def error[F: CoroutineFunction](self, func: F) -> F:
-        """A decorator that registers the error handler used by commands without their own.
+        """A decorator that registers the error handler used by commands without one, if their groups
+        and bundle do not have one either.
 
-        The coroutine receives the interaction and the exception.
+        The coroutine receives the same object as the callback of the command, which is an
+        :class:`Interaction` or :class:`Context`, and the exception.
 
         Parameters
         -----------
@@ -268,7 +358,7 @@ class CommandTree:
         F
             The coroutine that was registered.
         """
-        _check_callback(func)
+        check_callback(func)
         self._error_handler = func
         return func
 
@@ -311,7 +401,14 @@ class CommandTree:
         )
         # Everything is converted first, so an invalid command does not leave the sync half done.
         payloads = [
-            (scope, [self._payload(command) for command in self._scope(scope)])
+            (
+                scope,
+                [
+                    payload
+                    for command in self._scope(scope)
+                    if (payload := self._payload(command)) is not None
+                ],
+            )
             for scope in scopes
         ]
         registered: list[ApplicationCommand] = []
@@ -320,24 +417,7 @@ class CommandTree:
         return registered
 
     @staticmethod
-    def _payload(command: AnyCommand) -> dict[str, Any]:
-        """Returns the data used to register a command.
-
-        Parameters
-        -----------
-        command: :class:`Command` | :class:`ContextMenu` | :class:`Group`
-            The command to convert.
-
-        Raises
-        -------
-        ValueError
-            A group does not have any commands.
-
-        Returns
-        --------
-        dict[:class:`str`, Any]
-            The data in Discord's format.
-        """
+    def _payload(command: AnyCommand) -> dict[str, Any] | None:
         groups = [command] if isinstance(command, Group) else []
         while groups:
             group = groups.pop()
@@ -348,6 +428,8 @@ class CommandTree:
             groups += [
                 child for child in group.commands.values() if isinstance(child, Group)
             ]
+        if isinstance(command, Group) and not command._has_slash_commands:
+            return None
         return command.to_dict()
 
     async def dispatch(self, interaction: Interaction) -> bool:
@@ -356,8 +438,8 @@ class CommandTree:
         Calls the command an interaction belongs to, or responds with the values suggested for
         its option.
 
-        Exceptions are passed to the error handler of the command, of its groups or of the tree.
-        They are raised if there is none.
+        Exceptions are passed to the error handler of the command, of its groups, of its bundle or
+        of the tree. They are raised if there is none.
 
         Parameters
         -----------
@@ -367,48 +449,49 @@ class CommandTree:
         Returns
         --------
         :class:`bool`
-            Whether the interaction belongs to a command in the tree.
+            Whether the interaction belongs to a command in the tree. :exc:`UnknownCommand` or
+            :exc:`UnsyncedCommand` is passed to the error handlers if it does not.
         """
         data, path = interaction.data, interaction.command_path
         if data is None or not path:
             return False
         command = self._find(path, data.kind, data.guild_id)
         if not isinstance(command, (Command, ContextMenu)):
-            log.warning(
-                "the command %r is not in the tree; it may have to be synced again",
-                " ".join(path),
-            )
+            await self._reject(interaction, path, data.kind, data.guild_id)
             return False
+        context = Context(command, interaction=interaction)
         try:
             if interaction.kind != InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE:
-                await command.invoke(interaction)
+                await command._invoke(context, self)
             elif isinstance(command, Command):
                 await interaction.autocomplete(
                     [choice.to_dict() for choice in await command.suggest(interaction)]
                 )
         except Exception as error:
-            handler = self._error_handler_for(command)
-            if handler is None:
-                raise
-            await handler(interaction, error)
+            target = context if command._uses_context else interaction
+            await handle_error(target, error, command, self)
         return True
 
-    def _error_handler_for(self, command: BaseCommand) -> ErrorCallback | None:
-        """Returns the error handler of a command, of its closest group that has one, or of the tree.
-
-        Parameters
-        -----------
-        command: :class:`BaseCommand`
-            The command that raised an exception.
-
-        Returns
-        --------
-        Callable[..., Awaitable[Any]] | :data:`None`
-            The error handler, if there is one.
-        """
-        current: BaseCommand | None = command
-        while current is not None:
-            if current._error_handler is not None:
-                return current._error_handler
-            current = current.parent
-        return self._error_handler
+    async def _reject(
+        self, interaction: Interaction, path: list[str], kind: Any, guild_id: int | None
+    ) -> None:
+        name = " ".join(path)
+        closest = None
+        for length in range(len(path), 0, -1):
+            closest = closest or self._find(path[:length], kind, guild_id)
+        same = (c for c in self._commands if c.type == kind and c.name == path[0])
+        moved = next(same, None)
+        error: UnknownCommand | UnsyncedCommand
+        if closest is not None:
+            reason = f"{name!r} is not a slash command"
+            error = UnsyncedCommand(closest, reason)
+        elif moved is not None:
+            place = "globally" if guild_id is None else f"in the guild {guild_id}"
+            error = UnsyncedCommand(moved, f"it is also registered {place}")
+        else:
+            error = UnknownCommand(name)
+        node = closest or moved
+        target = interaction
+        if node is not None and node._uses_context:
+            target = Context(None, interaction=interaction)
+        await handle_error(target, error, node, self)

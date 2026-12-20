@@ -22,16 +22,12 @@ if TYPE_CHECKING:
 __all__ = ("Choice", "Option")
 
 type ChoiceValue = str | int | float
-"""A value that can be sent for a choice."""
 
 type AutocompleteCallback = Callable[[Interaction, str], Awaitable[Iterable[Any]]]
-"""A coroutine function that suggests values for an option. It receives the interaction and the text typed so far."""
 
 MAX_CHOICES = 25
-"""The number of choices an option can have."""
 
 _NUMBERS = (OptionType.INTEGER, OptionType.NUMBER)
-"""The option types that accept numbers."""
 
 _BASIC_TYPES: dict[Any, OptionType] = {
     str: OptionType.STRING,
@@ -40,7 +36,6 @@ _BASIC_TYPES: dict[Any, OptionType] = {
     bool: OptionType.BOOLEAN,
     Attachment: OptionType.ATTACHMENT,
 }
-"""The annotations that are converted to a single option type."""
 
 
 @dataclass(frozen=True)
@@ -167,23 +162,6 @@ class Option:
 
 
 def check_name(name: str) -> str:
-    """Checks the name of a slash command or option.
-
-    Parameters
-    -----------
-    name: :class:`str`
-        The name to check.
-
-    Raises
-    -------
-    ValueError
-        Discord does not accept the name.
-
-    Returns
-    --------
-    :class:`str`
-        The name.
-    """
     if not 1 <= len(name) <= 32 or name != name.lower() or re.search(r"\s", name):
         raise ValueError(
             f"names must have 1 to 32 characters, without spaces or uppercase letters, got {name!r}"
@@ -192,23 +170,6 @@ def check_name(name: str) -> str:
 
 
 def check_description(description: str) -> str:
-    """Checks the description of a command or option.
-
-    Parameters
-    -----------
-    description: :class:`str`
-        The description to check.
-
-    Raises
-    -------
-    ValueError
-        Discord does not accept the description.
-
-    Returns
-    --------
-    :class:`str`
-        The description.
-    """
     if not 1 <= len(description) <= 100:
         raise ValueError(
             f"descriptions must have 1 to 100 characters, got {len(description)}"
@@ -217,36 +178,11 @@ def check_description(description: str) -> str:
 
 
 def shorten(text: str) -> str:
-    """Joins the lines of a text and shortens it to the length of a description.
-
-    Parameters
-    -----------
-    text: :class:`str`
-        The text to shorten.
-
-    Returns
-    --------
-    :class:`str`
-        The text, or ``...`` if it is empty.
-    """
     text = " ".join(text.split())
     return (text if len(text) <= 100 else f"{text[:99]}…") or "..."
 
 
 def parse_docstring(callback: Any) -> tuple[str, dict[str, str]]:
-    """Reads the description of a callback and its parameters from the docstring.
-
-    Parameters
-    -----------
-    callback: Any
-        The callback to read.
-
-    Returns
-    --------
-    tuple[:class:`str`, dict[:class:`str`, :class:`str`]]
-        The first paragraph, and the descriptions in the ``Parameters`` section mapped by
-        parameter name.
-    """
     doc = inspect.getdoc(callback) or ""
     summary = re.split(r"\n\s*\n", doc, maxsplit=1)[0]
     parameters: dict[str, str] = {}
@@ -263,71 +199,23 @@ def parse_docstring(callback: Any) -> tuple[str, dict[str, str]]:
 
 @dataclass(frozen=True)
 class _Resolved:
-    """The option type an annotation is converted to."""
-
     type: OptionType
-    """The type of the option."""
     convert: Callable[[Any], Any] | None = None
-    """The function that converts the value sent by Discord, if it has to be converted."""
     choices: tuple[Choice, ...] = ()
-    """The values to choose from."""
     channel_types: tuple[ChannelType, ...] = ()
-    """The types of channels that can be selected."""
 
 
 def _to_user(value: Any) -> Any:
-    """Returns the user of a member, as Discord sends members for options used in a guild.
-
-    Parameters
-    -----------
-    value: Any
-        The value of the option.
-
-    Returns
-    --------
-    Any
-        The user.
-    """
     return value.user if isinstance(value, Member) else value
 
 
 def _to_member(value: Any) -> Any:
-    """Checks that the value of an option is a member.
-
-    Parameters
-    -----------
-    value: Any
-        The value of the option.
-
-    Raises
-    -------
-    TypeError
-        The user is not in the guild.
-
-    Returns
-    --------
-    Any
-        The member.
-    """
     if isinstance(value, User):
         raise TypeError(f"the user {value.id} is not a member of the guild")
     return value
 
 
 def _unwrap(annotation: Any) -> tuple[tuple[Any, ...], Option, bool]:
-    """Splits an annotation into its types, its settings and whether it accepts :data:`None`.
-
-    Parameters
-    -----------
-    annotation: Any
-        The annotation of the parameter.
-
-    Returns
-    --------
-    tuple[tuple[Any, ...], :class:`Option`, :class:`bool`]
-        The members of the union or the only type, the settings, and whether the annotation
-        accepts :data:`None`.
-    """
     settings, optional = Option(), False
     while True:
         members = union_members(annotation)
@@ -344,25 +232,6 @@ def _unwrap(annotation: Any) -> tuple[tuple[Any, ...], Option, bool]:
 def _resolve_choices(
     values: Sequence[Any], convert: Callable[[Any], Any] | None
 ) -> _Resolved:
-    """Returns the option type of a list of choices.
-
-    Parameters
-    -----------
-    values: Sequence[Any]
-        The values or enum members to choose from.
-    convert: Callable[[Any], Any] | :data:`None`
-        The function that converts the chosen value.
-
-    Raises
-    -------
-    TypeError
-        The values are not all strings, integers or numbers.
-
-    Returns
-    --------
-    :class:`_Resolved`
-        The option type.
-    """
     choices = tuple(Choice.of(value) for value in values)
     kinds = {
         next(
@@ -384,23 +253,6 @@ def _resolve_choices(
 
 
 def _resolve(members: tuple[Any, ...]) -> _Resolved:
-    """Returns the option type of an annotation.
-
-    Parameters
-    -----------
-    members: tuple[Any, ...]
-        The members of the union, or the only type.
-
-    Raises
-    -------
-    TypeError
-        The annotation is not supported.
-
-    Returns
-    --------
-    :class:`_Resolved`
-        The option type.
-    """
     if not members:
         raise TypeError("None cannot be used as the type of an option")
     if len(members) == 1:
@@ -551,6 +403,38 @@ class CommandParameter:
             raise TypeError(
                 f"{self.name}: autocomplete can only be used with strings and numbers that do not have choices"
             )
+
+    def mismatch(self, kind: int, value: Any) -> str | None:
+        """Compares the option with a value sent by Discord.
+
+        Parameters
+        -----------
+        kind: :class:`int`
+            The type of the option that is registered on Discord.
+        value: Any
+            The value as sent by Discord.
+
+        Returns
+        --------
+        :class:`str` | :data:`None`
+            The reason why Discord must have another version of the option, if there is one.
+        """
+        expected, settings = self.resolved.type, self.settings
+        # Whole numbers are also valid values for other numbers.
+        if kind != expected and not (
+            expected is OptionType.NUMBER and kind == OptionType.INTEGER
+        ):
+            name = next((t.name for t in OptionType if t == kind), kind)
+            return f"the option {self.name!r} has the type {name} instead of {expected.name}"
+        choices = self.resolved.choices
+        if choices and value not in [choice.value for choice in choices]:
+            return f"the option {self.name!r} does not have the choice {value!r}"
+        size, least, most = value, settings.min_value, settings.max_value
+        if expected is OptionType.STRING:
+            size, least, most = len(value), settings.min_length, settings.max_length
+        if (least is not None and size < least) or (most is not None and size > most):
+            return f"the value of the option {self.name!r} is outside of its limits"
+        return None
 
     def value(self, options: Mapping[str, Any]) -> Any:
         """Returns the value passed to the callback.

@@ -20,6 +20,7 @@ from ._component_types import (
 from .channels import DMChannel, PublicThread, Thread
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
+from .ratelimits import RateLimiter
 
 def _register_channel_types(classes: Mapping[int, type[Channel]]) -> None:
     """Registers the Python class used for each channel type."""
@@ -43,7 +44,7 @@ class HTTPException(DiscordException):
     """dict[:class:`str`, Any] | :data:`None`: The errors of individual fields, if the request contained invalid values."""
 
 class RateLimitExceeded(HTTPException):
-    """The exception raised when a request is still rate limited after every retry."""
+    """The exception raised when a request is still rate limited after every retry, or when the rate limiter does not send it."""
 
     retry_after: float
     """:class:`float`: The number of seconds to wait before trying again."""
@@ -2615,21 +2616,7 @@ class ComponentEmbed:
     """Link preview made of components (Link Previews > Component Embeds): the
     JSON a website serves so Discord shows a component layout instead of the
     usual embed when one of its links is posted. In the message API, Discord
-    returns the rendered layout in [`Embed::components`](super::Embed::components).
-
-    ```
-    use rcrd::internal::models::component::*;
-
-    let embed = ComponentEmbed::new(
-        Container::new([
-            "# Patch Notes".into(),
-            ActionRow::new([Button::link("https://example.com/notes").label("Read").into()]).into(),
-        ])
-        .accent_color(0x5865F2),
-    );
-    embed.validate().unwrap();
-    assert!(embed.to_script_tag().unwrap().starts_with("<script id=\\"discord:component-embed\\""));
-    ```
+    returns the rendered layout in the components of the embed.
     """
     @property
     def component(self) -> Container:
@@ -5333,7 +5320,46 @@ class Interaction:
         """
     @property
     def modal_values(self) -> dict[str, Any]:
-        """dict[:class:`str`, Any]: The values submitted in a modal, mapped by custom ID."""
+        """dict[:class:`str`, Any]: The values submitted in a modal, mapped by the custom ID of the
+        field. They are passed as sent by Discord: for example, a checkbox is a :class:`bool`, and the
+        users of a :class:`UserSelect` are a list of IDs. A :func:`modal_listener` receives
+        converted values.
+        """
+    def resolve(self, object_id: SnowflakeLike) -> User | Member | Role | Channel | Attachment | None:
+        """Returns an object that was selected or uploaded in a command, select menu or modal.
+
+        Parameters
+        -----------
+        object_id: :class:`SnowflakeLike`
+            The ID of the object, such as one of :attr:`values`.
+
+        Returns
+        --------
+        :class:`User` | :class:`Member` | :class:`Role` | :class:`Channel` | :class:`Attachment` | :data:`None`
+            The object, or :data:`None` if Discord did not include it.
+        """
+    async def get_cached_data(self) -> Any:
+        """|coro|
+
+        Returns the data that was cached for the component that was used, or for the modal that
+        was submitted.
+
+        Returns
+        --------
+        Any
+            The cached data, or :data:`None` if there is none.
+        """
+    async def set_cached_data(self, data: Any) -> None:
+        """|coro|
+
+        Replaces the data that is cached for the component that was used, or for the modal that
+        was submitted. Nothing happens for other interactions.
+
+        Parameters
+        -----------
+        data: Any
+            The data to store.
+        """
     async def respond(
         self,
         content: str = "",
@@ -5441,10 +5467,21 @@ class Interaction:
         :class:`Message` | :data:`None`
             The edited message, if Discord returned it.
         """
-    async def send_modal(self, custom_id: str, title: str, components: Sequence[ModalComponentLike]) -> None:
+    async def send_modal(
+        self,
+        custom_id: str,
+        title: str,
+        components: Sequence[ModalComponentLike],
+        *,
+        cache_data: CacheDataBuilder | None = None,
+    ) -> None:
         """|coro|
 
         Responds to the interaction by opening a modal.
+
+        The ``custom_id`` of the modal selects the :func:`modal_listener` that is called when it is
+        submitted. The ``custom_id`` of every field in it is the name of the parameter that
+        receives the value of the field: ``rcrd.TextInput("idea")`` is passed to ``idea``.
 
         Parameters
         -----------
@@ -5454,6 +5491,10 @@ class Interaction:
             The title of the modal, up to 45 characters.
         components: Sequence[:class:`ModalComponentLike`]
             The components of the modal, up to 5.
+        cache_data: :class:`CacheDataBuilder` | :data:`None`
+            The data to cache until the modal is submitted, or a function that returns it. It is
+            returned by :meth:`get_cached_data`. Only the data of the last modal opened by a user
+            is kept.
 
         Raises
         -------
@@ -11002,7 +11043,7 @@ class Http:
 
     Objects fetched with the client can make requests themselves.
     """
-    def __init__(self, token: str | None = None) -> None:
+    def __init__(self, token: str | None = None, *, rate_limiter: RateLimiter | None = None) -> None:
         """Creates an HTTP client.
 
         Parameters
@@ -11010,7 +11051,12 @@ class Http:
         token: :class:`str` | :data:`None`
             The bot token. Only requests that do not require authentication will work
             without one.
+        rate_limiter: :class:`RateLimiter` | :data:`None`
+            The rate limiter to use. Defaults to a :class:`MemoryRateLimiter`.
         """
+    @property
+    def rate_limiter(self) -> RateLimiter:
+        """:class:`RateLimiter`: The rate limiter used by the client."""
     @property
     def has_token(self) -> bool:
         """:class:`bool`: Whether the client has a token."""
@@ -11435,7 +11481,7 @@ class File:
 
 class MemoryCache:
     """The built-in cache, which stores data in memory. This is the cache used by a
-    :class:``Client`` unless a custom cache is given.
+    :class:`Client` unless a custom cache is given.
     """
     def update(self, event: str, payload: Any) -> None:
         """Does nothing, as the cache is updated by the client itself. This method exists to
@@ -11624,11 +11670,38 @@ class MemoryCache:
         message_id: :class:`SnowflakeLike`
             The ID of the message.
         """
+    def get_modal_data(self, custom_id: str, user_id: SnowflakeLike) -> Any:
+        """Returns the data stored for the modal a user has open.
+
+        Parameters
+        -----------
+        custom_id: :class:`str`
+            The custom ID of the modal.
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+
+        Returns
+        --------
+        Any
+            The stored data, or :data:`None` if there is none.
+        """
+    def set_modal_data(self, custom_id: str, user_id: SnowflakeLike, data: Any) -> None:
+        """Stores data for the modal a user has open. This replaces the data of their previous modal.
+
+        Parameters
+        -----------
+        custom_id: :class:`str`
+            The custom ID of the modal.
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+        data: Any
+            The data to store.
+        """
 
 class GatewayClient:
     """Represents the connection to the gateway.
 
-    Most users should use :class:``Client`` instead, which uses this class internally.
+    Most users should use :class:`Client` instead, which uses this class internally.
     """
     def __init__(
         self,
@@ -11637,6 +11710,7 @@ class GatewayClient:
         *,
         cache: Any | None = None,
         http: Http | None = None,
+        rate_limiter: RateLimiter | None = None,
         shard_count: int | None = None,
         compress: bool | None = None,
         large_threshold: int | None = None,
@@ -11758,6 +11832,180 @@ class GatewayClient:
         """
     def close(self) -> None:
         """Closes every shard and voice connection."""
+
+class RateLimitRequest:
+    """Describes a request to a :class:`RateLimiter`."""
+    def __init__(self, method: str, path: str, *, is_global: bool = True) -> None:
+        """Describes a request. The client does this itself, so it is only needed to test a rate
+        limiter.
+
+        Parameters
+        -----------
+        method: :class:`str`
+            The HTTP method.
+        path: :class:`str`
+            The path, such as ``"/channels/123/messages"``.
+        is_global: :class:`bool`
+            Whether the request counts towards the global rate limit.
+        """
+    @property
+    def id(self) -> int:
+        """:class:`int`: The number that identifies the request. Every retry has a new one."""
+    @property
+    def method(self) -> str:
+        """:class:`str`: The HTTP method, such as ``"POST"``."""
+    @property
+    def route(self) -> str:
+        """:class:`str`: The method and path with placeholders instead of IDs, such as
+        ``"POST /channels/{major}/messages"``.
+        """
+    @property
+    def major(self) -> str:
+        """:class:`str`: The channel, guild, webhook or interaction in the path, such as
+        ``"channels:123"``. Discord counts requests separately for each of them.
+        """
+    @property
+    def is_global(self) -> bool:
+        """:class:`bool`: Whether the request counts towards the global rate limit. Responses to
+        interactions do not.
+        """
+
+class RateLimitResponse:
+    """Represents the rate limit information of a response."""
+    def __init__(
+        self,
+        status: int,
+        *,
+        limit: int | None = None,
+        remaining: int | None = None,
+        reset_after: float | None = None,
+        bucket: str | None = None,
+        retry_after: float | None = None,
+        scope: str | None = None,
+        is_global: bool = False,
+    ) -> None:
+        """Describes a response. The client does this itself, so it is only needed to test a rate
+        limiter. The parameters are described by the attributes.
+        """
+    @property
+    def status(self) -> int:
+        """:class:`int`: The HTTP status code."""
+    @property
+    def limit(self) -> int | None:
+        """:class:`int` | :data:`None`: The number of requests that can be made until the bucket resets."""
+    @property
+    def remaining(self) -> int | None:
+        """:class:`int` | :data:`None`: The number of requests that are left until the bucket resets."""
+    @property
+    def reset_after(self) -> float | None:
+        """:class:`float` | :data:`None`: The number of seconds until the bucket resets."""
+    @property
+    def bucket(self) -> str | None:
+        """:class:`str` | :data:`None`: The identifier of the bucket. Routes with the same one share
+        their limit.
+        """
+    @property
+    def retry_after(self) -> float | None:
+        """:class:`float` | :data:`None`: The number of seconds to wait before trying again, if the
+        request was rate limited.
+        """
+    @property
+    def scope(self) -> str | None:
+        """:class:`str` | :data:`None`: What was rate limited: ``"user"``, ``"global"`` or
+        ``"shared"``.
+        """
+    @property
+    def is_global(self) -> bool:
+        """:class:`bool`: Whether the global rate limit was exceeded."""
+    @property
+    def is_rate_limited(self) -> bool:
+        """:class:`bool`: Whether the request was rejected because of a rate limit."""
+    @property
+    def is_invalid(self) -> bool:
+        """:class:`bool`: Whether Discord counts the request as invalid. IP addresses that make too
+        many invalid requests are temporarily blocked.
+        """
+
+class MemoryRateLimiter:
+    """The built-in rate limiter, which keeps its own copy of Discord's counters in memory. Requests
+    wait before they would be rate limited.
+
+    This is the rate limiter used by a :class:`Client` unless another one is given. The limits
+    belong to a bot, so clients with different tokens must not share one.
+    """
+    def __init__(
+        self,
+        *,
+        global_limit: int | None = 50,
+        invalid_limit: int | None = 9500,
+        max_wait: float | None = None,
+    ) -> None:
+        """Creates a rate limiter.
+
+        Parameters
+        -----------
+        global_limit: :class:`int` | :data:`None`
+            The number of requests that can be sent per second, or :data:`None` to not limit them.
+            Discord allows 50 unless the bot has a higher limit.
+        invalid_limit: :class:`int` | :data:`None`
+            The number of requests that can fail with the status 401, 403 or 429 in 10 minutes, or
+            :data:`None` to not limit them. Other requests raise :exc:`RateLimitExceeded` after it is
+            reached. Discord blocks the IP address for some time after 10,000.
+        max_wait: :class:`float` | :data:`None`
+            The longest time a request can wait before it is sent, in seconds.
+            :exc:`RateLimitExceeded` is raised if it would have to wait for longer. Requests wait as
+            long as needed if this is :data:`None`.
+
+        Raises
+        -------
+        ValueError
+            A limit is 0, or ``max_wait`` is negative.
+        """
+    @property
+    def global_limit(self) -> int | None:
+        """:class:`int` | :data:`None`: The number of requests that can be sent per second."""
+    @property
+    def invalid_limit(self) -> int | None:
+        """:class:`int` | :data:`None`: The number of invalid requests allowed in 10 minutes."""
+    @property
+    def max_wait(self) -> float | None:
+        """:class:`float` | :data:`None`: The longest time a request can wait, in seconds."""
+    async def acquire(self, request: RateLimitRequest) -> None:
+        """|coro|
+
+        Waits until a request can be sent.
+
+        Parameters
+        -----------
+        request: :class:`RateLimitRequest`
+            The request.
+
+        Raises
+        -------
+        RateLimitExceeded
+            The request would have to wait for longer than :attr:`max_wait`, or too many requests
+            were invalid.
+        """
+    def update(self, request: RateLimitRequest, response: RateLimitResponse) -> None:
+        """Updates the counters with the response of a request.
+
+        Parameters
+        -----------
+        request: :class:`RateLimitRequest`
+            The request.
+        response: :class:`RateLimitResponse`
+            The rate limit information of the response.
+        """
+    def release(self, request: RateLimitRequest) -> None:
+        """Stops counting a request that ended without a response.
+
+        Parameters
+        -----------
+        request: :class:`RateLimitRequest`
+            The request.
+        """
+    def clear(self) -> None:
+        """Forgets every limit."""
 
 class VoiceConnection:
     """Represents a connection to a voice channel.

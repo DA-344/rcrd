@@ -38,7 +38,6 @@ class GuildChannel(Channel):
     """
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
     fetch_webhooks = Channel._fetch_webhooks
     """Fetches the webhooks of the channel."""
     fetch_invites = Channel._fetch_invites
@@ -56,10 +55,7 @@ class GuildChannel(Channel):
 
 
 class _MessageChannel(Channel, Messageable, MessageSource):
-    """The base class of channels that contain messages."""
-
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
     send = Channel._send
     """Sends a message to the channel."""
     history = Channel._history
@@ -79,33 +75,23 @@ class PrivateChannel(_MessageChannel):
     """
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
 
 class _GuildMessageChannel(GuildChannel, _MessageChannel):
-    """The base class of guild channels that contain messages."""
-
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
     delete_messages = Channel._delete_messages
     """Deletes multiple messages at once."""
 
 
 class _VoiceChannel(_GuildMessageChannel):
-    """The base class of voice and stage channels."""
-
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
     if hasattr(Channel, "_connect_voice"):
         connect = Channel._connect_voice
         """Connects to the voice channel."""
 
 
 class _PostChannel(GuildChannel, Postable):
-    """The base class of channels that contain posts."""
-
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
     create_post = Channel._create_post
     """Creates a post in the channel."""
 
@@ -114,7 +100,6 @@ class Thread(_GuildMessageChannel):
     """Represents a thread. Posts in forum and media channels are also threads."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
     join_thread = Channel._join_thread
     """Joins the thread."""
     leave_thread = Channel._leave_thread
@@ -131,7 +116,6 @@ class TextChannel(_GuildMessageChannel):
     """Represents a text channel in a guild."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -148,7 +132,6 @@ class DMChannel(PrivateChannel):
     """Represents a direct message channel between two users."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -162,7 +145,6 @@ class VoiceChannel(_VoiceChannel):
     """Represents a voice channel in a guild."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -179,7 +161,6 @@ class GroupDMChannel(PrivateChannel):
     """Represents a direct message channel between multiple users."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -193,7 +174,6 @@ class CategoryChannel(GuildChannel):
     """Represents a category that contains other channels."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -207,7 +187,6 @@ class AnnouncementChannel(_GuildMessageChannel):
     """Represents a channel whose messages can be published to the channels that follow it."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -226,7 +205,6 @@ class AnnouncementThread(Thread):
     """Represents a thread in an announcement channel."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -240,7 +218,6 @@ class PublicThread(Thread):
     """Represents a thread that is visible to everyone who can view its parent channel."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -254,7 +231,6 @@ class PrivateThread(Thread):
     """Represents a thread that is only visible to its members and to moderators."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -268,7 +244,6 @@ class StageChannel(_VoiceChannel):
     """Represents a voice channel with speakers and an audience."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -282,7 +257,6 @@ class DirectoryChannel(GuildChannel):
     """Represents a channel in a hub that lists its guilds."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -296,7 +270,6 @@ class ForumChannel(_PostChannel):
     """Represents a channel that only contains posts."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -310,7 +283,6 @@ class MediaChannel(_PostChannel):
     """Represents a channel that only contains posts with media."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
     if TYPE_CHECKING:
 
@@ -324,7 +296,6 @@ class UnknownChannel(Channel):
     """Represents a channel with a type that is not recognised by the library."""
 
     __slots__ = ()
-    """Prevents the channel subclass from adding instance attributes."""
 
 
 CHANNEL_CLASSES: dict[int, type[Channel]] = {
@@ -343,6 +314,5 @@ CHANNEL_CLASSES: dict[int, type[Channel]] = {
     ChannelType.GUILD_MEDIA: MediaChannel,
     -1: UnknownChannel,
 }
-"""The channel classes, mapped by channel type. Unrecognised types use the class of ``-1``."""
 
 _register_channel_types(CHANNEL_CLASSES)

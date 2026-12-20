@@ -17,6 +17,9 @@ classifiers = [
 ]
 dynamic = ["version"]
 
+[dependency-groups]
+docs = ["furo>=2025.12.19", "sphinx>=9.2", "sphinx-copybutton>=0.5.2"]
+
 [tool.maturin]
 python-source = "python"
 module-name = "rcrd._rcrd"
@@ -25,6 +28,15 @@ features = ["python"]
 [tool.ruff]
 target-version = "py312"
 include = ["python/**/*.py", "python/**/*.pyi"]
+
+[tool.ruff.format]
+# The output of the generators is compared with these files.
+exclude = [
+    "python/rcrd/_component_types.py",
+    "python/rcrd/_events.py",
+    "python/rcrd/_rcrd.pyi",
+    "python/rcrd/enums.py",
+]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "RUF022", "RUF100"]

@@ -1,15 +1,10 @@
-"""Tests of the channel types."""
-
 import unittest
 
 import rcrd
 
 
 class ChannelTests(unittest.IsolatedAsyncioTestCase):
-    """Tests the Python channel models and their capabilities."""
-
     def test_numeric_tag_selects_concrete_class(self):
-        """Checks that each numeric channel type selects its corresponding Python class."""
         types = {
             0: rcrd.TextChannel,
             1: rcrd.DMChannel,
@@ -39,14 +34,11 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
             rcrd.VoiceChannel.from_dict({"id": "42", "type": 0})
 
         class CustomVoice(rcrd.VoiceChannel):
-            """A voice channel subclass used to check type dispatch."""
-
             pass
 
         self.assertIs(type(CustomVoice.from_dict({"id": "42", "type": 2})), CustomVoice)
 
     def test_capabilities(self):
-        """Checks that channel types expose the expected capabilities."""
         text = rcrd.Channel.from_dict({"id": "42", "type": 0})
         dm = rcrd.Channel.from_dict({"id": "42", "type": 1})
         voice = rcrd.Channel.from_dict({"id": "42", "type": 2})
@@ -68,7 +60,6 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(hasattr(text, "create_post"))
 
     def test_nested_channels_are_dispatched(self):
-        """Checks that a nested channel is converted to the correct subclass."""
         message = rcrd.Message.from_dict(
             {
                 "id": "7",
@@ -81,7 +72,6 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(message.thread, rcrd.PublicThread)
 
     async def test_voice_channels_use_their_attached_client(self):
-        """Checks that voice operations use the client attached to the channel."""
         gateway = rcrd.GatewayClient("test", 0)
         data = {"id": "42", "type": 13, "guild_id": "10"}
         with self.assertRaisesRegex(rcrd.ClientException, "no HTTP client"):

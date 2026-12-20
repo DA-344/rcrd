@@ -28,8 +28,6 @@ __all__ = (
 
 
 class _HasId(Protocol):
-    """A protocol for objects that have an ID."""
-
     @property
     def id(self) -> int:
         """:class:`int`: The object's ID."""
@@ -77,8 +75,6 @@ class Refreshable[ModelT](Protocol):
 
 
 class _CanSend(Protocol):
-    """A protocol that declares the ``send`` method."""
-
     def send(
         self,
         content: str = "",
@@ -125,8 +121,6 @@ class Messageable(_CanSend, Protocol):
 
 
 class _CanFetchMessage(Protocol):
-    """A protocol that declares the ``fetch_message`` method."""
-
     def fetch_message(self, message_id: SnowflakeLike) -> Awaitable[Message]:
         """Fetches a message.
 

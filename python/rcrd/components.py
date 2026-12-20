@@ -18,7 +18,15 @@ A component listener is called when a component with a matching custom ID is use
     await channel.send(components=[rcrd.ActionRow([button])])
 
 The ``component`` parameter must be annotated with a component class, or with a union of
-them. This determines the types of components the listener handles.
+them. This determines the types of components the listener handles. It can be left out, in
+which case the listener handles every type.
+
+The data stored with ``cache_data`` is also returned by :meth:`Interaction.get_cached_data`, and
+can be changed with :meth:`Interaction.set_cached_data`.
+
+:func:`component_listener` creates a listener without a client, which can be added later with
+:meth:`Client.add`. Submitted modals are handled by the listeners created with
+:func:`modal_listener`.
 
 Placeholders in the custom ID are passed to the parameters with the same name. They are
 converted to the annotated type, which can be ``int``, ``float``, ``bool``, ``str`` or any
@@ -42,8 +50,8 @@ from __future__ import annotations
 import inspect
 import re
 import typing
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ._component_types import (
@@ -89,7 +97,15 @@ from ._rcrd import (
     UnfurledMediaItem,
     UserSelect,
 )
-from ._typing import CoroutineFunction, resolve_alias, union_members
+from ._typing import (
+    Bindable,
+    CoroutineFunction,
+    callback_parameters,
+    callback_signature,
+    check_callback,
+    resolve_alias,
+    union_members,
+)
 from .enums import ComponentType
 
 if TYPE_CHECKING:
@@ -139,6 +155,7 @@ __all__ = (
     "Thumbnail",
     "UnfurledMediaItem",
     "UserSelect",
+    "component_listener",
 )
 
 type InteractiveComponent = (
@@ -163,24 +180,12 @@ DISPATCHABLE: dict[type[Any], ComponentType] = {
 }
 """The component classes that listeners can handle, mapped to their type."""
 
+type ListenerErrorCallback = Callable[[Interaction, Exception], Awaitable[Any]]
+
 type ComponentCallback = CoroutineFunction
-"""A coroutine function that handles a component interaction."""
 
 
 def _compile(template: str | re.Pattern[str]) -> re.Pattern[str]:
-    """Converts a custom ID template to a regular expression.
-
-    Parameters
-    -----------
-    template: :class:`str` | re.Pattern[:class:`str`]
-        The template or regular expression.
-
-    Returns
-    --------
-    re.Pattern[:class:`str`]
-        The regular expression that matches the template. Regular expressions are returned
-        unchanged.
-    """
     if isinstance(template, re.Pattern):
         return template
     parts = re.split(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", template)
@@ -192,23 +197,6 @@ def _compile(template: str | re.Pattern[str]) -> re.Pattern[str]:
 
 
 def _converter(annotation: Any) -> Callable[[str], Any]:
-    """Returns the function that converts a placeholder to its annotated type.
-
-    Parameters
-    -----------
-    annotation: Any
-        The annotation of the parameter.
-
-    Raises
-    -------
-    TypeError
-        The annotation is not supported.
-
-    Returns
-    --------
-    Callable[[:class:`str`], Any]
-        The function that converts the text of the placeholder.
-    """
     annotation = resolve_alias(annotation)
     if annotation in (inspect.Parameter.empty, str, Any):
         return str
@@ -225,25 +213,6 @@ def _converter(annotation: Any) -> Callable[[str], Any]:
 
 
 def _component_types(annotation: Any, where: str) -> tuple[type[Any], ...]:
-    """Returns the component classes in an annotation.
-
-    Parameters
-    -----------
-    annotation: Any
-        The annotation of the component parameter.
-    where: :class:`str`
-        The name of the callback, used in error messages.
-
-    Raises
-    -------
-    TypeError
-        The annotation is not an interactive component class.
-
-    Returns
-    --------
-    tuple[type[Any], ...]
-        The component classes.
-    """
     types = tuple(
         member for member in union_members(annotation) if member is not type(None)
     )
@@ -256,18 +225,103 @@ def _component_types(annotation: Any, where: str) -> tuple[type[Any], ...]:
     return types
 
 
-@dataclass(frozen=True)
-class ComponentListener:
-    """Represents a listener registered with :meth:`Client.component_listener`."""
-
-    callback: ComponentCallback
-    """The coroutine function that is called when a component is used."""
+@dataclass(eq=False)
+class _Listener(Bindable):
+    callback: CoroutineFunction
+    """The coroutine function that is called."""
     pattern: re.Pattern[str]
     """The regular expression the custom ID must match."""
-    types: tuple[type[Any], ...]
-    """The component classes the listener handles."""
     converters: dict[str, Callable[[str], Any]]
     """The functions that convert the placeholders, mapped by parameter name."""
+    _error_handler: ListenerErrorCallback | None = field(
+        default=None, init=False, repr=False
+    )
+
+    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        """Calls the callback, so that the decorated function can still be used."""
+        return await self.callback(*args, **kwargs)
+
+    def error[F: CoroutineFunction](self, func: F) -> F:
+        """A decorator that registers the error handler of the listener.
+
+        The coroutine receives the interaction and the exception.
+
+        Parameters
+        -----------
+        func: F
+            The coroutine to register.
+
+        Raises
+        -------
+        TypeError
+            The function is not a coroutine.
+
+        Returns
+        --------
+        F
+            The coroutine that was registered.
+        """
+        check_callback(func)
+        self._error_handler = func
+        return func
+
+    def _match(self, custom_id: str) -> dict[str, Any] | None:
+        found = self.pattern.fullmatch(custom_id)
+        if found is None:
+            return None
+        kwargs: dict[str, Any] = {}
+        for name, convert in self.converters.items():
+            value = found.group(name)
+            kwargs[name] = convert(value) if value is not None else None
+        return kwargs
+
+    async def _invoke(self, interaction: Interaction, values: dict[str, Any]) -> None:
+        raise NotImplementedError
+
+    async def invoke(self, interaction: Interaction, values: dict[str, Any]) -> None:
+        """|coro|
+
+        Calls the callback, and the error handler if it raises an exception.
+
+        Parameters
+        -----------
+        interaction: :class:`Interaction`
+            The interaction to handle.
+        values: dict[:class:`str`, Any]
+            The converted placeholders, as returned by ``match``.
+        """
+        try:
+            await self._invoke(interaction, values)
+        except Exception as error:
+            if self._error_handler is None:
+                raise
+            await self._error_handler(interaction, error)
+
+
+def _placeholders(
+    pattern: re.Pattern[str], parameters: list[tuple[inspect.Parameter, Any]]
+) -> dict[str, Callable[[str], Any]]:
+    by_name = {
+        parameter.name: annotation
+        for parameter, annotation in parameters
+        if parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY)
+    }
+    takes_kwargs = any(p.kind is p.VAR_KEYWORD for p, _ in parameters)
+    return {
+        group: _converter(by_name[group]) if group in by_name else str
+        for group in pattern.groupindex
+        if group in by_name or takes_kwargs
+    }
+
+
+@dataclass(eq=False)
+class ComponentListener(_Listener):
+    """Represents a listener created with :func:`component_listener`."""
+
+    types: tuple[type[Any], ...]
+    """The component classes the listener handles."""
+    takes_component: bool
+    """Whether the callback receives the component."""
 
     @classmethod
     def create(
@@ -292,46 +346,32 @@ class ComponentListener:
         :class:`ComponentListener`
             The created listener.
         """
-        name = getattr(callback, "__qualname__", repr(callback))
-        if not inspect.iscoroutinefunction(callback):
-            raise TypeError(f"{name} must be an async function")
+        name = check_callback(callback)
         pattern = _compile(template)
-        signature = inspect.signature(callback)
-        parameters = list(signature.parameters.values())
-        positional = [
-            p
-            for p in parameters
-            if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
-        ]
-        if len(positional) < 2:
-            raise TypeError(f"{name} must take (interaction, component, ...)")
-        hints = typing.get_type_hints(callback)
-        component = positional[1].name
-        if component not in hints:
-            raise TypeError(
-                f"{name}: annotate the component parameter with its class, e.g. `{component}: rcrd.Button`"
-            )
-        types = _component_types(hints[component], name)
-        converters: dict[str, Callable[[str], Any]] = {}
-        takes_kwargs = any(p.kind is p.VAR_KEYWORD for p in parameters)
-        by_name = {p.name: p for p in parameters if p not in positional[:2]}
-        for group in pattern.groupindex:
-            if group in by_name and by_name[group].kind in (
-                inspect.Parameter.POSITIONAL_OR_KEYWORD,
-                inspect.Parameter.KEYWORD_ONLY,
-            ):
-                converters[group] = _converter(
-                    hints.get(group, inspect.Parameter.empty)
+        parameters = callback_parameters(callback)
+        first, annotation = parameters[0] if parameters else (None, None)
+        takes_component = (
+            first is not None
+            and first.kind in (first.POSITIONAL_ONLY, first.POSITIONAL_OR_KEYWORD)
+            and first.name not in pattern.groupindex
+        )
+        types = tuple(DISPATCHABLE)
+        if first is not None and takes_component:
+            if annotation is first.empty:
+                raise TypeError(
+                    f"{name}: annotate the component parameter with its class, e.g. `{first.name}: rcrd.Button`"
                 )
-            elif takes_kwargs:
-                converters[group] = str
+            types = _component_types(annotation, name)
+            parameters = parameters[1:]
+        converters = _placeholders(pattern, parameters)
+        arguments = (None, None) if takes_component else (None,)
         try:
-            signature.bind(None, None, **dict.fromkeys(converters))
+            callback_signature(callback).bind(*arguments, **dict.fromkeys(converters))
         except TypeError as error:
             raise TypeError(
                 f"{name}: the custom_id groups do not match the callback signature ({error})"
             ) from error
-        return cls(callback, pattern, types, converters)
+        return cls(callback, pattern, converters, types, takes_component)
 
     @property
     def component_types(self) -> frozenset[ComponentType]:
@@ -356,14 +396,13 @@ class ComponentListener:
         """
         if component_type not in self.component_types:
             return None
-        found = self.pattern.fullmatch(custom_id)
-        if found is None:
-            return None
-        kwargs: dict[str, Any] = {}
-        for name, convert in self.converters.items():
-            value = found.group(name)
-            kwargs[name] = convert(value) if value is not None else None
-        return kwargs
+        return self._match(custom_id)
+
+    async def _invoke(self, interaction: Interaction, values: dict[str, Any]) -> None:
+        if self.takes_component:
+            await self.callback(interaction, self.component_for(interaction), **values)
+        else:
+            await self.callback(interaction, **values)
 
     def component_for(self, interaction: Interaction) -> InteractiveComponent:
         """Returns the component used in an interaction.
@@ -389,3 +428,24 @@ class ComponentListener:
         raise ValueError(
             f"component {interaction.custom_id!r} does not match the interaction's component type"
         )
+
+
+def component_listener(
+    custom_id: str | re.Pattern[str],
+) -> Callable[[ComponentCallback], ComponentListener]:
+    """A decorator that creates a listener for component interactions without adding it to a client.
+
+    The listener has to be added with :meth:`Client.add`. :meth:`Client.component_listener` does
+    both.
+
+    Parameters
+    -----------
+    custom_id: :class:`str` | re.Pattern[:class:`str`]
+        The template or regular expression the custom ID must match.
+
+    Returns
+    --------
+    Callable[[:class:`ComponentCallback`], :class:`ComponentListener`]
+        The decorator that creates the listener.
+    """
+    return lambda callback: ComponentListener.create(custom_id, callback)

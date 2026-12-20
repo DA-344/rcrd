@@ -3,33 +3,73 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import logging
 import re
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING, Any, Unpack, cast
 
 from ._events import EVENT_NAMES, _Listeners
-from ._rcrd import GatewayClient, Interaction
-from ._typing import CoroutineFunction
-from .commands import Command, CommandTree, ContextMenu
-from .components import ComponentListener
+from ._rcrd import GatewayClient, Interaction, MemoryRateLimiter, Message
+from ._typing import (
+    Bindable,
+    CoroutineFunction,
+    added,
+    check_callback,
+    maybe_await,
+)
+from .bundles import Bundle, is_template
+from .commands import (
+    Command,
+    CommandTree,
+    Context,
+    ContextMenu,
+    Duet,
+    Group,
+    Hook,
+    PrefixCommand,
+    UnknownCommand,
+    after_invoke,
+    before_invoke,
+    check,
+    command,
+    context_menu,
+    duet,
+    prefix_command,
+)
+from .commands.hooks import handle_error
+from .components import ComponentListener, component_listener
 from .enums import Intents, InteractionType, Status
+from .modals import ModalListener, modal_listener
+from .modules import (
+    LoadedModule,
+    ModuleSource,
+    forget,
+    import_source,
+    module_path,
+)
 
 if TYPE_CHECKING:
     from ._rcrd import Activity, ApplicationCommand, GuildRef, Http, SnowflakeLike, User
     from .cache import Cache
-    from .commands.core import CommandOptions
+    from .commands.core import CommandOptions, SharedOptions
+    from .commands.hooks import HookCallback
+    from .ratelimits import RateLimiter
 
-__all__ = ("Client", "default_intents")
+__all__ = ("Client", "EventListener", "default_intents", "event", "listen")
+
+type PrefixValue = str | Sequence[str] | None
+
+type Prefix = PrefixValue | Callable[[Message], PrefixValue | Awaitable[PrefixValue]]
 
 log = logging.getLogger("rcrd")
-"""The logger used by the library."""
 
 PRIVILEGED_INTENTS = (
     Intents.GUILD_MEMBERS | Intents.GUILD_PRESENCES | Intents.MESSAGE_CONTENT
 )
-"""The intents that must be enabled in the developer portal."""
 
 ALIASES = {
     "MESSAGE": "MESSAGE_CREATE",
@@ -37,7 +77,6 @@ ALIASES = {
     "MEMBER_JOIN": "GUILD_MEMBER_ADD",
     "MEMBER_REMOVE": "GUILD_MEMBER_REMOVE",
 }
-"""The short names that can be used with :meth:`Client.event`, mapped to the name of the event."""
 
 
 def default_intents() -> Intents:
@@ -54,6 +93,107 @@ def default_intents() -> Intents:
     return every & ~PRIVILEGED_INTENTS
 
 
+def _without_prefix(content: str, prefix: str | Sequence[str]) -> str | None:
+    prefixes = (prefix,) if isinstance(prefix, str) else prefix
+    matching = [len(item) for item in prefixes if content.startswith(item)]
+    return content[max(matching) :] if matching else None
+
+
+@dataclass(eq=False)
+class EventListener(Bindable):
+    """Represents an event listener created with :func:`event` or :func:`listen`."""
+
+    event: str
+    """The name of the event, or ``ERROR`` and ``SETUP`` for the special listeners."""
+    callback: CoroutineFunction
+    """The coroutine function that receives the data of the event."""
+
+    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        """Calls the callback, so that the decorated function can still be used."""
+        return await self.callback(*args, **kwargs)
+
+
+def event(func: CoroutineFunction) -> EventListener:
+    """A decorator that creates an event listener without adding it to a client.
+
+    The listener has to be added with :meth:`Client.add`. :meth:`Client.event` does both, and
+    describes the names the coroutine can have.
+
+    Parameters
+    -----------
+    func: CoroutineFunction
+        The coroutine that receives the data of the event.
+
+    Raises
+    -------
+    TypeError
+        The function is not a coroutine.
+    ValueError
+        The name of the function does not belong to a known event.
+
+    Returns
+    --------
+    :class:`EventListener`
+        The created listener.
+    """
+    callback_name = getattr(func, "__name__", "")
+    if not callback_name.startswith("on_"):
+        raise ValueError(f"event handlers are named on_<event>, got {callback_name!r}")
+    check_callback(func)
+    name = callback_name[3:].upper()
+    if name in ("ERROR", "SETUP"):
+        return EventListener(name, func)
+    return listen(ALIASES.get(name, name))(func)
+
+
+def listen(event: str) -> Callable[[CoroutineFunction], EventListener]:
+    """A decorator that creates an event listener without adding it to a client.
+
+    The listener has to be added with :meth:`Client.add`. :meth:`Client.listen` does both.
+
+    Parameters
+    -----------
+    event: :class:`str`
+        The name of the event, such as ``"MESSAGE_CREATE"``.
+
+    Raises
+    -------
+    ValueError
+        The event is not known.
+
+    Returns
+    --------
+    Callable[[CoroutineFunction], :class:`EventListener`]
+        The decorator that creates the listener.
+    """
+    name = event.upper()
+    if name not in EVENT_NAMES:
+        raise ValueError(f"unknown event {event!r}")
+
+    def decorator(func: CoroutineFunction) -> EventListener:
+        check_callback(func)
+        return EventListener(name, func)
+
+    return decorator
+
+
+type Addable = (
+    Command
+    | ContextMenu
+    | Group
+    | PrefixCommand
+    | ComponentListener
+    | ModalListener
+    | EventListener
+    | Hook
+    | Bundle
+)
+
+_loading: ContextVar[tuple[Client, list[Any]] | None] = ContextVar(
+    "_loading", default=None
+)
+
+
 class Client(_Listeners):
     """Represents a client that connects to Discord.
 
@@ -67,6 +207,8 @@ class Client(_Listeners):
         not privileged.
     cache: :class:`Cache` | :data:`None`
         The cache to use. Defaults to the built-in :class:`MemoryCache`.
+    rate_limiter: :class:`RateLimiter` | :data:`None`
+        The rate limiter to use. Defaults to a :class:`MemoryRateLimiter`.
     shard_count: :class:`int` | :data:`None`
         The number of shards to use. Defaults to the number recommended by Discord.
     compress: :class:`bool` | :data:`None`
@@ -74,6 +216,10 @@ class Client(_Listeners):
     large_threshold: :class:`int` | :data:`None`
         The number of members above which a guild no longer sends its offline members,
         between 50 and 250.
+    prefix: :class:`str` | Sequence[:class:`str`] | Callable[[:class:`Message`], Any] | :data:`None`
+        The prefix of :class:`Duet` and :class:`PrefixCommand`, such as ``"!"``. It can also be a
+        function or coroutine function that returns the prefix for a message. Commands cannot be
+        used by sending a message if this is :data:`None`.
     """
 
     def __init__(
@@ -81,9 +227,11 @@ class Client(_Listeners):
         *,
         intents: Intents | int,
         cache: Cache | None = None,
+        rate_limiter: RateLimiter | None = None,
         shard_count: int | None = None,
         compress: bool | None = None,
         large_threshold: int | None = None,
+        prefix: Prefix = None,
     ) -> None:
         """Creates a client. No connection is made until the client is started.
 
@@ -94,6 +242,8 @@ class Client(_Listeners):
             not privileged.
         cache: :class:`Cache` | :data:`None`
             The cache to use. Defaults to the built-in :class:`MemoryCache`.
+        rate_limiter: :class:`RateLimiter` | :data:`None`
+            The rate limiter to use. Defaults to a :class:`MemoryRateLimiter`.
         shard_count: :class:`int` | :data:`None`
             The number of shards to use. Defaults to the number recommended by Discord.
         compress: :class:`bool` | :data:`None`
@@ -101,9 +251,18 @@ class Client(_Listeners):
         large_threshold: :class:`int` | :data:`None`
             The number of members above which a guild no longer sends its offline members,
             between 50 and 250.
+        prefix: :class:`str` | Sequence[:class:`str`] | Callable[[:class:`Message`], Any] | :data:`None`
+            The prefix of :class:`Duet` and :class:`PrefixCommand`, such as ``"!"``. It can also be a
+            function or coroutine function that returns the prefix for a message. Commands cannot be
+            used by sending a message if this is :data:`None`.
         """
+        self.prefix = prefix
+        """The prefix of commands that are used by sending a message. See :class:`PrefixCommand`."""
         self.intents = Intents(intents) if not isinstance(intents, Intents) else intents
         self._cache = cache
+        self._rate_limiter: RateLimiter = (
+            MemoryRateLimiter() if rate_limiter is None else rate_limiter
+        )
         self._options: dict[str, Any] = {
             "shard_count": shard_count,
             "compress": compress,
@@ -119,6 +278,10 @@ class Client(_Listeners):
         self._tasks: set[asyncio.Task[Any]] = set()
         self._gateway: GatewayClient | None = None
         self._component_listeners: list[ComponentListener] = []
+        self._modal_listeners: list[ModalListener] = []
+        self._setup_handlers: list[CoroutineFunction] = []
+        self._is_set_up = False
+        self._modules: dict[str, LoadedModule] = {}
         self._commands = CommandTree()
 
     @property
@@ -142,6 +305,11 @@ class Client(_Listeners):
     def cache(self) -> Cache:
         """:class:`Cache`: The cache used by the client."""
         return cast("Cache", self.gateway.cache)
+
+    @property
+    def rate_limiter(self) -> RateLimiter:
+        """:class:`RateLimiter`: The rate limiter used by the client."""
+        return self._rate_limiter
 
     @property
     def user(self) -> User | None:
@@ -198,7 +366,8 @@ class Client(_Listeners):
         short names ``on_message``, ``on_message_edit``, ``on_member_join`` and ``on_member_remove``
         are also supported.
         A coroutine called ``on_error`` receives the name of the event and the exception when a
-        listener raises one.
+        listener raises one. A coroutine called ``on_setup`` receives the client after it has
+        logged in and before it connects, which is the right time to load modules.
 
         Parameters
         -----------
@@ -217,57 +386,328 @@ class Client(_Listeners):
         F
             The coroutine that was registered.
         """
-        handler = func
-        callback_name = getattr(func, "__name__", "")
-        if not callback_name.startswith("on_"):
-            raise ValueError(
-                f"event handlers are named on_<event>, got {callback_name!r}"
-            )
-        if not inspect.iscoroutinefunction(func):
-            raise TypeError(f"{callback_name} must be an async function")
-        name = callback_name[3:].upper()
-        if name == "ERROR":
-            self._error_handler = func
-            return handler
-        self._listen(ALIASES.get(name, name))(func)
-        return handler
+        self.add(event(func))
+        return func
 
     def _listen(self, event: str) -> Callable[[Any], Any]:
-        """Creates the decorator used to register event listeners.
-
-        Parameters
-        -----------
-        event: :class:`str`
-            The name of the event.
-
-        Raises
-        -------
-        ValueError
-            The event is not known.
-
-        Returns
-        --------
-        Callable[[Any], Any]
-            The decorator that registers the listener.
-        """
-        event = event.upper()
-        if event not in EVENT_NAMES:
-            raise ValueError(f"unknown event {event!r}")
+        create = listen(event)
 
         def decorator(func: Any) -> Any:
-            """Registers the listener."""
-            if not inspect.iscoroutinefunction(func):
-                raise TypeError(
-                    f"{getattr(func, '__name__', func)!r} must be an async function"
-                )
-            self._handlers.setdefault(event, []).append(func)
+            self.add(create(func))
             return func
 
         return decorator
 
+    def add(self, *items: Addable) -> None:
+        """Adds commands and listeners that were created without a client.
+
+        This makes it possible to define them in modules that do not have access to the client:
+
+        .. code-block:: python3
+
+            # moderation.py
+            @rcrd.command()
+            async def kick(interaction: rcrd.Interaction, member: rcrd.Member) -> None:
+                ...
+
+            @rcrd.component_listener("appeal:{case_id}")
+            async def on_appeal(interaction: rcrd.Interaction, case_id: int) -> None:
+                ...
+
+            # main.py
+            client.add(moderation.kick, moderation.on_appeal)
+
+        Parameters
+        -----------
+        *items: :class:`Command` | :class:`ContextMenu` | :class:`Group` | :class:`PrefixCommand` | :class:`ComponentListener` | :class:`ModalListener` | :class:`EventListener` | :class:`Hook` | :class:`Bundle`
+            The objects to add.
+
+        Raises
+        -------
+        TypeError
+            An object cannot be added to a client.
+        ValueError
+            The name of a command is already used.
+        """
+        loading = _loading.get()
+        for item in items:
+            self._add(item)
+            if loading is not None and loading[0] is self:
+                loading[1].append(item)
+
+    def _add(self, item: Addable) -> None:
+        if isinstance(item, Bundle):
+            added_items: list[Addable] = []
+            try:
+                for child in item:
+                    self._add(child)
+                    added_items.append(child)
+            except Exception:
+                # A bundle is either added completely or not at all.
+                self.remove(*added_items)
+                raise
+            return
+        if is_template(item):
+            raise TypeError(
+                f"{item!r} was defined in a class; add an instance of the bundle instead"
+            )
+        if isinstance(item, (Command, ContextMenu, Group, PrefixCommand)):
+            self._commands.add(item)
+        elif isinstance(item, Hook):
+            self._commands._hooks.append(item)
+        elif isinstance(item, ComponentListener):
+            self._component_listeners.append(item)
+        elif isinstance(item, ModalListener):
+            self._modal_listeners.append(item)
+        elif not isinstance(item, EventListener):
+            raise TypeError(f"{item!r} cannot be added to a client")
+        elif item.event == "ERROR":
+            self._error_handler = item.callback
+        elif item.event == "SETUP":
+            self._setup_handlers.append(item.callback)
+        else:
+            self._handlers.setdefault(item.event, []).append(item.callback)
+
+    def remove(self, *items: Addable) -> None:
+        """Removes commands and listeners. Listeners that were not added are ignored.
+
+        Parameters
+        -----------
+        *items: :class:`Command` | :class:`ContextMenu` | :class:`Group` | :class:`PrefixCommand` | :class:`ComponentListener` | :class:`ModalListener` | :class:`EventListener` | :class:`Hook` | :class:`Bundle`
+            The objects to remove.
+
+        Raises
+        -------
+        TypeError
+            An object cannot be removed from a client.
+        ValueError
+            A command was not added to the client.
+        """
+        for item in items:
+            if isinstance(item, Bundle):
+                self.remove(*item)
+            elif isinstance(item, (Command, ContextMenu, Group, PrefixCommand)):
+                self._commands.remove(item)
+            elif isinstance(item, Hook):
+                if item in self._commands._hooks:
+                    self._commands._hooks.remove(item)
+            elif isinstance(item, ComponentListener):
+                self.remove_component_listener(item)
+            elif isinstance(item, ModalListener):
+                if item in self._modal_listeners:
+                    self._modal_listeners.remove(item)
+            elif not isinstance(item, EventListener):
+                raise TypeError(f"{item!r} cannot be removed from a client")
+            elif item.event == "ERROR":
+                if self._error_handler is item.callback:
+                    self._error_handler = None
+            elif item.event == "SETUP":
+                if item.callback in self._setup_handlers:
+                    self._setup_handlers.remove(item.callback)
+            else:
+                self.remove_listener(item.event, item.callback)
+
+    def check[F: HookCallback](self, func: F) -> F:
+        """A decorator that adds a check for every command of the client. The function receives the
+        :class:`Context`, and the command is only called if it returns a true value. This is a
+        shortcut for :func:`check` and :meth:`add`.
+
+        Parameters
+        -----------
+        func: F
+            The function or coroutine function to add.
+
+        Returns
+        --------
+        F
+            The function that was added.
+        """
+        self.add(check(func))
+        return func
+
+    def before_invoke[F: HookCallback](self, func: F) -> F:
+        """A decorator that adds a hook that is called before every command of the client. This is
+        a shortcut for :func:`before_invoke` and :meth:`add`.
+
+        Parameters
+        -----------
+        func: F
+            The function or coroutine function to add. It receives the :class:`Context`.
+
+        Returns
+        --------
+        F
+            The function that was added.
+        """
+        self.add(before_invoke(func))
+        return func
+
+    def after_invoke[F: HookCallback](self, func: F) -> F:
+        """A decorator that adds a hook that is called after every command of the client, also if
+        it failed. This is a shortcut for :func:`after_invoke` and :meth:`add`.
+
+        Parameters
+        -----------
+        func: F
+            The function or coroutine function to add. It receives the :class:`Context`.
+
+        Returns
+        --------
+        F
+            The function that was added.
+        """
+        self.add(after_invoke(func))
+        return func
+
+    @property
+    def modules(self) -> Mapping[str, ModuleType]:
+        """Mapping[:class:`str`, :class:`types.ModuleType`]: The modules that were loaded with
+        :meth:`load_module`, mapped by name.
+        """
+        return {name: loaded.module for name, loaded in self._modules.items()}
+
+    def _find_module(self, source: ModuleSource) -> str | None:
+        path = module_path(source)
+        if path is None:
+            return str(source) if source in self._modules else None
+        for name, loaded in self._modules.items():
+            file = loaded.module.__file__
+            if file is not None and Path(file).resolve() == path:
+                return name
+        return None
+
+    async def load_module(self, source: ModuleSource) -> ModuleType:
+        """|coro|
+
+        Imports a module and calls its ``load`` function, which receives the client and can be a
+        coroutine function:
+
+        .. code-block:: python3
+
+            # moderation.py, or moderation/__init__.py
+            async def load(client: rcrd.Client) -> None:
+                client.add(kick, Moderation())
+
+            # main.py
+            @client.event
+            async def on_setup(client: rcrd.Client) -> None:
+                await client.load_module("moderation")
+
+        Parameters
+        -----------
+        source: :class:`str` | :class:`os.PathLike`
+            The import name of the module, such as ``"bot.moderation"``, or the path of a file or
+            of a folder that has an ``__init__.py``.
+
+        Raises
+        -------
+        AttributeError
+            The module does not have a ``load`` function.
+        ImportError
+            The module does not exist.
+        ValueError
+            The module is already loaded.
+
+        Returns
+        --------
+        :class:`types.ModuleType`
+            The loaded module.
+        """
+        if self._find_module(source) is not None:
+            raise ValueError(f"the module {str(source)!r} is already loaded")
+        path = module_path(source)
+        module = import_source(source)
+        name = module.__name__
+        loaded = LoadedModule(module, source if path is None else path)
+        # It is registered first, so that it cannot be loaded twice at the same time.
+        self._modules[name] = loaded
+        token = _loading.set((self, loaded.items))
+        try:
+            load = getattr(module, "load", None)
+            if load is None:
+                raise AttributeError(
+                    f"the module {name!r} does not have a load function"
+                )
+            await maybe_await(load(self))
+        except BaseException:
+            del self._modules[name]
+            self._clean_up(loaded)
+            raise
+        finally:
+            _loading.reset(token)
+        return module
+
+    async def unload_module(self, source: ModuleSource) -> None:
+        """|coro|
+
+        Calls the ``unload`` function of a module, if it has one, and removes everything that was
+        added to the client by its ``load`` function. The function receives the client and can be a
+        coroutine function.
+
+        Commands stay registered on Discord until the next :meth:`sync_commands`.
+
+        Parameters
+        -----------
+        source: :class:`str` | :class:`os.PathLike`
+            The name or path of the module.
+
+        Raises
+        -------
+        ValueError
+            The module is not loaded.
+        """
+        name = self._find_module(source)
+        if name is None:
+            raise ValueError(f"the module {str(source)!r} is not loaded")
+        loaded = self._modules.pop(name)
+        try:
+            unload = getattr(loaded.module, "unload", None)
+            if unload is not None:
+                await maybe_await(unload(self))
+        finally:
+            self._clean_up(loaded)
+
+    async def reload_module(self, source: ModuleSource) -> ModuleType:
+        """|coro|
+
+        Unloads a module and loads it again with the current content of its files. It stays
+        unloaded if this fails.
+
+        Parameters
+        -----------
+        source: :class:`str` | :class:`os.PathLike`
+            The name or path of the module.
+
+        Raises
+        -------
+        ValueError
+            The module is not loaded.
+
+        Returns
+        --------
+        :class:`types.ModuleType`
+            The new module.
+        """
+        name = self._find_module(source)
+        if name is None:
+            raise ValueError(f"the module {str(source)!r} is not loaded")
+        original = self._modules[name].source
+        await self.unload_module(name)
+        return await self.load_module(original)
+
+    def _clean_up(self, loaded: LoadedModule) -> None:
+        for item in reversed(loaded.items):
+            for child in item if isinstance(item, Bundle) else (item,):
+                try:
+                    self.remove(child)
+                except ValueError:
+                    # The module removed the command itself.
+                    continue
+        forget(loaded.module.__name__)
+
     @property
     def commands(self) -> CommandTree:
-        """:class:`CommandTree`: The application commands of the client."""
+        """:class:`CommandTree`: The commands of the client."""
         return self._commands
 
     def command(
@@ -277,7 +717,8 @@ class Client(_Listeners):
         description: str | None = None,
         **options: Unpack[CommandOptions],
     ) -> Callable[[CoroutineFunction], Command]:
-        """A decorator that adds a slash command. This is a shortcut for :meth:`CommandTree.command`.
+        """A decorator that adds a slash command. This is a shortcut for :func:`command` and
+        :meth:`add`.
 
         Parameters
         -----------
@@ -294,13 +735,107 @@ class Client(_Listeners):
         Callable[[CoroutineFunction], :class:`Command`]
             The decorator that creates the command.
         """
-        return self._commands.command(name, description=description, **options)
+        return added(command(name, description=description, **options), self.add)
+
+    def duet(
+        self,
+        name: str | None = None,
+        *,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[CommandOptions],
+    ) -> Callable[[CoroutineFunction], Duet]:
+        """A decorator that adds a command that can be used as a slash command and with the prefix
+        of the client. This is a shortcut for :func:`duet` and :meth:`add`.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The command's name. Defaults to the name of the callback.
+        aliases: Iterable[:class:`str`]
+            The other names that can be used with a prefix.
+        description: :class:`str` | :data:`None`
+            The command's description. Defaults to the first paragraph of the callback's
+            docstring.
+        **options: Unpack[CommandOptions]
+            The other parameters of :class:`BaseCommand`, such as ``guilds``.
+
+        Returns
+        --------
+        Callable[[CoroutineFunction], :class:`Duet`]
+            The decorator that creates the duet.
+        """
+        return added(
+            duet(name, aliases=aliases, description=description, **options), self.add
+        )
+
+    def prefix_command(
+        self,
+        name: str | None = None,
+        *,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[SharedOptions],
+    ) -> Callable[[CoroutineFunction], PrefixCommand]:
+        """A decorator that adds a command that is only used with the prefix of the client. This is
+        a shortcut for :func:`prefix_command` and :meth:`add`.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The command's name. Defaults to the name of the callback.
+        aliases: Iterable[:class:`str`]
+            The other names of the command.
+        description: :class:`str` | :data:`None`
+            The command's description. Defaults to the first paragraph of the callback's
+            docstring.
+        **options: Unpack[SharedOptions]
+            The other parameters of :class:`CommandNode`, such as ``default_member_permissions``.
+
+        Returns
+        --------
+        Callable[[CoroutineFunction], :class:`PrefixCommand`]
+            The decorator that creates the command.
+        """
+        return added(
+            prefix_command(name, aliases=aliases, description=description, **options),
+            self.add,
+        )
+
+    def create_group(
+        self, name: str, description: str = "...", **options: Unpack[CommandOptions]
+    ) -> Group:
+        """Creates a group of slash commands and adds it to the client. This is a shortcut for
+        :class:`Group` and :meth:`add`.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The group's name.
+        description: :class:`str`
+            The group's description.
+        **options: Unpack[CommandOptions]
+            The other parameters of :class:`BaseCommand`, such as ``guilds``.
+
+        Raises
+        -------
+        ValueError
+            Discord does not accept the name or description, or the name is already used.
+
+        Returns
+        --------
+        :class:`Group`
+            The created group. Commands can be added to it with :meth:`Group.command`.
+        """
+        group = Group(name, description, **options)
+        self.add(group)
+        return group
 
     def context_menu(
         self, name: str | None = None, **options: Unpack[CommandOptions]
     ) -> Callable[[CoroutineFunction], ContextMenu]:
         """A decorator that adds a context menu command. This is a shortcut for
-        :meth:`CommandTree.context_menu`.
+        :func:`context_menu` and :meth:`add`.
 
         Parameters
         -----------
@@ -314,7 +849,7 @@ class Client(_Listeners):
         Callable[[CoroutineFunction], :class:`ContextMenu`]
             The decorator that creates the command.
         """
-        return self._commands.context_menu(name, **options)
+        return added(context_menu(name, **options), self.add)
 
     async def sync_commands(
         self, *, guild: SnowflakeLike | None = None
@@ -350,13 +885,13 @@ class Client(_Listeners):
         """
         return await self._commands.sync(self.http, guild=guild)
 
-    def component_listener[F: CoroutineFunction](
+    def component_listener(
         self, custom_id: str | re.Pattern[str]
-    ) -> Callable[[F], F]:
+    ) -> Callable[[CoroutineFunction], ComponentListener]:
         """A decorator that registers a listener for component interactions.
         The coroutine receives the interaction and the component that was used. The component
         parameter must be annotated with a component class, which determines the type of component
-        the listener handles.
+        the listener handles. It can be left out to handle every type.
         Placeholders in the template, such as ``ticket_id`` in ``"ticket:close:{ticket_id}"``, are
         passed to the parameters with the same name and converted to their annotated type.
         Only the first listener that matches an interaction is called.
@@ -368,30 +903,47 @@ class Client(_Listeners):
 
         Returns
         --------
-        Callable[[F], F]
+        Callable[[CoroutineFunction], :class:`ComponentListener`]
             The decorator that registers the listener.
         """
+        return added(component_listener(custom_id), self.add)
 
-        def decorator(func: F) -> F:
-            """Registers the listener."""
-            self._component_listeners.append(ComponentListener.create(custom_id, func))
-            return func
-
-        return decorator
-
-    def remove_component_listener(self, func: Callable[..., Awaitable[Any]]) -> None:
-        """Removes a coroutine from the component listeners.
+    def remove_component_listener(
+        self, func: ComponentListener | Callable[..., Awaitable[Any]]
+    ) -> None:
+        """Removes a component listener. Nothing happens if it is not registered.
 
         Parameters
         -----------
-        func: Callable[..., Awaitable[Any]]
-            The coroutine to remove.
+        func: :class:`ComponentListener` | Callable[..., Awaitable[Any]]
+            The listener or its coroutine.
         """
         self._component_listeners = [
             listener
             for listener in self._component_listeners
-            if listener.callback is not func
+            if listener is not func and listener.callback is not func
         ]
+
+    def modal_listener(
+        self, custom_id: str | re.Pattern[str]
+    ) -> Callable[[CoroutineFunction], ModalListener]:
+        """A decorator that registers a listener for submitted modals.
+        The coroutine receives the interaction. Its other parameters receive the placeholders of
+        the template and the values of the fields with the same custom ID, which are converted to
+        the annotated type. See :func:`modal_listener` for the supported annotations.
+        Only the first listener that matches an interaction is called.
+
+        Parameters
+        -----------
+        custom_id: :class:`str` | re.Pattern[:class:`str`]
+            The template or regular expression the custom ID must match.
+
+        Returns
+        --------
+        Callable[[CoroutineFunction], :class:`ModalListener`]
+            The decorator that registers the listener.
+        """
+        return added(modal_listener(custom_id), self.add)
 
     def remove_listener(
         self, event: str, func: Callable[[Any], Awaitable[Any]]
@@ -413,32 +965,6 @@ class Client(_Listeners):
     async def _wait_for(
         self, event: str, check: Callable[[Any], bool] | None, timeout: float | None
     ) -> Any:
-        """|coro|
-
-        Waits for an event that passes the check.
-
-        Parameters
-        -----------
-        event: :class:`str`
-            The name of the event.
-        check: Callable[[Any], :class:`bool`] | :data:`None`
-            The function that decides whether an event is accepted. Every event is accepted if
-            this is :data:`None`.
-        timeout: :class:`float` | :data:`None`
-            The number of seconds to wait, or :data:`None` to wait indefinitely.
-
-        Raises
-        -------
-        ValueError
-            The event is not known.
-        TimeoutError
-            No event was accepted in time.
-
-        Returns
-        --------
-        Any
-            The data of the event.
-        """
         event = event.upper()
         if event not in EVENT_NAMES:
             raise ValueError(f"unknown event {event!r}")
@@ -469,7 +995,8 @@ class Client(_Listeners):
     async def login(self, token: str) -> None:
         """|coro|
 
-        Logs in with the given token, without connecting to the gateway.
+        Logs in with the given token, without connecting to the gateway. The ``on_setup`` listeners
+        are called afterwards, unless this was already done since the client was last closed.
 
         Parameters
         -----------
@@ -484,9 +1011,19 @@ class Client(_Listeners):
         options = {
             key: value for key, value in self._options.items() if value is not None
         }
-        gateway = GatewayClient(token, self.intents, cache=self._cache, **options)
+        gateway = GatewayClient(
+            token,
+            self.intents,
+            cache=self._cache,
+            rate_limiter=self._rate_limiter,
+            **options,
+        )
         await gateway.login()
         self._gateway = gateway
+        if not self._is_set_up:
+            for handler in tuple(self._setup_handlers):
+                await handler(self)
+            self._is_set_up = True
 
     async def connect(self) -> None:
         """|coro|
@@ -499,6 +1036,7 @@ class Client(_Listeners):
             The client is not logged in.
         """
         gateway = self.gateway
+        self._check_prefix()
         await gateway.start()
         while True:
             item = await gateway.next_event()
@@ -506,6 +1044,18 @@ class Client(_Listeners):
                 break
             name, payload, _shard = item
             self.dispatch(name, payload)
+
+    def _check_prefix(self) -> None:
+        used = {type(command) for command in self._commands.walk()}
+        if self.prefix is None:
+            if PrefixCommand in used:
+                log.warning(
+                    "prefix commands were added, but the client does not have a prefix"
+                )
+        elif not self.intents & Intents.MESSAGE_CONTENT:
+            log.warning(
+                "commands will not work with a prefix, except in direct messages and messages that mention the bot: add Intents.MESSAGE_CONTENT to the intents of the client and enable it in the developer portal"
+            )
 
     async def start(self, token: str) -> None:
         """|coro|
@@ -522,8 +1072,8 @@ class Client(_Listeners):
         HTTPException
             Logging in failed.
         """
-        await self.login(token)
         try:
+            await self.login(token)
             await self.connect()
         finally:
             await self.close()
@@ -554,8 +1104,18 @@ class Client(_Listeners):
     async def close(self) -> None:
         """|coro|
 
-        Closes the connection to Discord and cancels the running listeners.
+        Unloads every module, closes the connection to Discord and cancels the running listeners.
+        Exceptions raised while a module is unloaded are logged.
         """
+        # The connection is closed afterwards, because that can also end the event loop.
+        for name in reversed(tuple(self._modules)):
+            if name not in self._modules:
+                continue
+            try:
+                await self.unload_module(name)
+            except Exception:
+                log.exception("the module %r could not be unloaded", name)
+        self._is_set_up = False
         if self._gateway is not None:
             self._gateway.close()
         for task in list(self._tasks):
@@ -571,93 +1131,109 @@ class Client(_Listeners):
         payload: Any
             The data of the event.
         """
-        for future, check in list(self._waiters.get(event, ())):
+        for future, matches in list(self._waiters.get(event, ())):
             if future.done():
                 continue
             try:
-                if check is None or check(payload):
+                if matches is None or matches(payload):
                     future.set_result(payload)
             except Exception as error:
                 future.set_exception(error)
         for handler in self._handlers.get(event, ()):
             self._spawn(self._run_handler(event, handler, payload), f"rcrd:{event}")
-        if (
-            self._component_listeners
-            and event == "INTERACTION_CREATE"
-            and isinstance(payload, Interaction)
-        ):
-            self._dispatch_component(payload)
-        if (
-            len(self._commands)
-            and event == "INTERACTION_CREATE"
-            and isinstance(payload, Interaction)
-            and payload.command_path
-        ):
-            name = f"command:{' '.join(payload.command_path)}"
+        if event == "INTERACTION_CREATE" and isinstance(payload, Interaction):
+            self._dispatch_interaction(payload)
+        elif event == "MESSAGE_CREATE" and isinstance(payload, Message):
+            self._dispatch_message(payload)
+
+    def _dispatch_interaction(self, interaction: Interaction) -> None:
+        handler: Callable[[Interaction], Awaitable[Any]]
+        if interaction.command_path:
+            if not len(self._commands):
+                return
+            name = f"command:{' '.join(interaction.command_path)}"
+            handler = self._commands.dispatch
+        elif interaction.kind == InteractionType.MESSAGE_COMPONENT:
+            if not self._component_listeners:
+                return
+            name, handler = f"component:{interaction.custom_id}", self._run_component
+        elif interaction.kind == InteractionType.MODAL_SUBMIT:
+            if not self._modal_listeners:
+                return
+            name, handler = f"modal:{interaction.custom_id}", self._run_modal
+        else:
+            return
+        self._spawn(self._run_handler(name, handler, interaction), f"rcrd:{name}")
+
+    async def _run_component(self, interaction: Interaction) -> None:
+        data, custom_id = interaction.data, interaction.custom_id
+        if data is None or custom_id is None:
+            return
+        for listener in tuple(self._component_listeners):
+            values = listener.match(custom_id, data.component_type)
+            if values is not None:
+                return await listener.invoke(interaction, values)
+
+    async def _run_modal(self, interaction: Interaction) -> None:
+        custom_id = interaction.custom_id
+        if custom_id is None:
+            return
+        for listener in tuple(self._modal_listeners):
+            values = listener.match(custom_id)
+            if values is not None:
+                return await listener.invoke(interaction, values)
+
+    def _dispatch_message(self, message: Message) -> None:
+        prefix = self.prefix
+        if prefix is None or message.author.bot or message.webhook_id is not None:
+            return
+        # Most messages are not commands, so a task is only created if it is needed.
+        if callable(prefix) or _without_prefix(message.content, prefix) is not None:
             self._spawn(
-                self._run_handler(name, self._commands.dispatch, payload),
-                f"rcrd:{name}",
+                self._run_handler("prefix", self._run_text, message), "rcrd:prefix"
             )
 
-    def _spawn(self, coro: Coroutine[Any, Any, None], name: str) -> None:
-        """Runs a coroutine in the background and keeps track of it until it finishes.
+    async def _run_text(self, message: Message) -> None:
+        prefix = self.prefix
+        if callable(prefix):
+            result = prefix(message)
+            if isinstance(result, Awaitable):
+                result = await result
+            prefix = cast("PrefixValue", result)
+        if prefix is None:
+            return
+        text = _without_prefix(message.content, prefix)
+        if text is None:
+            return
+        command, rest, group = self._commands._search_text(text, message.guild_id)
+        if command is None:
+            # Texts such as "!!!" are not an attempt to use a command. Without text commands, the
+            # prefix is only used by the listeners of the bot.
+            if re.match(r"\w", rest) and any(
+                isinstance(item, (PrefixCommand, Duet))
+                for item in self._commands.walk()
+            ):
+                await handle_error(
+                    Context(None, message=message, client=self),
+                    UnknownCommand(rest, group),
+                    group,
+                    self._commands,
+                )
+            return
 
-        Parameters
-        -----------
-        coro: Coroutine[Any, Any, :data:`None`]
-            The coroutine to run.
-        name: :class:`str`
-            The name of the task.
-        """
+        async def run(payload: Message) -> None:
+            await command.invoke_text(self, payload, rest)
+
+        await self._run_handler(f"prefix:{command.qualified_name}", run, message)
+
+    def _spawn(self, coro: Coroutine[Any, Any, None], name: str) -> None:
         task = asyncio.create_task(coro, name=name)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    def _dispatch_component(self, interaction: Interaction) -> None:
-        """Calls the first component listener that matches an interaction.
-
-        Parameters
-        -----------
-        interaction: :class:`Interaction`
-            The interaction to dispatch.
-        """
-        data = interaction.data
-        if interaction.kind != InteractionType.MESSAGE_COMPONENT or data is None:
-            return
-        custom_id = interaction.custom_id
-        if custom_id is None:
-            return
-        listeners = tuple(self._component_listeners)
-        name = f"component:{custom_id}"
-
-        async def run(payload: Interaction) -> None:
-            """Calls the listener with the component and the converted placeholders."""
-            for listener in listeners:
-                kwargs = listener.match(custom_id, data.component_type)
-                if kwargs is not None:
-                    await listener.callback(
-                        payload, listener.component_for(payload), **kwargs
-                    )
-                    return
-
-        self._spawn(self._run_handler(name, run, interaction), f"rcrd:{name}")
-
     async def _run_handler(
         self, event: str, handler: Callable[[Any], Awaitable[Any]], payload: Any
     ) -> None:
-        """|coro|
-
-        Calls a listener and passes any exception it raises to the error handler.
-
-        Parameters
-        -----------
-        event: :class:`str`
-            The name of the event.
-        handler: Callable[[Any], Awaitable[Any]]
-            The listener to call.
-        payload: Any
-            The data of the event.
-        """
         try:
             await handler(payload)
         except asyncio.CancelledError:

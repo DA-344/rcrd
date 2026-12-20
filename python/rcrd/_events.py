@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from ._rcrd import *
 
 type Handler[T] = Callable[[T], Awaitable[Any]]
-"""A coroutine function that receives the data of an event."""
 
 type EventName = Literal[
     "READY",
@@ -96,10 +95,8 @@ type EventName = Literal[
     "RESUMED",
     "DISCONNECTED",
 ]
-"""The name of a gateway event."""
 
 EVENT_NAMES: frozenset[str] = frozenset(get_args(EventName.__value__))
-"""The names of every known gateway event."""
 
 
 class _Listeners:
@@ -655,5 +652,4 @@ class _Listeners:
         return await self._wait_for(event, check, timeout)
 
     async def _wait_for(self, event: str, check: Callable[[Any], bool] | None, timeout: float | None) -> Any:
-        """Waits for an event. This is implemented by :class:`Client`."""
         raise NotImplementedError

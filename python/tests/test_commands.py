@@ -1,5 +1,3 @@
-"""Tests of the application command framework."""
-
 import enum
 import unittest
 from typing import Annotated, Any, Literal
@@ -15,9 +13,7 @@ USER = {
     "global_name": None,
     "avatar": None,
 }
-"""The user used by the tests."""
 MEMBER = {"roles": [], "joined_at": "2024-01-01T00:00:00+00:00", "flags": 0}
-"""The member used by the tests."""
 MESSAGE = {
     "id": "10",
     "channel_id": "20",
@@ -34,25 +30,17 @@ MESSAGE = {
     "embeds": [],
     "pinned": False,
 }
-"""The message used by the tests."""
 
 type Place = rcrd.VoiceChannel | rcrd.StageChannel
-"""A union behind an alias."""
 type Mode = Annotated[Literal["soft", "hard"], commands.Option("The mode.")]
-"""A type with settings behind an alias."""
 
 
 class Color(enum.Enum):
-    """The choices used by the tests."""
-
     RED = "r"
-    """The first choice."""
     BLUE = "b"
-    """The second choice."""
 
 
 def interaction(kind: int = 2, **data: Any) -> rcrd.Interaction:
-    """Creates an interaction with the given data."""
     return rcrd.Interaction.from_dict(
         {
             "id": "1",
@@ -67,15 +55,11 @@ def interaction(kind: int = 2, **data: Any) -> rcrd.Interaction:
 
 
 def option(name: str, kind: OptionType, value: Any, **extra: Any) -> dict[str, Any]:
-    """Creates the value of an option as sent by Discord."""
     return {"name": name, "type": int(kind), "value": value, **extra}
 
 
 class SignatureTests(unittest.TestCase):
-    """Tests the conversion of callbacks to commands."""
-
     def test_options(self):
-        """Checks the options created from the parameters and the docstring."""
 
         async def ban(
             interaction,
@@ -150,7 +134,6 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(options["mode"]["description"], "The mode.")
 
     def test_invalid_callbacks(self):
-        """Checks that unsupported callbacks are rejected."""
 
         def not_async(interaction): ...
         async def no_interaction(): ...
@@ -183,7 +166,6 @@ class SignatureTests(unittest.TestCase):
                 commands.Command(valid, name=name)
 
     def test_groups(self):
-        """Checks that groups are nested and limited like on Discord."""
         admin = commands.Group(
             "admin", "Admin.", default_member_permissions=rcrd.Permissions.BAN_MEMBERS
         )
@@ -207,15 +189,11 @@ class SignatureTests(unittest.TestCase):
 
 
 class DispatchTests(unittest.IsolatedAsyncioTestCase):
-    """Tests how interactions reach their command."""
-
     def setUp(self):
-        """Creates an empty tree."""
         self.tree = commands.CommandTree()
         self.calls: list[Any] = []
 
     async def test_converts_values(self):
-        """Checks that callbacks receive converted values and defaults."""
 
         @self.tree.command()
         async def info(
@@ -246,7 +224,6 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((color, count, note), (Color.BLUE, 4, None))
 
     async def test_member_is_required(self):
-        """Checks that users outside of the guild are rejected for member options."""
 
         @self.tree.command()
         async def kick(interaction, member: rcrd.Member): ...
@@ -265,7 +242,6 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(self.calls[0], TypeError)
 
     async def test_subcommands_and_errors(self):
-        """Checks subcommands, and that errors use the closest handler."""
         group = self.tree.group("admin")
 
         @group.command()
@@ -294,7 +270,6 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.tree.get("admin fail"), fail)
 
     async def test_autocomplete(self):
-        """Checks the values suggested for an option."""
 
         @self.tree.command()
         async def roll(interaction, sides: int, label: str = ""): ...
@@ -320,7 +295,6 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
             roll.autocomplete("missing")
 
     async def test_context_menus(self):
-        """Checks context menu commands of users and messages."""
 
         @self.tree.context_menu("Show ID")
         async def show(interaction, message: rcrd.Message):
@@ -349,7 +323,6 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, [10, rcrd.User])
 
     async def test_guild_commands(self):
-        """Checks that guild and global commands are kept apart."""
 
         async def ping(interaction):
             self.calls.append("guild")
@@ -364,21 +337,79 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         await self.tree.dispatch(interaction(name="ping", guild_id="3"))
         await self.tree.dispatch(interaction(name="ping"))
         self.assertEqual(self.calls, ["guild", "global"])
-        with self.assertLogs("rcrd.commands", "WARNING"):
-            self.assertFalse(await self.tree.dispatch(interaction(name="unknown")))
+        with self.assertRaises(commands.UnknownCommand) as raised:
+            await self.tree.dispatch(interaction(name="unknown"))
+        self.assertEqual(
+            (raised.exception.name, raised.exception.group), ("unknown", None)
+        )
+        with self.assertRaises(commands.UnsyncedCommand):
+            await self.tree.dispatch(interaction(name="ping", guild_id="9"))
+
+    async def test_unsynced(self):
+
+        @self.tree.command()
+        async def roll(
+            interaction,
+            sides: Annotated[int, commands.Option(min_value=2)],
+            color: Color = Color.RED,
+            factor: float = 1,
+            label: Annotated[str, commands.Option(max_length=3)] = "",
+        ):
+            self.calls.append((sides, color, factor, label))
+
+        sides = option("sides", OptionType.INTEGER, 6)
+        for options in (
+            [],
+            [option("sides", OptionType.STRING, "6")],
+            [option("sides", OptionType.INTEGER, 1)],
+            [sides, option("old", OptionType.STRING, "x")],
+            [sides, option("color", OptionType.STRING, "gone")],
+            [sides, option("label", OptionType.STRING, "long")],
+        ):
+            with self.subTest(options), self.assertRaises(commands.UnsyncedCommand):
+                await self.tree.dispatch(interaction(name="roll", options=options))
+        self.assertEqual(self.calls, [])
+        valid = [
+            sides,
+            option("color", OptionType.STRING, "b"),
+            option("factor", OptionType.INTEGER, 2),
+            option("label", OptionType.STRING, "abc"),
+        ]
+        await self.tree.dispatch(interaction(name="roll", options=valid))
+        self.assertEqual(self.calls, [(6, Color.BLUE, 2, "abc")])
+        with self.assertRaises(commands.UnsyncedCommand):
+            await self.tree.dispatch(
+                interaction(4, name="roll", options=[{**sides, "focused": True}])
+            )
+
+        group = self.tree.group("admin")
+
+        @group.command()
+        async def kick(interaction): ...
+
+        @group.error
+        async def on_error(target, error):
+            self.calls.append((type(target), type(error), error.command))
+
+        self.calls.clear()
+        old = [{"name": "old", "type": 1, "options": []}]
+        self.assertFalse(
+            await self.tree.dispatch(interaction(name="admin", options=old))
+        )
+        expected = (rcrd.Interaction, commands.UnsyncedCommand, group)
+        self.assertEqual(self.calls, [expected])
+        # The command was a group before.
+        with self.assertRaises(commands.UnsyncedCommand) as raised:
+            await self.tree.dispatch(interaction(name="roll", options=old))
+        self.assertIs(raised.exception.command, roll)
 
     async def test_sync(self):
-        """Checks which commands are sent to Discord."""
 
         class FakeHttp:
-            """Records the commands it receives."""
-
             def __init__(self):
-                """Creates an empty recorder."""
                 self.calls = []
 
             async def sync_commands(self, payload, *, guild_id=None):
-                """Stores the names of the commands."""
                 self.calls.append((guild_id, [command["name"] for command in payload]))
                 return []
 
@@ -396,7 +427,6 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(http.calls), 3)
 
     async def test_client(self):
-        """Checks that the client passes interactions to its commands and reports their errors."""
         client = rcrd.Client(intents=0)
 
         @client.command()

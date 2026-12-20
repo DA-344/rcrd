@@ -1,5 +1,3 @@
-"""Tests of the components."""
-
 import unittest
 
 import rcrd
@@ -7,10 +5,7 @@ from rcrd import _rcrd, components
 
 
 class ComponentTests(unittest.TestCase):
-    """Tests layout components exposed by the native module."""
-
     def test_native_models_are_available_in_the_component_module(self):
-        """Checks that the component module exposes the native classes."""
         bases = (components.MessageComponent, components.ModalComponent)
         classes = [
             cls
@@ -24,7 +19,6 @@ class ComponentTests(unittest.TestCase):
                 self.assertIs(getattr(rcrd, cls.__name__), cls)
 
     def test_protocols_support_isinstance(self):
-        """Checks which objects are accepted as components and IDs."""
         emoji = rcrd.PartialEmoji(name="a", id=5)
         for component in (
             components.Button(custom_id="a", label="A"),
@@ -39,7 +33,6 @@ class ComponentTests(unittest.TestCase):
         self.assertNotIsInstance(5.0, rcrd.SnowflakeLike)
 
     def test_component_categories_and_specific_fields(self):
-        """Checks component categories and the fields exposed by specific components."""
         button = components.Button(custom_id="confirm", label="Confirm")
         input_box = components.TextInput("reason")
         text = components.TextDisplay("Shared text")
@@ -54,7 +47,6 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(text.content, "Shared text")
 
     def test_layout_preserves_known_models_and_unknown_payloads(self):
-        """Checks that layouts preserve known components and unknown payloads."""
         unknown = {"type": 255, "future": True}
         layout = components.Container.from_dict(
             {

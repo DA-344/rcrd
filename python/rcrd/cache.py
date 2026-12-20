@@ -11,7 +11,9 @@ Methods that are missing behave as if nothing was cached. Exceptions raised by a
 are reported to :func:`sys.unraisablehook` and do not stop the client.
 
 The cache also stores the ``cache_data`` of components. It is written before the method
-that sends or edits a message returns, and can be read with ``get_cached_data``.
+that sends or edits a message returns, and can be read with ``get_cached_data``. The
+``cache_data`` of a modal is stored for the user who opened it, until they open another modal
+that has data.
 """
 
 from __future__ import annotations
@@ -34,7 +36,6 @@ if TYPE_CHECKING:
 __all__ = ("BaseCache", "Cache")
 
 type _MaybeAwaitable[T] = T | Awaitable[T]
-"""A value, or an awaitable that returns one."""
 
 
 @runtime_checkable
@@ -289,22 +290,50 @@ class Cache(Protocol):
         """
         ...
 
+    def get_modal_data(self, custom_id: str, user_id: int) -> _MaybeAwaitable[Any]:
+        """Returns the data stored for the modal a user has open.
+
+        Parameters
+        -----------
+        custom_id: :class:`str`
+            The custom ID of the modal.
+        user_id: :class:`int`
+            The ID of the user.
+
+        Returns
+        --------
+        Any
+            The stored data, or :data:`None` if there is none.
+        """
+        ...
+
+    def set_modal_data(
+        self, custom_id: str, user_id: int, data: Any
+    ) -> _MaybeAwaitable[None]:
+        """Stores data for the modal a user has open.
+
+        Users can only have one open modal, so this can replace the data of their previous one.
+
+        Parameters
+        -----------
+        custom_id: :class:`str`
+            The custom ID of the modal.
+        user_id: :class:`int`
+            The ID of the user.
+        data: Any
+            The data to store.
+        """
+        ...
+
 
 class BaseCache:
     """A base class for custom caches.
 
-    Component data is stored in memory, while every other method does nothing. Subclasses
+    Component and modal data is stored in memory, while every other method does nothing. Subclasses
     can override the methods they need.
     """
 
     def _components(self) -> dict[int, dict[str, Any]]:
-        """Returns the stored component data, mapped by message ID and custom ID.
-
-        Returns
-        --------
-        dict[:class:`int`, dict[:class:`str`, Any]]
-            The stored component data.
-        """
         return self.__dict__.setdefault("_component_data", {})
 
     def get_component_data(
@@ -359,6 +388,45 @@ class BaseCache:
             components.pop(custom_id, None)
             if not components:
                 store.pop(message_id, None)
+
+    def _modals(self) -> dict[int, tuple[str, Any]]:
+        return self.__dict__.setdefault("_modal_data", {})
+
+    def get_modal_data(self, custom_id: str, user_id: int) -> _MaybeAwaitable[Any]:
+        """Returns the data stored for the modal a user has open.
+
+        Parameters
+        -----------
+        custom_id: :class:`str`
+            The custom ID of the modal.
+        user_id: :class:`int`
+            The ID of the user.
+
+        Returns
+        --------
+        Any
+            The stored data, or :data:`None` if there is none.
+        """
+        stored, data = self._modals().get(user_id, (None, None))
+        return data if stored == custom_id else None
+
+    def set_modal_data(
+        self, custom_id: str, user_id: int, data: Any
+    ) -> _MaybeAwaitable[None]:
+        """Stores data for the modal a user has open.
+
+        Users can only have one open modal, so this can replace the data of their previous one.
+
+        Parameters
+        -----------
+        custom_id: :class:`str`
+            The custom ID of the modal.
+        user_id: :class:`int`
+            The ID of the user.
+        data: Any
+            The data to store.
+        """
+        self._modals()[user_id] = (custom_id, data)
 
     def update(self, event: str, payload: Any) -> _MaybeAwaitable[None]:
         """Removes the component data of deleted messages. Other events are ignored.

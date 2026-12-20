@@ -7,13 +7,11 @@ Key Features
 ------------
 
 - Modern Pythonic API using async/await syntax.
-- Built-in support for slash commands and interactions.
+- Built-in support for interactions (slash commands, components) and events.
+  * Support for prefixed commands and duet commands (slash + prefix).
+- Bundles and modules to split a bot into several files, which can be reloaded while it is running.
+- Wide range of configuration options for caching, rate limits, and more.
 - High performance due to Rust's speed and efficiency.
-
-Todos
------
-
-- [ ] Improve modal handling interfaces.
 
 Installing
 ----------
@@ -51,3 +49,13 @@ Quick Example
     client.run("token")
 
 More examples may be found in the `examples <https://github.com/DA-344/rcrd/tree/main/examples>`_ directory.
+
+Documentation
+-------------
+
+The documentation is in the ``docs`` directory. It is built from the source files and the type stubs.
+
+.. code:: sh
+
+    python -m pip install --group docs
+    python -m sphinx -b html -W docs docs/_build/html

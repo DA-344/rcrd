@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-import inspect
-import typing
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, TypedDict, Unpack
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypedDict, Unpack
 
 from .._rcrd import Member, Message, User
-from .._typing import CoroutineFunction
+from .._typing import (
+    Bindable,
+    CoroutineFunction,
+    added,
+    bind_callback,
+    callback_parameters,
+    check_callback,
+)
 from ..enums import (
     ApplicationCommandOptionType,
     ApplicationCommandType,
@@ -16,6 +22,9 @@ from ..enums import (
     InteractionContextType,
     Permissions,
 )
+from .context import Context
+from .errors import UnsyncedCommand
+from .hooks import Hook, HookHolder, run_command
 from .options import (
     MAX_CHOICES,
     AutocompleteCallback,
@@ -29,23 +38,23 @@ from .options import (
 )
 
 if TYPE_CHECKING:
-    from .._rcrd import Interaction
+    from .._rcrd import Interaction, InteractionData
+    from ..bundles import Bundle
     from ..protocols import SnowflakeLike
+    from .prefixed import Duet, PrefixCommand
+    from .tree import CommandTree
 
-__all__ = ("Command", "ContextMenu", "Group")
+__all__ = ("Command", "ContextMenu", "Group", "command", "context_menu")
 
 type CommandCallback = CoroutineFunction
-"""A coroutine function that handles a command. It receives the interaction and the values of the options."""
 
-type ErrorCallback = Callable[[Interaction, Exception], Awaitable[Any]]
-"""A coroutine function that handles the exceptions of a command. It receives the interaction and the exception."""
+type ErrorCallback = Callable[..., Awaitable[Any]]
 
 MAX_OPTIONS = 25
-"""The number of options a command can have, and of commands in a group."""
 
 
-class CommandOptions(TypedDict, total=False):
-    """The settings shared by every type of command. They are described in :class:`BaseCommand`."""
+class SharedOptions(TypedDict, total=False):
+    """The settings shared by slash commands and prefix commands. They are described in :class:`CommandNode`."""
 
     guilds: Iterable[SnowflakeLike] | None
     """The guilds the command is registered to."""
@@ -55,6 +64,11 @@ class CommandOptions(TypedDict, total=False):
     """Whether the command can only be used in age-restricted channels."""
     contexts: Sequence[InteractionContextType] | None
     """The contexts in which the command can be used."""
+
+
+class CommandOptions(SharedOptions, total=False):
+    """The settings shared by every type of command. They are described in :class:`BaseCommand`."""
+
     integration_types: Sequence[ApplicationIntegrationType] | None
     """The installation types the command is available for."""
     name_localizations: Mapping[str, str] | None
@@ -63,75 +77,206 @@ class CommandOptions(TypedDict, total=False):
     """The translations of the description."""
 
 
-def _check_callback(callback: Any) -> str:
-    """Checks that a callback is a coroutine function.
+def create_parameters(
+    callback: CommandCallback, documented: Mapping[str, str]
+) -> dict[str, CommandParameter]:
+    callback_name = getattr(callback, "__name__", repr(callback))
+    parameters: dict[str, CommandParameter] = {}
+    for parameter, annotation in callback_parameters(callback):
+        try:
+            option = CommandParameter.create(
+                parameter, annotation, documented.get(parameter.name, "")
+            )
+        except (TypeError, ValueError) as error:
+            raise type(error)(
+                f"{callback_name}, parameter {parameter.name!r}: {error}"
+            ) from error
+        if option.name in parameters:
+            raise ValueError(f"{callback_name} has two options called {option.name!r}")
+        parameters[option.name] = option
+    if len(parameters) > MAX_OPTIONS:
+        raise ValueError(f"{callback_name} has more than {MAX_OPTIONS} options")
+    return parameters
+
+
+def _snowflake(value: SnowflakeLike) -> int:
+    return int(value) if isinstance(value, (int, str)) else value.id
+
+
+class CommandNode(Bindable, HookHolder):
+    """The base class of every command and group.
+
+    Commands can be navigated like paths:
+
+    .. code-block:: python3
+
+        ban = client.commands / "mod" / "users" / "ban"
+        ban.parent          # <Group name='mod users'>
+        ban.parents         # (<Group name='mod users'>, <Group name='mod'>)
+        ban.root            # <Group name='mod'>
+        ban.parts           # ('mod', 'users', 'ban')
+        ban.qualified_name  # 'mod users ban'
 
     Parameters
     -----------
-    callback: Any
-        The callback to check.
-
-    Raises
-    -------
-    TypeError
-        The callback is not a coroutine function.
-
-    Returns
-    --------
-    :class:`str`
-        The name of the callback.
+    name: :class:`str`
+        The command's name.
+    guilds: Iterable[:class:`SnowflakeLike`] | :data:`None`
+        The guilds the command can be used in.
+    default_member_permissions: :class:`Permissions` | :class:`int` | :data:`None`
+        The permissions a member needs to use the command.
+    nsfw: :class:`bool`
+        Whether the command can only be used in age-restricted channels.
+    contexts: Sequence[:class:`InteractionContextType`] | :data:`None`
+        The contexts in which the command can be used.
     """
-    name = getattr(callback, "__name__", repr(callback))
-    if not inspect.iscoroutinefunction(callback):
-        raise TypeError(f"{name} must be an async function")
-    return name
 
+    _uses_context: ClassVar[bool] = False
+    description: str
+    """The command's description."""
+    parameters: Mapping[str, CommandParameter] = MappingProxyType({})
+    """The options of the command, mapped by name. Groups and context menu commands do not have any."""
 
-def _parameters(callback: Any) -> list[tuple[inspect.Parameter, Any]]:
-    """Returns the parameters of a callback after the interaction, with their annotations.
-
-    Parameters
-    -----------
-    callback: Any
-        The callback of the command.
-
-    Raises
-    -------
-    TypeError
-        The callback does not accept the interaction.
-
-    Returns
-    --------
-    list[tuple[:class:`inspect.Parameter`, Any]]
-        The parameters and their evaluated annotations.
-    """
-    parameters = list(inspect.signature(callback).parameters.values())
-    if not parameters or parameters[0].kind not in (
-        inspect.Parameter.POSITIONAL_ONLY,
-        inspect.Parameter.POSITIONAL_OR_KEYWORD,
-    ):
-        raise TypeError(
-            f"{callback.__name__} must accept the interaction as its first parameter"
+    def __init__(
+        self,
+        name: str,
+        *,
+        guilds: Iterable[SnowflakeLike] | None = None,
+        default_member_permissions: Permissions | int | None = None,
+        nsfw: bool = False,
+        contexts: Sequence[InteractionContextType] | None = None,
+    ) -> None:
+        """Creates a node without a group."""
+        self.name = name
+        """:class:`str`: The command's name."""
+        self.guild_ids: frozenset[int] = frozenset(
+            _snowflake(guild) for guild in guilds or ()
         )
-    # Only the options are evaluated, so the interaction can be imported for type checking only.
-    function = inspect.unwrap(getattr(callback, "__func__", callback))
-    annotations = {
-        name: value
-        for name, value in function.__annotations__.items()
-        if name in {p.name for p in parameters[1:]}
-    }
-    holder = type("Options", (), {"__annotations__": annotations})
-    hints = typing.get_type_hints(
-        holder, globalns=function.__globals__, localns={}, include_extras=True
-    )
-    return [
-        (parameter, hints.get(parameter.name, inspect.Parameter.empty))
-        for parameter in parameters[1:]
-    ]
+        """frozenset[:class:`int`]: The IDs of the guilds the command can be used in. The command is global if this is empty."""
+        self.default_member_permissions = default_member_permissions
+        """:class:`Permissions` | :class:`int` | :data:`None`: The permissions a member needs to use the command."""
+        self.nsfw = nsfw
+        """:class:`bool`: Whether the command can only be used in age-restricted channels."""
+        self.contexts = contexts
+        """Sequence[:class:`InteractionContextType`] | :data:`None`: The contexts in which the command can be used."""
+        self.parent: Group | None = None
+        """:class:`Group` | :data:`None`: The group the command belongs to."""
+        self.bundle: Bundle | None = None
+        """:class:`Bundle` | :data:`None`: The bundle the command was defined in."""
+        self._hooks: list[Hook] = []
+        self._error_handler: ErrorCallback | None = None
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} name={self.qualified_name!r}>"
+
+    def error[F: CoroutineFunction](self, func: F) -> F:
+        """A decorator that registers the error handler of the command.
+
+        The coroutine receives the same object as the callback of the command, which is an
+        :class:`Interaction` or :class:`Context`, and the exception. The error handler of a group
+        is also used by its commands, unless they have their own. See :func:`error_handler` for the
+        order of the handlers. Exceptions are raised if there is none.
+
+        Parameters
+        -----------
+        func: F
+            The coroutine to register.
+
+        Raises
+        -------
+        TypeError
+            The function is not a coroutine.
+
+        Returns
+        --------
+        F
+            The coroutine that was registered.
+        """
+        check_callback(func)
+        self._error_handler = func
+        return func
+
+    def __truediv__(self, name: str) -> CommandNode:
+        """Returns the command with the given name below this one.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name, or several names separated by spaces.
+
+        Raises
+        -------
+        KeyError
+            The command does not exist.
+
+        Returns
+        --------
+        :class:`CommandNode`
+            The command.
+        """
+        found = self.find(name.split())
+        if found is None:
+            raise KeyError(f"{self.qualified_name} {name}")
+        return found
+
+    @property
+    def parents(self) -> tuple[Group, ...]:
+        """tuple[:class:`Group`, ...]: The groups the command belongs to, starting with the closest one."""
+        parents: list[Group] = []
+        current = self.parent
+        while current is not None:
+            parents.append(current)
+            current = current.parent
+        return tuple(parents)
+
+    @property
+    def root(self) -> CommandNode:
+        """:class:`CommandNode`: The outermost group, or the command itself if it does not have one."""
+        return self if self.parent is None else self.parent.root
+
+    @property
+    def parts(self) -> tuple[str, ...]:
+        """tuple[:class:`str`, ...]: The names of the groups, followed by the command's name."""
+        return (*(group.name for group in reversed(self.parents)), self.name)
+
+    @property
+    def qualified_name(self) -> str:
+        """:class:`str`: The command's name, with the names of its groups."""
+        return " ".join(self.parts)
+
+    @property
+    def usage(self) -> str:
+        """:class:`str`: The command's name and options, such as ``ban <member> [reason]``."""
+        options = (
+            f"<{option.name}>" if option.required else f"[{option.name}]"
+            for option in self.parameters.values()
+        )
+        return " ".join((self.qualified_name, *options))
+
+    def find(self, path: Sequence[str]) -> CommandNode | None:
+        """Returns the command with the given path below this one.
+
+        Parameters
+        -----------
+        path: Sequence[:class:`str`]
+            The names of the group and subcommand. The command itself is returned if this is empty.
+
+        Returns
+        --------
+        :class:`CommandNode` | :data:`None`
+            The command, if it exists.
+        """
+        return None if path else self
+
+    def _bind(self, instance: Any, bound: dict[int, Any]) -> Self:
+        result = super()._bind(instance, bound)
+        result.parent, result.bundle = None, instance
+        result._hooks = [hook._bind(instance, bound) for hook in self._hooks]
+        return result
 
 
-class BaseCommand:
-    """The base class of commands and groups.
+class BaseCommand(CommandNode):
+    """The base class of application commands and groups.
 
     Parameters
     -----------
@@ -172,85 +317,24 @@ class BaseCommand:
         description_localizations: Mapping[str, str] | None = None,
     ) -> None:
         """Creates a command. The parameters are described in the class."""
-        self.name = name
-        """:class:`str`: The command's name."""
+        CommandNode.__init__(
+            self,
+            name,
+            guilds=guilds,
+            default_member_permissions=default_member_permissions,
+            nsfw=nsfw,
+            contexts=contexts,
+        )
         self.description = description
         """:class:`str`: The command's description."""
-        self.guild_ids: frozenset[int] = frozenset(
-            _snowflake(guild) for guild in guilds or ()
-        )
-        """frozenset[:class:`int`]: The IDs of the guilds the command is registered to. The command is global if this is empty."""
-        self.default_member_permissions = default_member_permissions
-        """:class:`Permissions` | :class:`int` | :data:`None`: The permissions a member needs to use the command."""
-        self.nsfw = nsfw
-        """:class:`bool`: Whether the command can only be used in age-restricted channels."""
-        self.contexts = contexts
-        """Sequence[:class:`InteractionContextType`] | :data:`None`: The contexts in which the command can be used."""
         self.integration_types = integration_types
         """Sequence[:class:`ApplicationIntegrationType`] | :data:`None`: The installation types the command is available for."""
         self.name_localizations = name_localizations
         """Mapping[:class:`str`, :class:`str`] | :data:`None`: The translations of the name."""
         self.description_localizations = description_localizations
         """Mapping[:class:`str`, :class:`str`] | :data:`None`: The translations of the description."""
-        self.parent: Group | None = None
-        """:class:`Group` | :data:`None`: The group the command belongs to."""
-        self._error_handler: ErrorCallback | None = None
-
-    def __repr__(self) -> str:
-        """Returns the representation of the command."""
-        return f"<{type(self).__name__} name={self.qualified_name!r}>"
-
-    @property
-    def qualified_name(self) -> str:
-        """:class:`str`: The command's name, with the names of its groups."""
-        return (
-            self.name
-            if self.parent is None
-            else f"{self.parent.qualified_name} {self.name}"
-        )
-
-    def error[F: CoroutineFunction](self, func: F) -> F:
-        """A decorator that registers the error handler of the command.
-
-        The coroutine receives the interaction and the exception. The error handler of a group is
-        also used by its commands, unless they have their own.
-
-        Parameters
-        -----------
-        func: F
-            The coroutine to register.
-
-        Raises
-        -------
-        TypeError
-            The function is not a coroutine.
-
-        Returns
-        --------
-        F
-            The coroutine that was registered.
-        """
-        _check_callback(func)
-        self._error_handler = func
-        return func
-
-    def find(self, path: Sequence[str]) -> BaseCommand | None:
-        """Returns the command with the given path below this one.
-
-        Parameters
-        -----------
-        path: Sequence[:class:`str`]
-            The names of the group and subcommand. The command itself is returned if this is empty.
-
-        Returns
-        --------
-        :class:`BaseCommand` | :data:`None`
-            The command, if it exists.
-        """
-        return None if path else self
 
     def _options(self) -> list[dict[str, Any]]:
-        """Returns the options of the command in Discord's format."""
         return []
 
     def to_dict(self) -> dict[str, Any]:
@@ -285,18 +369,6 @@ class BaseCommand:
         return {key: value for key, value in data.items() if value is not None}
 
     def _to_option(self, kind: ApplicationCommandOptionType) -> dict[str, Any]:
-        """Converts the command to the option that represents it inside a group.
-
-        Parameters
-        -----------
-        kind: :class:`ApplicationCommandOptionType`
-            The type of the option.
-
-        Returns
-        --------
-        dict[:class:`str`, Any]
-            The data of the option.
-        """
         keys = (
             "name",
             "description",
@@ -308,20 +380,15 @@ class BaseCommand:
         return {"type": int(kind), **{key: data[key] for key in keys if key in data}}
 
 
-def _snowflake(value: SnowflakeLike) -> int:
-    """Returns the ID of an object.
-
-    Parameters
-    -----------
-    value: :class:`SnowflakeLike`
-        The ID or the object.
-
-    Returns
-    --------
-    :class:`int`
-        The ID.
-    """
-    return int(value) if isinstance(value, (int, str)) else value.id
+def _leaf_options(data: InteractionData) -> dict[str, dict[str, Any]]:
+    kinds = ApplicationCommandOptionType
+    options = data.options
+    while options and options[0]["type"] in (
+        kinds.SUB_COMMAND,
+        kinds.SUB_COMMAND_GROUP,
+    ):
+        options = options[0].get("options") or []
+    return {option["name"]: option for option in options}
 
 
 class Command(BaseCommand):
@@ -367,7 +434,7 @@ class Command(BaseCommand):
         **options: Unpack[CommandOptions],
     ) -> None:
         """Creates a command and converts the parameters of the callback to options."""
-        callback_name = _check_callback(callback)
+        callback_name = check_callback(callback)
         summary, documented = parse_docstring(callback)
         super().__init__(
             check_name(name or callback_name),
@@ -376,28 +443,13 @@ class Command(BaseCommand):
         )
         self.callback = callback
         """Callable[..., Awaitable[Any]]: The coroutine that is called when the command is used."""
-        self.parameters: dict[str, CommandParameter] = {}
+        self.parameters = create_parameters(callback, documented)
         """dict[:class:`str`, :class:`CommandParameter`]: The options of the command, mapped by name."""
         self._autocompleters: dict[str, AutocompleteCallback] = {}
 
-        for parameter, annotation in _parameters(callback):
-            try:
-                option = CommandParameter.create(
-                    parameter, annotation, documented.get(parameter.name, "")
-                )
-            except (TypeError, ValueError) as error:
-                raise type(error)(
-                    f"{callback_name}, parameter {parameter.name!r}: {error}"
-                ) from error
-            if option.name in self.parameters:
-                raise ValueError(
-                    f"{callback_name} has two options called {option.name!r}"
-                )
-            self.parameters[option.name] = option
+        for option in self.parameters.values():
             if option.settings.autocomplete is not None:
                 self.autocomplete(option.name)(option.settings.autocomplete)
-        if len(self.parameters) > MAX_OPTIONS:
-            raise ValueError(f"{callback_name} has more than {MAX_OPTIONS} options")
 
     def autocomplete[F: CoroutineFunction](self, option: str) -> Callable[[F], F]:
         """A decorator that registers the coroutine that suggests values for an option.
@@ -436,15 +488,13 @@ class Command(BaseCommand):
         found.check_autocomplete()
 
         def decorator(func: F) -> F:
-            """Registers the coroutine."""
-            _check_callback(func)
+            check_callback(func)
             self._autocompleters[found.name] = func
             return func
 
         return decorator
 
     def _options(self) -> list[dict[str, Any]]:
-        """Returns the options of the command in Discord's format."""
         # Discord requires the required options to come first.
         parameters = sorted(
             self.parameters.values(), key=lambda parameter: not parameter.required
@@ -454,22 +504,57 @@ class Command(BaseCommand):
             for parameter in parameters
         ]
 
+    def _values(self, interaction: Interaction) -> dict[str, Any]:
+        given = {} if interaction.data is None else _leaf_options(interaction.data)
+        for name, option in given.items():
+            parameter = self.parameters.get(name)
+            reason = (
+                f"the option {name!r} does not exist"
+                if parameter is None
+                else parameter.mismatch(option["type"], option.get("value"))
+            )
+            if reason is not None:
+                raise UnsyncedCommand(self, reason)
+        for parameter in self.parameters.values():
+            if parameter.required and parameter.name not in given:
+                raise UnsyncedCommand(
+                    self, f"the option {parameter.name!r} is required but missing"
+                )
+        options = interaction.command_options
+        return {
+            parameter.parameter: parameter.value(options)
+            for parameter in self.parameters.values()
+        }
+
+    def _bind(self, instance: Any, bound: dict[int, Any]) -> Self:
+        result = super()._bind(instance, bound)
+        result._autocompleters = {
+            name: bind_callback(callback, instance)
+            for name, callback in self._autocompleters.items()
+        }
+        return result
+
+    async def _invoke(self, context: Context, tree: CommandTree | None) -> None:
+        interaction = context._used_interaction
+        await run_command(
+            context,
+            tree,
+            lambda: self._values(interaction),
+            lambda values: self.callback(interaction, **values),
+        )
+
     async def invoke(self, interaction: Interaction) -> None:
         """|coro|
 
-        Calls the callback with the values in an interaction.
+        Calls the command with the values in an interaction. The checks and hooks of the client
+        are not called.
 
         Parameters
         -----------
         interaction: :class:`Interaction`
             The interaction created by the command.
         """
-        options = interaction.command_options
-        values = {
-            parameter.parameter: parameter.value(options)
-            for parameter in self.parameters.values()
-        }
-        await self.callback(interaction, **values)
+        await self._invoke(Context(self, interaction=interaction), None)
 
     async def suggest(self, interaction: Interaction) -> list[Choice]:
         """|coro|
@@ -481,15 +566,24 @@ class Command(BaseCommand):
         interaction: :class:`Interaction`
             The autocomplete interaction.
 
+        Raises
+        -------
+        UnsyncedCommand
+            Values are not suggested for the option.
+
         Returns
         --------
         list[:class:`Choice`]
             The suggested choices, up to 25.
         """
         focused = interaction.focused_option
-        callback = None if focused is None else self._autocompleters.get(focused[0])
-        if focused is None or callback is None:
+        if focused is None:
             return []
+        callback = self._autocompleters.get(focused[0])
+        if callback is None:
+            raise UnsyncedCommand(
+                self, f"the option {focused[0]!r} does not have autocomplete"
+            )
         return [Choice.of(value) for value in await callback(interaction, focused[1])][
             :MAX_CHOICES
         ]
@@ -528,18 +622,19 @@ class ContextMenu(BaseCommand):
         **options: Unpack[CommandOptions],
     ) -> None:
         """Creates a command and determines its type from the callback."""
-        callback_name = _check_callback(callback)
+        callback_name = check_callback(callback)
         name = name or callback_name
         if not 1 <= len(name) <= 32:
             raise ValueError(f"names must have 1 to 32 characters, got {name!r}")
         super().__init__(name, "", **options)
         self.callback = callback
         """Callable[..., Awaitable[Any]]: The coroutine that is called when the command is used."""
-        parameters = _parameters(callback)
+        parameters = callback_parameters(callback)
         if len(parameters) != 1:
             raise TypeError(
                 f"{callback_name} must accept the interaction and the user or message"
             )
+        self._target_name = parameters[0][0].name
         self._classes = set(_unwrap(parameters[0][1])[0])
         if self._classes == {Message}:
             self.type = ApplicationCommandType.MESSAGE
@@ -550,33 +645,44 @@ class ContextMenu(BaseCommand):
                 f"{callback_name}: the second parameter must be annotated with User, Member or Message"
             )
 
+    async def _invoke(self, context: Context, tree: CommandTree | None) -> None:
+        interaction = context._used_interaction
+
+        def arguments() -> dict[str, Any]:
+            target: Any = interaction.target
+            if isinstance(target, Member) and Member not in self._classes:
+                target = target.user
+            elif isinstance(target, User) and User not in self._classes:
+                raise TypeError(f"the user {target.id} is not a member of the guild")
+            return {self._target_name: target}
+
+        await run_command(
+            context,
+            tree,
+            arguments,
+            lambda values: self.callback(interaction, *values.values()),
+        )
+
     async def invoke(self, interaction: Interaction) -> None:
         """|coro|
 
-        Calls the callback with the target of an interaction.
+        Calls the command with the target of an interaction. The checks and hooks of the client
+        are not called.
 
         Parameters
         -----------
         interaction: :class:`Interaction`
             The interaction created by the command.
-
-        Raises
-        -------
-        TypeError
-            The callback requires a member, but the user is not in the guild.
         """
-        target: Any = interaction.target
-        if isinstance(target, Member) and Member not in self._classes:
-            target = target.user
-        elif isinstance(target, User) and User not in self._classes:
-            raise TypeError(f"the user {target.id} is not a member of the guild")
-        await self.callback(interaction, target)
+        await self._invoke(Context(self, interaction=interaction), None)
 
 
 class Group(BaseCommand):
     """Represents a group of slash commands. The group itself cannot be used.
 
-    Groups can contain other groups, which can only contain commands.
+    Groups can contain other groups, which can only contain commands. Duets and prefix commands in
+    a group are used with its name, such as ``!admin kick``. A group that only has prefix commands is
+    not registered on Discord.
 
     .. code-block:: python3
 
@@ -588,7 +694,9 @@ class Group(BaseCommand):
             await member.kick()
             await interaction.respond("Done.", ephemeral=True)
 
-        client.commands.add(admin)
+        client.add(admin)
+
+    :meth:`Client.create_group` creates a group and adds it to the client.
 
     Parameters
     -----------
@@ -610,15 +718,15 @@ class Group(BaseCommand):
     ) -> None:
         """Creates a group without commands."""
         super().__init__(check_name(name), check_description(description), **options)
-        self.commands: dict[str, Command | Group] = {}
-        """dict[:class:`str`, :class:`Command` | :class:`Group`]: The commands in the group, mapped by name."""
+        self.commands: dict[str, Command | Group | PrefixCommand] = {}
+        """dict[:class:`str`, :class:`Command` | :class:`Group` | :class:`PrefixCommand`]: The commands in the group, mapped by name."""
 
-    def add(self, command: Command | Group) -> None:
+    def add(self, command: Command | Group | PrefixCommand) -> None:
         """Adds a command or another group.
 
         Parameters
         -----------
-        command: :class:`Command` | :class:`Group`
+        command: :class:`Command` | :class:`Group` | :class:`PrefixCommand`
             The command to add.
 
         Raises
@@ -629,7 +737,9 @@ class Group(BaseCommand):
             The name is already used, the command belongs to another group, or the groups are
             nested too deeply.
         """
-        if not isinstance(command, (Command, Group)):
+        from .prefixed import PrefixCommand
+
+        if not isinstance(command, (Command, Group, PrefixCommand)):
             raise TypeError(f"{command!r} cannot be added to a group")
         if command.parent is not None:
             raise ValueError(f"{command.name!r} already belongs to a group")
@@ -642,7 +752,12 @@ class Group(BaseCommand):
         )
         if isinstance(command, Group) and (self.parent is not None or nested):
             raise ValueError("groups can only be nested once")
-        if len(self.commands) >= MAX_OPTIONS:
+        registered = [
+            child
+            for child in self.commands.values()
+            if not isinstance(child, PrefixCommand)
+        ]
+        if len(registered) >= MAX_OPTIONS and not isinstance(command, PrefixCommand):
             raise ValueError(
                 f"{self.qualified_name!r} already has {MAX_OPTIONS} commands"
             )
@@ -677,19 +792,90 @@ class Group(BaseCommand):
             The decorator that creates the command.
         """
 
-        def decorator(callback: CommandCallback) -> Command:
-            """Creates the command and adds it to the group."""
-            command = Command(
-                callback,
-                name=name,
-                description=description,
-                name_localizations=name_localizations,
-                description_localizations=description_localizations,
-            )
-            self.add(command)
-            return command
+        create = command(
+            name,
+            description=description,
+            name_localizations=name_localizations,
+            description_localizations=description_localizations,
+        )
+        return added(create, self.add)
 
-        return decorator
+    def duet(
+        self,
+        name: str | None = None,
+        *,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        name_localizations: Mapping[str, str] | None = None,
+        description_localizations: Mapping[str, str] | None = None,
+    ) -> Callable[[CommandCallback], Duet]:
+        """A decorator that adds a duet to the group. With a prefix, it is used with the names of
+        its groups, such as ``!admin kick``.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The command's name. Defaults to the name of the callback.
+        aliases: Iterable[:class:`str`]
+            The other names that can be used with a prefix.
+        description: :class:`str` | :data:`None`
+            The command's description. Defaults to the first paragraph of the callback's
+            docstring.
+        name_localizations: Mapping[:class:`str`, :class:`str`] | :data:`None`
+            The translations of the name, mapped by :class:`Locale`.
+        description_localizations: Mapping[:class:`str`, :class:`str`] | :data:`None`
+            The translations of the description, mapped by :class:`Locale`.
+
+        Returns
+        --------
+        Callable[[CommandCallback], :class:`Duet`]
+            The decorator that creates the duet.
+        """
+        from .prefixed import duet
+
+        create = duet(
+            name,
+            aliases=aliases,
+            description=description,
+            name_localizations=name_localizations,
+            description_localizations=description_localizations,
+        )
+        return added(create, self.add)
+
+    def prefix_command(
+        self,
+        name: str | None = None,
+        *,
+        aliases: Iterable[str] = (),
+        description: str | None = None,
+        **options: Unpack[SharedOptions],
+    ) -> Callable[[CommandCallback], PrefixCommand]:
+        """A decorator that adds a command to the group that can only be used with a prefix, such as
+        ``!admin kick``.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The command's name. Defaults to the name of the callback.
+        aliases: Iterable[:class:`str`]
+            The other names of the command.
+        description: :class:`str` | :data:`None`
+            The command's description. Defaults to the first paragraph of the callback's
+            docstring.
+        **options: Unpack[SharedOptions]
+            The other parameters of :class:`CommandNode`, such as ``guilds``.
+
+        Returns
+        --------
+        Callable[[CommandCallback], :class:`PrefixCommand`]
+            The decorator that creates the command.
+        """
+        from .prefixed import prefix_command
+
+        create = prefix_command(
+            name, aliases=aliases, description=description, **options
+        )
+        return added(create, self.add)
 
     def group(self, name: str, description: str = "...") -> Group:
         """Creates a group and adds it to this one.
@@ -710,7 +896,7 @@ class Group(BaseCommand):
         self.add(group)
         return group
 
-    def find(self, path: Sequence[str]) -> BaseCommand | None:
+    def find(self, path: Sequence[str]) -> CommandNode | None:
         """Returns the command with the given path below this one.
 
         Parameters
@@ -720,7 +906,7 @@ class Group(BaseCommand):
 
         Returns
         --------
-        :class:`BaseCommand` | :data:`None`
+        :class:`CommandNode` | :data:`None`
             The command, if it exists.
         """
         if not path:
@@ -729,17 +915,91 @@ class Group(BaseCommand):
         return None if child is None else child.find(path[1:])
 
     def _options(self) -> list[dict[str, Any]]:
-        """Returns the commands in the group as options in Discord's format."""
         kinds = ApplicationCommandOptionType
-        return [
-            child._to_option(
-                kinds.SUB_COMMAND_GROUP
-                if isinstance(child, Group)
-                else kinds.SUB_COMMAND
-            )
-            for child in self.commands.values()
-        ]
+        options = []
+        for child in self.commands.values():
+            if isinstance(child, Command):
+                options.append(child._to_option(kinds.SUB_COMMAND))
+            elif isinstance(child, Group) and child._has_slash_commands:
+                options.append(child._to_option(kinds.SUB_COMMAND_GROUP))
+        return options
+
+    @property
+    def _has_slash_commands(self) -> bool:
+        return any(isinstance(command, Command) for command in self.walk())
+
+    def walk(self) -> Iterator[CommandNode]:
+        """Returns an iterator over every command and group below this one.
+
+        Returns
+        --------
+        Iterator[:class:`CommandNode`]
+            The commands and groups. Groups are followed by their commands.
+        """
+        for command in tuple(self.commands.values()):
+            yield command
+            if isinstance(command, Group):
+                yield from command.walk()
+
+    def _bind(self, instance: Any, bound: dict[int, Any]) -> Self:
+        result = super()._bind(instance, bound)
+        result.commands = {}
+        for name, command in self.commands.items():
+            child = command._bind(instance, bound)
+            child.parent = result
+            result.commands[name] = child
+        return result
 
 
 type AnyCommand = Command | ContextMenu | Group
-"""Any command that can be added to a :class:`CommandTree`."""
+
+
+def command(
+    name: str | None = None,
+    *,
+    description: str | None = None,
+    **options: Unpack[CommandOptions],
+) -> Callable[[CommandCallback], Command]:
+    """A decorator that creates a slash command without adding it to a client.
+
+    The command has to be added with :meth:`Client.add`. :meth:`Client.command` does both.
+
+    Parameters
+    -----------
+    name: :class:`str` | :data:`None`
+        The command's name. Defaults to the name of the callback.
+    description: :class:`str` | :data:`None`
+        The command's description. Defaults to the first paragraph of the callback's docstring.
+    **options: Unpack[CommandOptions]
+        The other parameters of :class:`BaseCommand`, such as ``guilds``.
+
+    Returns
+    --------
+    Callable[[CommandCallback], :class:`Command`]
+        The decorator that creates the command.
+    """
+    return lambda callback: Command(
+        callback, name=name, description=description, **options
+    )
+
+
+def context_menu(
+    name: str | None = None, **options: Unpack[CommandOptions]
+) -> Callable[[CommandCallback], ContextMenu]:
+    """A decorator that creates a context menu command without adding it to a client.
+
+    The command has to be added with :meth:`Client.add`. :meth:`Client.context_menu` does both.
+
+    Parameters
+    -----------
+    name: :class:`str` | :data:`None`
+        The command's name. Defaults to the name of the callback.
+    **options: Unpack[CommandOptions]
+        The other parameters of :class:`BaseCommand`, such as ``guilds``.
+
+    Returns
+    --------
+    Callable[[CommandCallback], :class:`ContextMenu`]
+        The decorator that creates the command.
+    """
+    return lambda callback: ContextMenu(callback, name=name, **options)
