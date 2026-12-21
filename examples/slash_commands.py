@@ -49,7 +49,7 @@ async def roll(
         int, commands.Option("The number of sides.", min_value=2, max_value=100)
     ] = 6,
 ) -> None:
-    """Rolls a die."""
+    """Rolls a dice."""
     await interaction.respond(f"🎲 {random.randint(1, sides)}")
 
 
