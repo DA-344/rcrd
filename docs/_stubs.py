@@ -15,6 +15,8 @@ from importlib.util import spec_from_file_location
 from pathlib import Path
 from types import CodeType
 
+from packaging.version import Version
+
 PACKAGE = Path(__file__).resolve().parent.parent / "python"
 
 FILES = {
@@ -59,10 +61,12 @@ class _StubFinder(MetaPathFinder):
 def _use_cargo_version() -> None:
     """Makes the version available although the package is not installed."""
     cargo = tomllib.loads((PACKAGE.parent / "Cargo.toml").read_text(encoding="utf-8"))
+    # Python versions are written differently: 0.2.0-alpha is 0.2.0a0.
+    current = str(Version(cargo["package"]["version"]))
     installed = metadata.version
 
     def version(name: str) -> str:
-        return cargo["package"]["version"] if name == "rcrd" else installed(name)
+        return current if name == "rcrd" else installed(name)
 
     metadata.version = version
 
