@@ -16,7 +16,6 @@ Added
 - Components and modals.
 - Bundles and modules, which can be reloaded while the bot is running.
 - A configurable cache and configurable rate limits.
-- Audit logs, scheduled events and monetization.
 - ``rcrd.__version__`` and ``rcrd.version_info``.
 
 Changed
