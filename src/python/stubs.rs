@@ -388,6 +388,9 @@ class ClientException(DiscordException):
         let _ = writeln!(out, "\nclass {}{bases}:", class.name);
         for (field, rust, doc) in class.fields {
             let field = field.trim_start_matches("r#");
+            if model::is_hidden(field) {
+                continue;
+            }
             let annotation = if class.name == "Channel" && field == "kind" {
                 "ChannelType | int".into()
             } else {

@@ -21,7 +21,8 @@ pub struct User {
     /// The user's display name. For bots, this is the application's name.
     pub global_name: Option<String>,
     /// The hash of the user's avatar, if it has one.
-    pub avatar: Option<String>,
+    #[serde(rename = "avatar")]
+    pub avatar_hash: Option<String>,
     /// Whether the user is a bot.
     #[serde(default)]
     pub bot: bool,
@@ -31,7 +32,8 @@ pub struct User {
     /// Whether the user has multi-factor authentication enabled.
     pub mfa_enabled: Option<bool>,
     /// The hash of the user's banner, if it has one.
-    pub banner: Option<String>,
+    #[serde(rename = "banner")]
+    pub banner_hash: Option<String>,
     /// The user's banner colour as an RGB integer.
     pub accent_color: Option<u32>,
     /// The user's selected language.
@@ -115,7 +117,7 @@ int_enum! {
 }
 
 /// The guild whose tag a user displays.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserPrimaryGuild {
     /// The ID of the guild.
@@ -126,15 +128,17 @@ pub struct UserPrimaryGuild {
     /// The text of the tag, up to four characters.
     pub tag: Option<String>,
     /// The hash of the tag's badge.
-    pub badge: Option<String>,
+    #[serde(rename = "badge")]
+    pub badge_hash: Option<String>,
 }
 
 /// A user's avatar decoration.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AvatarDecorationData {
     /// The hash of the decoration's image.
-    pub asset: String,
+    #[serde(rename = "asset")]
+    pub asset_hash: String,
     /// The ID of the decoration's SKU.
     pub sku_id: Snowflake,
 }

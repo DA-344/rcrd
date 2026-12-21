@@ -5,8 +5,8 @@ use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AvatarDecorationData, Collectibles, Emoji, Permissions, Snowflake, Sticker, Timestamp, User,
-    de_present, is_false, ser_present,
+    AvatarDecorationData, Collectibles, Emoji, Permissions, PremiumType, Snowflake, Sticker,
+    Timestamp, User, UserFlags, UserPrimaryGuild, de_present, is_false, ser_present,
 };
 use crate::internal::macros::{flags, int_enum};
 
@@ -19,13 +19,17 @@ pub struct Guild {
     /// The guild's name.
     pub name: String,
     /// The hash of the guild's icon, if it has one.
-    pub icon: Option<String>,
-    /// The hash of the guild's icon, as returned in a template.
+    #[serde(rename = "icon")]
     pub icon_hash: Option<String>,
+    /// The hash of the guild's icon, as returned in a template.
+    #[serde(rename = "icon_hash")]
+    pub template_icon_hash: Option<String>,
     /// The hash of the guild's invite splash.
-    pub splash: Option<String>,
+    #[serde(rename = "splash")]
+    pub splash_hash: Option<String>,
     /// The hash of the guild's discovery splash.
-    pub discovery_splash: Option<String>,
+    #[serde(rename = "discovery_splash")]
+    pub discovery_splash_hash: Option<String>,
     /// Whether the current user owns the guild. This is only sent when fetching the current
     /// user's guilds.
     pub owner: Option<bool>,
@@ -78,7 +82,8 @@ pub struct Guild {
     /// The guild's description.
     pub description: Option<String>,
     /// The hash of the guild's banner, if it has one.
-    pub banner: Option<String>,
+    #[serde(rename = "banner")]
+    pub banner_hash: Option<String>,
     /// The guild's boost level.
     pub premium_tier: PremiumTier,
     /// The number of boosts the guild has.
@@ -153,9 +158,11 @@ pub struct PartialGuild {
     /// The guild's name.
     pub name: String,
     /// The hash of the guild's icon, if it has one.
-    pub icon: Option<String>,
+    #[serde(rename = "icon")]
+    pub icon_hash: Option<String>,
     /// The hash of the guild's banner, if it has one.
-    pub banner: Option<String>,
+    #[serde(rename = "banner")]
+    pub banner_hash: Option<String>,
     /// Whether the current user owns the guild.
     #[serde(default)]
     pub owner: bool,
@@ -196,7 +203,7 @@ pub struct IncidentsData {
 }
 
 /// A preview of a guild.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildPreview {
     /// The guild's ID.
@@ -204,11 +211,14 @@ pub struct GuildPreview {
     /// The guild's name.
     pub name: String,
     /// The hash of the guild's icon, if it has one.
-    pub icon: Option<String>,
+    #[serde(rename = "icon")]
+    pub icon_hash: Option<String>,
     /// The hash of the guild's invite splash.
-    pub splash: Option<String>,
+    #[serde(rename = "splash")]
+    pub splash_hash: Option<String>,
     /// The hash of the guild's discovery splash.
-    pub discovery_splash: Option<String>,
+    #[serde(rename = "discovery_splash")]
+    pub discovery_splash_hash: Option<String>,
     /// The guild's custom emojis.
     #[serde(default)]
     pub emojis: Vec<Emoji>,
@@ -333,9 +343,11 @@ pub struct Member {
     /// The member's nickname.
     pub nick: Option<String>,
     /// The hash of the member's guild avatar.
-    pub avatar: Option<String>,
+    #[serde(rename = "avatar")]
+    pub guild_avatar_hash: Option<String>,
     /// The hash of the member's guild banner.
-    pub banner: Option<String>,
+    #[serde(rename = "banner")]
+    pub guild_banner_hash: Option<String>,
     /// The IDs of the member's roles.
     #[serde(default)]
     pub roles: Vec<Snowflake>,
@@ -360,9 +372,11 @@ pub struct Member {
     /// When the member's timeout expires. This can be a time in the past.
     pub communication_disabled_until: Option<Timestamp>,
     /// The member's guild avatar decoration.
-    pub avatar_decoration_data: Option<AvatarDecorationData>,
-    /// The member's collectibles.
-    pub collectibles: Option<Collectibles>,
+    #[serde(rename = "avatar_decoration_data")]
+    pub guild_avatar_decoration_data: Option<AvatarDecorationData>,
+    /// The member's guild collectibles.
+    #[serde(rename = "collectibles")]
+    pub guild_collectibles: Option<Collectibles>,
 }
 
 impl Member {
@@ -371,6 +385,94 @@ impl Member {
         self.nick
             .as_deref()
             .or_else(|| self.user.as_ref().map(User::display_name))
+    }
+}
+
+/// The fields of the user, which are ``None`` if the user is not known. The flags are the ones of
+/// the member, so [`Member::public_flags`] returns the ones of the user.
+impl Member {
+    /// The user's ID.
+    pub fn id(&self) -> Option<Snowflake> {
+        self.user.as_ref().map(|user| user.id)
+    }
+
+    /// The user's username.
+    pub fn username(&self) -> Option<&str> {
+        self.user.as_ref().map(|user| user.username.as_str())
+    }
+
+    /// The user's discriminator. This is ``"0"`` for users with a unique username.
+    pub fn discriminator(&self) -> Option<&str> {
+        self.user.as_ref().map(|user| user.discriminator.as_str())
+    }
+
+    /// The user's display name, without the nickname of the member.
+    pub fn global_name(&self) -> Option<&str> {
+        self.user
+            .as_ref()
+            .and_then(|user| user.global_name.as_deref())
+    }
+
+    /// Whether the user is a bot.
+    pub fn bot(&self) -> Option<bool> {
+        self.user.as_ref().map(|user| user.bot)
+    }
+
+    /// Whether the user is an official Discord system user.
+    pub fn system(&self) -> Option<bool> {
+        self.user.as_ref().map(|user| user.system)
+    }
+
+    /// Whether the user has multi-factor authentication enabled.
+    pub fn mfa_enabled(&self) -> Option<bool> {
+        self.user.as_ref().and_then(|user| user.mfa_enabled)
+    }
+
+    /// The user's avatar decoration.
+    pub fn avatar_decoration_data(&self) -> Option<&AvatarDecorationData> {
+        self.user.as_ref()?.avatar_decoration_data.as_ref()
+    }
+
+    /// The user's collectibles.
+    pub fn collectibles(&self) -> Option<&Collectibles> {
+        self.user.as_ref()?.collectibles.as_ref()
+    }
+
+    /// The user's banner colour as an RGB integer.
+    pub fn accent_color(&self) -> Option<u32> {
+        self.user.as_ref().and_then(|user| user.accent_color)
+    }
+
+    /// The user's selected language.
+    pub fn locale(&self) -> Option<&str> {
+        self.user.as_ref().and_then(|user| user.locale.as_deref())
+    }
+
+    /// Whether the user's email address is verified.
+    pub fn verified(&self) -> Option<bool> {
+        self.user.as_ref().and_then(|user| user.verified)
+    }
+
+    /// The user's email address. This requires the ``email`` OAuth2 scope.
+    pub fn email(&self) -> Option<&str> {
+        self.user.as_ref().and_then(|user| user.email.as_deref())
+    }
+
+    /// The type of Nitro subscription the user has.
+    pub fn premium_type(&self) -> Option<PremiumType> {
+        self.user.as_ref().and_then(|user| user.premium_type)
+    }
+
+    /// The flags that are visible on the user's account.
+    pub fn public_flags(&self) -> Option<UserFlags> {
+        self.user.as_ref().and_then(|user| user.public_flags)
+    }
+
+    /// The guild tag displayed by the user.
+    pub fn primary_guild(&self) -> Option<&UserPrimaryGuild> {
+        self.user
+            .as_ref()
+            .and_then(|user| user.primary_guild.as_ref())
     }
 }
 
@@ -420,7 +522,8 @@ pub struct Role {
     #[serde(default)]
     pub hoist: bool,
     /// The hash of the role's icon, if it has one.
-    pub icon: Option<String>,
+    #[serde(rename = "icon")]
+    pub icon_hash: Option<String>,
     /// The Unicode emoji shown as the role's icon.
     pub unicode_emoji: Option<String>,
     /// The role's position. Roles with the same position are sorted by ID.

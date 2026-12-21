@@ -27,7 +27,8 @@ pub struct Webhook {
     /// The webhook's name.
     pub name: Option<String>,
     /// The hash of the webhook's avatar, if it has one.
-    pub avatar: Option<String>,
+    #[serde(rename = "avatar")]
+    pub avatar_hash: Option<String>,
     /// The webhook's token. This is only set for incoming webhooks.
     pub token: Option<String>,
     /// The ID of the application that created the webhook.

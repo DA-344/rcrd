@@ -59,6 +59,12 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(hasattr(forum, "send"))
         self.assertFalse(hasattr(text, "create_post"))
 
+    def test_models_do_not_have_a_dict(self):
+        for name, cls in vars(rcrd).items():
+            if isinstance(cls, type) and hasattr(cls, "from_dict"):
+                with self.subTest(name=name):
+                    self.assertEqual(cls.__dictoffset__, 0)
+
     def test_nested_channels_are_dispatched(self):
         message = rcrd.Message.from_dict(
             {

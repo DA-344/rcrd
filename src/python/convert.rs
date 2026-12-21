@@ -51,6 +51,15 @@ impl ToPy for String {
     }
 }
 
+/// Bytes that are converted to :class:`bytes` instead of a list.
+pub struct Bytes(pub Vec<u8>);
+
+impl ToPy for Bytes {
+    fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(pyo3::types::PyBytes::new(py, &self.0).into_any())
+    }
+}
+
 impl ToPy for Snowflake {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.0.into_bound_py_any(py)
@@ -91,7 +100,12 @@ impl<T: ToPy> ToPy for Vec<T> {
 pub fn dir_with_fields(obj: &Bound<'_, PyAny>, fields: &[&str]) -> PyResult<Vec<String>> {
     let object = obj.py().import("builtins")?.getattr("object")?;
     let mut names: Vec<String> = object.call_method1("__dir__", (obj,))?.extract()?;
-    names.extend(fields.iter().map(|field| (*field).to_owned()));
+    names.extend(
+        fields
+            .iter()
+            .filter(|field| !super::model::is_hidden(field))
+            .map(|field| (*field).to_owned()),
+    );
     names.sort();
     names.dedup();
     Ok(names)

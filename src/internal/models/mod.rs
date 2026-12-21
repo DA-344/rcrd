@@ -20,6 +20,7 @@ use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub mod application;
+pub mod asset;
 #[cfg(feature = "http")]
 pub mod attach;
 pub mod channel;
@@ -39,6 +40,7 @@ pub mod voice;
 pub mod webhook;
 
 pub use application::*;
+pub use asset::*;
 #[cfg(feature = "http")]
 pub use attach::{AfterAttach, Attach};
 pub use channel::*;

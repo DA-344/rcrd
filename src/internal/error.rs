@@ -119,10 +119,9 @@ impl fmt::Display for Error {
             Self::NoClient => {
                 f.write_str("there is no HTTP client attached, API requests cannot be made")
             }
-            Self::MissingField(field) => write!(
-                f,
-                "this object has no `{field}`, the request cannot be made"
-            ),
+            Self::MissingField(field) => {
+                write!(f, "this object has no `{field}`, which is required")
+            }
             Self::Other(msg) => f.write_str(msg),
         }
     }

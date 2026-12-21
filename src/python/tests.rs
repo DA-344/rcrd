@@ -78,6 +78,38 @@ assert m.content == "hi"
 assert type(m.author).__name__ == "User" and m.author.id == 40
 assert m.member.guild_id == 30          # scoped by the Rust side
 assert m.member.roles == [50]
+assert isinstance(m.member.id, int) and m.member.id == m.author.id
+assert "id" in type(m.member).__dict__
+for name in dir(m.author):
+    if not name.startswith("_"):
+        assert hasattr(m.member, name), name
+for name in ("username", "discriminator", "global_name", "bot", "system", "mention", "display_name", "avatar", "default_avatar", "display_avatar", "banner"):
+    assert getattr(m.member, name) == getattr(m.author, name), name
+assert m.author.avatar is None and str(m.author.display_avatar) == m.author.default_avatar.url
+data = {**m.member.to_dict(), "avatar": "a_g"}
+data["user"] = {**data["user"], "avatar": "u"}
+member = rcrd.Member.from_dict(data)
+assert member.avatar.key == "u"
+for value in (member, member.user):
+    assert not hasattr(value, "avatar_hash") and "avatar_hash" not in dir(value)
+assert member.guild_avatar == member.display_avatar != member.avatar
+assert len({member.guild_avatar, member.display_avatar}) == 1
+assert member.guild_avatar.url == "https://cdn.discordapp.com/guilds/30/users/40/avatars/a_g.webp?size=1024&animated=true"
+assert member.avatar.replace(size=64, format="webp").url == "https://cdn.discordapp.com/avatars/40/u.webp?size=64"
+assert member.to_dict()["avatar"] == "a_g"
+try:
+    member.avatar.replace(size=65)
+    raise SystemExit("expected ValueError")
+except ValueError:
+    pass
+unknown = rcrd.Member.from_dict({"roles": [], "nick": "n"})
+assert unknown.user is None and unknown.display_name == "n"
+for name in ("id", "username", "bot", "mention"):
+    try:
+        getattr(unknown, name)
+        raise SystemExit("expected ClientException")
+    except rcrd.ClientException as error:
+        assert "`user`" in str(error)
 assert type(m.embeds[0]).__name__ == "Embed" and m.embeds[0].title == "t"
 assert m.embeds[0].components is None
 preview = m.embeds[1]

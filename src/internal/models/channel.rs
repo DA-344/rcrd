@@ -42,7 +42,8 @@ pub struct ChannelData {
     #[serde(default)]
     pub recipients: Vec<User>,
     /// The hash of the group's icon.
-    pub icon: Option<String>,
+    #[serde(rename = "icon")]
+    pub icon_hash: Option<String>,
     /// The ID of the user who created the group or thread.
     pub owner_id: Option<Snowflake>,
     /// The ID of the application that created the group, if it was created by a bot.

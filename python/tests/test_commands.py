@@ -221,6 +221,18 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(member, rcrd.Member)
         self.assertEqual((member.user.id, member.guild_id), (5, 3))
         self.assertIsInstance(user, rcrd.User)
+        self.assertIsInstance(member, rcrd.Snowflake)
+        self.assertIsInstance(member, rcrd.Messageable)
+
+        def describe(target: rcrd.User | rcrd.Member) -> tuple[int, str, str, bool]:
+            return (
+                target.id,
+                target.username,
+                target.display_avatar.url,
+                target.bot,
+            )
+
+        self.assertEqual(describe(member), describe(user))
         self.assertEqual((color, count, note), (Color.BLUE, 4, None))
 
     async def test_member_is_required(self):

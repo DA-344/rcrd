@@ -17,6 +17,8 @@ use crate::internal::models::emoji::percent_encode;
 use crate::internal::models::{Attach, Snowflake};
 use crate::internal::{API_VERSION, LIBRARY_NAME, LIBRARY_VERSION};
 
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// The HTTP client used to make requests to Discord. Rate limits are handled automatically.
 ///
 /// Clones share the same connections and rate limits. Objects fetched with the client keep a
@@ -330,6 +332,42 @@ impl Http {
         info
     }
 
+    /// Downloads a file, such as an image or an attachment. The token is not sent.
+    pub async fn download(&self, url: &str) -> Result<Vec<u8>> {
+        let response = self
+            .client
+            .get(url)
+            .timeout(self.timeout.max(DOWNLOAD_TIMEOUT))
+            .header(USER_AGENT, user_agent())
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(Error::Api(crate::internal::error::ApiError {
+                status: status.as_u16(),
+                code: 0,
+                message: format!(
+                    "the download failed ({})",
+                    status.canonical_reason().unwrap_or("unknown status")
+                ),
+                errors: None,
+            }));
+        }
+        Ok(response.bytes().await?.to_vec())
+    }
+
+    /// Downloads a file to a path and returns its size in bytes.
+    pub async fn download_to(&self, url: &str, path: impl Into<std::path::PathBuf>) -> Result<u64> {
+        let data = self.download(url).await?;
+        let path = path.into();
+        tokio::task::spawn_blocking(move || {
+            std::fs::write(path, &data)?;
+            Ok(data.len() as u64)
+        })
+        .await
+        .map_err(|error| Error::Other(error.to_string()))?
+    }
+
     fn build(&self, request: &Request) -> Result<reqwest::RequestBuilder> {
         let url = format!("{}/{}", self.base_url, request.path.trim_start_matches('/'));
         let mut builder = self
@@ -454,6 +492,37 @@ mod tests {
             "Bearer xyz"
         );
         assert!(normalize_token("abc").is_sensitive());
+    }
+
+    #[tokio::test]
+    async fn downloads_do_not_send_the_token() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/image.png", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for response in [
+                "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\npng",
+                "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            ] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0; 4096];
+                let size = stream.read(&mut buffer).await.unwrap();
+                requests.push(String::from_utf8_lossy(&buffer[..size]).to_lowercase());
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+            requests
+        });
+        let http = Http::builder().token("secret".into()).build();
+        assert_eq!(http.download(&url).await.unwrap(), b"png");
+        assert!(matches!(
+            http.download(&url).await,
+            Err(Error::Api(error)) if error.status == 404
+        ));
+        for request in server.await.unwrap() {
+            assert!(request.starts_with("get /image.png") && !request.contains("secret"));
+        }
     }
 
     #[test]

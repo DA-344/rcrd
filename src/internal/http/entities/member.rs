@@ -3,18 +3,21 @@
 use bon::bon;
 
 use crate::internal::error::{Error, Result};
-use crate::internal::http::ModifyGuildMember;
-use crate::internal::models::{Guild, GuildMemberFlags, Member, Permissions, Snowflake, Timestamp};
+use crate::internal::http::{FileUpload, ModifyGuildMember};
+use crate::internal::models::{
+    AllowedMentions, Channel, Component, Embed, Guild, GuildMemberFlags, Member, Message,
+    MessageFlags, Permissions, Snowflake, Timestamp, User,
+};
 
 impl Member {
     fn ids(&self) -> Result<(Snowflake, Snowflake)> {
         let guild_id = self.guild_id.ok_or(Error::MissingField("guild_id"))?;
-        let user_id = self
-            .user
-            .as_ref()
-            .map(|user| user.id)
-            .ok_or(Error::MissingField("user"))?;
-        Ok((guild_id, user_id))
+        Ok((guild_id, self.known_user()?.id))
+    }
+
+    /// Returns the user, or an error if the user is not known.
+    pub fn known_user(&self) -> Result<&User> {
+        self.user.as_ref().ok_or(Error::MissingField("user"))
     }
 
     /// Returns the ID of the user, if the user is known.
@@ -25,6 +28,15 @@ impl Member {
     /// Returns the string used to mention the member, if the user is known.
     pub fn mention(&self) -> Option<String> {
         self.user_id().map(|id| format!("<@{id}>"))
+    }
+
+    fn attached_user(&self) -> Result<User> {
+        Ok(self.known_user()?.clone().with_client(self.http()?))
+    }
+
+    /// Opens a direct message with the user, or returns the existing one.
+    pub async fn create_dm(&self) -> Result<Channel> {
+        self.attached_user()?.create_dm().await
     }
 
     async fn modify(&self, params: ModifyGuildMember) -> Result<Member> {
@@ -66,6 +78,27 @@ impl Member {
 
 #[bon]
 impl Member {
+    /// Sends a direct message to the user.
+    #[builder(derive(IntoFuture(Box)))]
+    pub async fn send(
+        &self,
+        #[builder(start_fn, into)] content: String,
+        #[builder(default)] embeds: Vec<Embed>,
+        #[builder(default)] files: Vec<FileUpload>,
+        #[builder(default)] components: Vec<Component>,
+        allowed_mentions: Option<AllowedMentions>,
+        flags: Option<MessageFlags>,
+    ) -> Result<Message> {
+        self.attached_user()?
+            .send(content)
+            .embeds(embeds)
+            .files(files)
+            .components(components)
+            .maybe_allowed_mentions(allowed_mentions)
+            .maybe_flags(flags)
+            .await
+    }
+
     /// Edits the member. Only the given parameters are changed.
     #[builder(derive(IntoFuture(Box)))]
     pub async fn edit(

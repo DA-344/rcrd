@@ -686,7 +686,7 @@ pub struct EmbedField {
 }
 
 /// A file attached to a message.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Attachment {
     /// The attachment's ID.
@@ -723,6 +723,68 @@ pub struct Attachment {
     /// The attachment's flags.
     #[serde(default)]
     pub flags: AttachmentFlags,
+}
+
+impl Attachment {
+    fn parameter(&self, name: &str) -> Option<&str> {
+        let (_, query) = self.url.split_once('?')?;
+        query
+            .split('&')
+            .filter_map(|parameter| parameter.split_once('='))
+            .find_map(|(key, value)| (key == name).then_some(value))
+    }
+
+    /// Returns when the URL was signed, as a Unix timestamp in seconds. This is ``None`` if the URL
+    /// is not signed.
+    pub fn issued_at(&self) -> Option<u64> {
+        u64::from_str_radix(self.parameter("is")?, 16).ok()
+    }
+
+    /// Returns when the URL stops working, as a Unix timestamp in seconds. This is ``None`` if the
+    /// URL is not signed.
+    pub fn expires_at(&self) -> Option<u64> {
+        u64::from_str_radix(self.parameter("ex")?, 16).ok()
+    }
+
+    /// Returns the signature of the URL, if it is signed.
+    pub fn signature(&self) -> Option<&str> {
+        self.parameter("hm")
+    }
+
+    /// Returns whether the URL has stopped working. Fetching the message again returns a new URL.
+    pub fn is_expired(&self) -> bool {
+        self.expires_at().is_some_and(|expires_at| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .is_ok_and(|now| now.as_secs() >= expires_at)
+        })
+    }
+}
+
+#[cfg(feature = "http")]
+impl Attachment {
+    /// Downloads the attachment.
+    pub async fn read(&self) -> crate::internal::Result<Vec<u8>> {
+        self.http()?.download(&self.url).await
+    }
+
+    /// Downloads the attachment to a path and returns its size in bytes.
+    pub async fn save(&self, path: impl Into<std::path::PathBuf>) -> crate::internal::Result<u64> {
+        self.http()?.download_to(&self.url, path).await
+    }
+
+    /// Downloads the attachment as a file that can be sent. The name defaults to the one of the
+    /// attachment.
+    pub async fn to_file(
+        &self,
+        filename: Option<String>,
+    ) -> crate::internal::Result<crate::internal::http::FileUpload> {
+        Ok(crate::internal::http::FileUpload {
+            filename: filename.unwrap_or_else(|| self.filename.clone()),
+            data: self.read().await?,
+            content_type: self.content_type.clone(),
+        })
+    }
 }
 
 flags! {

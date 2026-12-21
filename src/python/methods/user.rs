@@ -2,7 +2,7 @@
 
 use pyo3::prelude::*;
 
-use crate::internal::models::{AllowedMentions, Embed, MessageFlags, User};
+use crate::internal::models::{AllowedMentions, Asset, Embed, MessageFlags, User};
 use crate::python::convert::{Json, awaitable, json};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
@@ -19,6 +19,30 @@ impl User {
     #[getter(display_name)]
     fn py_display_name(&self) -> &str {
         self.display_name()
+    }
+
+    /// :class:`Asset` | :data:`None`: The user's avatar, if it has one.
+    #[getter(avatar)]
+    fn py_avatar(&self) -> Option<Asset> {
+        self.avatar()
+    }
+
+    /// :class:`Asset`: The avatar Discord shows for the user if it does not have one.
+    #[getter(default_avatar)]
+    fn py_default_avatar(&self) -> Asset {
+        self.default_avatar()
+    }
+
+    /// :class:`Asset`: The user's avatar, or the default avatar if it does not have one.
+    #[getter(display_avatar)]
+    fn py_display_avatar(&self) -> Asset {
+        self.display_avatar()
+    }
+
+    /// :class:`Asset` | :data:`None`: The user's banner, if it has one.
+    #[getter(banner)]
+    fn py_banner(&self) -> Option<Asset> {
+        self.banner()
     }
 
     /// |coro|
@@ -118,6 +142,14 @@ stubs! {
     def mention(self) -> str: ...
     @property
     def display_name(self) -> str: ...
+    @property
+    def avatar(self) -> Asset | None: ...
+    @property
+    def default_avatar(self) -> Asset: ...
+    @property
+    def display_avatar(self) -> Asset: ...
+    @property
+    def banner(self) -> Asset | None: ...
     async def create_dm(self) -> DMChannel: ...
     async def refresh(self) -> User: ...
     async def send(

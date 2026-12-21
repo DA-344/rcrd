@@ -2,8 +2,13 @@
 
 use pyo3::prelude::*;
 
-use crate::internal::models::{GuildMemberFlags, Member, Snowflake};
-use crate::python::convert::awaitable;
+use crate::internal::error::Error;
+use crate::internal::models::{
+    AllowedMentions, Asset, AvatarDecorationData, Collectibles, Embed, GuildMemberFlags, Member,
+    MessageFlags, Snowflake,
+};
+use crate::python::convert::{Json, ToPy, awaitable, json};
+use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
 struct TimestampArg(String);
@@ -21,17 +26,234 @@ impl<'a, 'py> FromPyObject<'a, 'py> for TimestampArg {
 
 #[pymethods]
 impl Member {
-    /// :class:`str` | :data:`None`: The string used to mention the member, if the user is known.
-    #[getter(mention)]
-    fn py_mention(&self) -> Option<String> {
-        self.mention()
+    /// :class:`int`: The user's ID.
+    #[getter(id)]
+    fn py_id<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?.id.to_py(py)
     }
 
-    /// :class:`str` | :data:`None`: The member's nickname, or the user's display name if no nickname
-    /// is set.
+    /// :class:`str`: The user's username.
+    #[getter(username)]
+    fn py_username(&self) -> PyResult<&str> {
+        Ok(&self.known_user()?.username)
+    }
+
+    /// :class:`str`: The user's discriminator. This is ``"0"`` for users with a unique username.
+    #[getter(discriminator)]
+    fn py_discriminator(&self) -> PyResult<&str> {
+        Ok(&self.known_user()?.discriminator)
+    }
+
+    /// :class:`str` | :data:`None`: The user's display name, without the nickname of the member.
+    #[getter(global_name)]
+    fn py_global_name(&self) -> PyResult<Option<&str>> {
+        Ok(self.known_user()?.global_name.as_deref())
+    }
+
+    /// :class:`bool`: Whether the user is a bot.
+    #[getter(bot)]
+    fn py_bot(&self) -> PyResult<bool> {
+        Ok(self.known_user()?.bot)
+    }
+
+    /// :class:`bool`: Whether the user is an official Discord system user.
+    #[getter(system)]
+    fn py_system(&self) -> PyResult<bool> {
+        Ok(self.known_user()?.system)
+    }
+
+    /// :class:`bool` | :data:`None`: Whether the user has multi-factor authentication enabled.
+    #[getter(mfa_enabled)]
+    fn py_mfa_enabled(&self) -> PyResult<Option<bool>> {
+        Ok(self.known_user()?.mfa_enabled)
+    }
+
+    /// :class:`int` | :data:`None`: The user's banner colour as an RGB integer.
+    #[getter(accent_color)]
+    fn py_accent_color(&self) -> PyResult<Option<u32>> {
+        Ok(self.known_user()?.accent_color)
+    }
+
+    /// :class:`str` | :data:`None`: The user's selected language.
+    #[getter(locale)]
+    fn py_locale(&self) -> PyResult<Option<&str>> {
+        Ok(self.known_user()?.locale.as_deref())
+    }
+
+    /// :class:`bool` | :data:`None`: Whether the user's email address is verified.
+    #[getter(verified)]
+    fn py_verified(&self) -> PyResult<Option<bool>> {
+        Ok(self.known_user()?.verified)
+    }
+
+    /// :class:`str` | :data:`None`: The user's email address. This requires the ``email`` OAuth2
+    /// scope.
+    #[getter(email)]
+    fn py_email(&self) -> PyResult<Option<&str>> {
+        Ok(self.known_user()?.email.as_deref())
+    }
+
+    /// :class:`PremiumType` | :data:`None`: The type of Nitro subscription the user has.
+    #[getter(premium_type)]
+    fn py_premium_type<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?.premium_type.to_py(py)
+    }
+
+    /// :class:`UserFlags` | :data:`None`: The flags that are visible on the user's account.
+    #[getter(public_flags)]
+    fn py_public_flags<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?.public_flags.to_py(py)
+    }
+
+    /// :class:`UserPrimaryGuild` | :data:`None`: The guild tag displayed by the user.
+    #[getter(primary_guild)]
+    fn py_primary_guild<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?.primary_guild.to_py(py)
+    }
+
+    /// :class:`str`: The string used to mention the member.
+    #[getter(mention)]
+    fn py_mention(&self) -> PyResult<String> {
+        Ok(self.known_user()?.mention())
+    }
+
+    /// :class:`str`: The member's nickname, or the user's display name if no nickname is set.
     #[getter(display_name)]
-    fn py_display_name(&self) -> Option<&str> {
-        self.display_name()
+    fn py_display_name(&self) -> PyResult<&str> {
+        match self.display_name() {
+            Some(name) => Ok(name),
+            None => Ok(self.known_user()?.display_name()),
+        }
+    }
+
+    /// :class:`Asset` | :data:`None`: The user's avatar, if it has one.
+    #[getter(avatar)]
+    fn py_avatar(&self) -> PyResult<Option<Asset>> {
+        self.known_user()?;
+        Ok(self.avatar())
+    }
+
+    /// :class:`Asset`: The avatar Discord shows for the user if it does not have one.
+    #[getter(default_avatar)]
+    fn py_default_avatar(&self) -> PyResult<Asset> {
+        Ok(self.default_avatar().ok_or(Error::MissingField("user"))?)
+    }
+
+    /// :class:`Asset` | :data:`None`: The avatar the member uses in the guild, if it has one.
+    #[getter(guild_avatar)]
+    fn py_guild_avatar(&self) -> Option<Asset> {
+        self.guild_avatar()
+    }
+
+    /// :class:`Asset`: The avatar shown in the guild, which is the first one that exists of the
+    /// guild avatar, the user's avatar and the default avatar.
+    #[getter(display_avatar)]
+    fn py_display_avatar(&self) -> PyResult<Asset> {
+        Ok(self.display_avatar().ok_or(Error::MissingField("user"))?)
+    }
+
+    /// :class:`Asset` | :data:`None`: The user's banner, if it has one.
+    #[getter(banner)]
+    fn py_banner(&self) -> PyResult<Option<Asset>> {
+        self.known_user()?;
+        Ok(self.banner())
+    }
+
+    /// :class:`Asset` | :data:`None`: The banner the member uses in the guild, if it has one.
+    #[getter(guild_banner)]
+    fn py_guild_banner(&self) -> Option<Asset> {
+        self.guild_banner()
+    }
+
+    /// :class:`Asset` | :data:`None`: The banner shown in the guild, which is the guild banner or,
+    /// if there is none, the user's banner.
+    #[getter(display_banner)]
+    fn py_display_banner(&self) -> Option<Asset> {
+        self.display_banner()
+    }
+
+    /// :class:`AvatarDecorationData` | :data:`None`: The user's avatar decoration.
+    #[getter(avatar_decoration_data)]
+    fn py_avatar_decoration_data(&self) -> PyResult<Option<AvatarDecorationData>> {
+        Ok(self.known_user()?.avatar_decoration_data.clone())
+    }
+
+    /// :class:`Collectibles` | :data:`None`: The user's collectibles.
+    #[getter(collectibles)]
+    fn py_collectibles(&self) -> PyResult<Option<Collectibles>> {
+        Ok(self.known_user()?.collectibles.clone())
+    }
+
+    /// |coro|
+    ///
+    /// Opens a direct message with the user, or returns the existing one.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Opening the direct message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`DMChannel`
+    ///     The direct message channel.
+    #[pyo3(name = "create_dm")]
+    fn py_create_dm<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let member = self.clone();
+        awaitable(py, async move { member.create_dm().await })
+    }
+
+    /// |coro|
+    ///
+    /// Sends a direct message to the user.
+    ///
+    /// Parameters
+    /// -----------
+    /// content: :class:`str`
+    ///     The content of the message.
+    /// embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+    ///     The embeds to send with the message.
+    /// files: Sequence[:class:`File`] | :data:`None`
+    ///     The files to upload with the message.
+    /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+    ///     The components to send with the message.
+    /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+    ///     The mentions that are allowed to notify users.
+    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    ///     The flags to set on the message.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Sending the message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message`
+    ///     The message that was sent.
+    #[pyo3(name = "send", signature = (content = String::new(), *, embeds = None, files = None, components = None, allowed_mentions = None, flags = None))]
+    fn py_send<'py>(
+        &self,
+        py: Python<'py>,
+        content: String,
+        embeds: Option<Json<Vec<Embed>>>,
+        files: Option<Vec<PyFile>>,
+        components: Option<Vec<crate::internal::models::Component>>,
+        allowed_mentions: Option<Json<AllowedMentions>>,
+        flags: Option<MessageFlags>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let member = self.clone();
+        let files = self::files(files);
+        awaitable(py, async move {
+            member
+                .send(content)
+                .maybe_embeds(json(embeds))
+                .files(files)
+                .maybe_components(components)
+                .maybe_allowed_mentions(json(allowed_mentions))
+                .maybe_flags(flags)
+                .await
+        })
     }
 
     /// |coro|
@@ -440,9 +662,66 @@ impl Member {
 stubs! {
     "Member" => r#"
     @property
-    def mention(self) -> str | None: ...
+    def id(self) -> int: ...
     @property
-    def display_name(self) -> str | None: ...
+    def username(self) -> str: ...
+    @property
+    def discriminator(self) -> str: ...
+    @property
+    def global_name(self) -> str | None: ...
+    @property
+    def bot(self) -> bool: ...
+    @property
+    def system(self) -> bool: ...
+    @property
+    def mfa_enabled(self) -> bool | None: ...
+    @property
+    def accent_color(self) -> int | None: ...
+    @property
+    def locale(self) -> str | None: ...
+    @property
+    def verified(self) -> bool | None: ...
+    @property
+    def email(self) -> str | None: ...
+    @property
+    def premium_type(self) -> PremiumType | None: ...
+    @property
+    def public_flags(self) -> UserFlags | None: ...
+    @property
+    def primary_guild(self) -> UserPrimaryGuild | None: ...
+    @property
+    def mention(self) -> str: ...
+    @property
+    def display_name(self) -> str: ...
+    @property
+    def avatar(self) -> Asset | None: ...
+    @property
+    def default_avatar(self) -> Asset: ...
+    @property
+    def guild_avatar(self) -> Asset | None: ...
+    @property
+    def display_avatar(self) -> Asset: ...
+    @property
+    def banner(self) -> Asset | None: ...
+    @property
+    def guild_banner(self) -> Asset | None: ...
+    @property
+    def display_banner(self) -> Asset | None: ...
+    @property
+    def avatar_decoration_data(self) -> AvatarDecorationData | None: ...
+    @property
+    def collectibles(self) -> Collectibles | None: ...
+    async def create_dm(self) -> DMChannel: ...
+    async def send(
+        self,
+        content: str = "",
+        *,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        files: Sequence[File] | None = None,
+        components: Sequence[MessageComponentLike] | None = None,
+        allowed_mentions: Mapping[str, Any] | None = None,
+        flags: MessageFlags | int | None = None,
+    ) -> Message: ...
     async def fetch_permissions(self) -> Permissions: ...
     async def fetch_guild(self) -> Guild: ...
     async def refresh(self) -> Member: ...

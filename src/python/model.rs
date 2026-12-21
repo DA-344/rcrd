@@ -13,7 +13,8 @@
 //!
 //! All of it comes from the field list, so a Rust model change shows up in
 //! Python without editing the bindings: nothing here can fall out of sync.
-//! Hidden fields (the REST client) are never exposed.
+//! Hidden fields (the REST client and the hashes of images, see [`is_hidden`])
+//! are never exposed.
 //!
 //! Hand-written methods go in their own `#[pymethods] impl` blocks (enabled
 //! by PyO3's `multiple-pymethods`); see `super::methods`. Most fields use
@@ -40,6 +41,11 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         (class.add)(module)?;
     }
     Ok(())
+}
+
+/// Whether a field is only used by the library. Images are exposed as an `Asset`, not as their hash.
+pub fn is_hidden(field: &str) -> bool {
+    field.ends_with("_hash")
 }
 
 macro_rules! model_hook {
@@ -208,6 +214,9 @@ macro_rules! model_hook {
                 name: &str,
             ) -> ::core::option::Option<::pyo3::PyResult<::pyo3::Bound<'py, ::pyo3::PyAny>>> {
                 use $crate::python::convert::{Probe, ProbeToPy, ToPyFallback};
+                if $crate::python::model::is_hidden(name) {
+                    return None;
+                }
                 match name {
                     $(stringify!($field) => Some((&Probe(&self.$field)).probe_to_py(py)),)*
                     _ => None,

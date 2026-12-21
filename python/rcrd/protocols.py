@@ -28,6 +28,8 @@ __all__ = (
 
 
 class _HasId(Protocol):
+    __slots__ = ()
+
     @property
     def id(self) -> int:
         """:class:`int`: The object's ID."""
@@ -37,6 +39,8 @@ class _HasId(Protocol):
 @runtime_checkable
 class Snowflake(_HasId, Protocol):
     """A protocol for Discord objects, all of which have an ID."""
+
+    __slots__ = ()
 
 
 # This is not a `type` alias, so that it can be used with isinstance.
@@ -48,6 +52,8 @@ SnowflakeLike = int | str | Snowflake
 class Mentionable(Protocol):
     """A protocol for objects that can be mentioned in a message."""
 
+    __slots__ = ()
+
     @property
     def mention(self) -> str | None:
         """:class:`str` | :data:`None`: The string used to mention the object, if it can be mentioned."""
@@ -57,6 +63,8 @@ class Mentionable(Protocol):
 @runtime_checkable
 class Refreshable[ModelT](Protocol):
     """A protocol for objects that can be fetched again."""
+
+    __slots__ = ()
 
     def refresh(self) -> Awaitable[ModelT]:
         """Fetches the object again.
@@ -75,6 +83,8 @@ class Refreshable[ModelT](Protocol):
 
 
 class _CanSend(Protocol):
+    __slots__ = ()
+
     def send(
         self,
         content: str = "",
@@ -119,8 +129,12 @@ class _CanSend(Protocol):
 class Messageable(_CanSend, Protocol):
     """A protocol for objects that messages can be sent to, such as channels, users and webhooks."""
 
+    __slots__ = ()
+
 
 class _CanFetchMessage(Protocol):
+    __slots__ = ()
+
     def fetch_message(self, message_id: SnowflakeLike) -> Awaitable[Message]:
         """Fetches a message.
 
@@ -146,10 +160,14 @@ class _CanFetchMessage(Protocol):
 class MessageSource(_CanFetchMessage, Protocol):
     """A protocol for objects that messages can be fetched from, such as channels and webhooks."""
 
+    __slots__ = ()
+
 
 @runtime_checkable
 class ComponentContainer(Protocol):
     """A protocol for components that contain other components."""
+
+    __slots__ = ()
 
     @property
     def children(self) -> Sequence[MessageComponent | ModalComponent | dict[str, Any]]:
@@ -162,6 +180,8 @@ class ComponentContainer(Protocol):
 @runtime_checkable
 class Connectable(Protocol):
     """A protocol for channels that can be connected to, which are voice and stage channels."""
+
+    __slots__ = ()
 
     def connect(
         self,
@@ -200,6 +220,8 @@ class Connectable(Protocol):
 @runtime_checkable
 class Postable(Protocol):
     """A protocol for channels that contain posts, which are forum and media channels."""
+
+    __slots__ = ()
 
     def create_post(
         self,

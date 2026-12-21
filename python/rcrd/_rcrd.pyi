@@ -857,6 +857,155 @@ class ApplicationPrimaryProfile:
             The created object.
         """
 
+class Asset:
+    """An image hosted by Discord, such as an avatar, an icon or an emoji."""
+    @property
+    def url(self) -> str:
+        """The URL of the image. Animated images use the WebP format, which works for every animated
+        image, and other images use PNG.
+        """
+    @property
+    def key(self) -> str:
+        """The value that identifies the image, which changes when the image does. This is the hash of
+        the image, the ID of an emoji or sticker, or the number of a default avatar.
+        """
+    @property
+    def animated(self) -> bool:
+        """Whether the image is animated."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Asset:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Asset`
+            The created object.
+        """
+    @property
+    def format(self) -> str:
+        """:class:`str`: The format of the image, such as ``png``. Stickers that use Lottie have the
+        format ``json``.
+        """
+    @property
+    def size(self) -> int | None:
+        """:class:`int` | :data:`None`: The size in the URL, which is the largest size of the image that
+        is returned.
+        """
+    def replace(self, *, size: int | None = None, format: Literal["png", "jpg", "jpeg", "webp", "avif", "gif"] | None = None) -> Asset:
+        """Returns the image with another size or format. Animated images stay animated in the formats
+        that support it, so ``png`` can be used to get a still image.
+
+        Default avatars and stickers only have one size and format, and avatar decorations only have
+        one format, so these are not changed.
+
+        Parameters
+        -----------
+        size: :class:`int` | :data:`None`
+            The new size, which is a power of two between 16 and 4096.
+        format: :class:`str` | :data:`None`
+            The new format: ``png``, ``jpg``, ``jpeg``, ``webp``, ``avif`` or, for animated images,
+            ``gif``.
+
+        Raises
+        -------
+        ValueError
+            The size or the format is not valid.
+
+        Returns
+        --------
+        :class:`Asset`
+            The new image.
+        """
+    async def read(self) -> bytes:
+        """|coro|
+
+        Downloads the image.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the image failed.
+
+        Returns
+        --------
+        :class:`bytes`
+            The contents of the image.
+        """
+    async def save(self, path: str | os.PathLike[str]) -> int:
+        """|coro|
+
+        Downloads the image to a path.
+
+        Parameters
+        -----------
+        path: :class:`str` | os.PathLike[:class:`str`]
+            The path of the file, which is replaced if it exists.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the image or writing the file failed.
+
+        Returns
+        --------
+        :class:`int`
+            The size of the file in bytes.
+        """
+    async def to_file(self, filename: str | None = None) -> File:
+        """|coro|
+
+        Downloads the image as a file that can be sent.
+
+        Parameters
+        -----------
+        filename: :class:`str` | :data:`None`
+            The name of the file. Defaults to the key of the image.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the image failed.
+
+        Returns
+        --------
+        :class:`File`
+            The file.
+        """
+    async def to_data_uri(self) -> str:
+        """|coro|
+
+        Downloads the image as a data URI, which is what methods that change an image accept, such as
+        :meth:`Guild.edit`. Images are downloaded as PNG or GIF if Discord does not accept uploads in
+        their format.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the image failed.
+        ClientException
+            The image is a sticker that uses Lottie.
+
+        Returns
+        --------
+        :class:`str`
+            The data URI.
+        """
+
 class Attachment:
     """A file attached to a message."""
     @property
@@ -933,12 +1082,85 @@ class Attachment:
         :class:`Attachment`
             The created object.
         """
+    @property
+    def issued_at(self) -> datetime.datetime | None:
+        """:class:`datetime.datetime` | :data:`None`: When the URL was signed. This is :data:`None` if the
+        URL is not signed.
+        """
+    @property
+    def expires_at(self) -> datetime.datetime | None:
+        """:class:`datetime.datetime` | :data:`None`: When the URL stops working. This is :data:`None` if
+        the URL is not signed.
+        """
+    @property
+    def signature(self) -> str | None:
+        """:class:`str` | :data:`None`: The signature of the URL, if it is signed."""
+    def is_expired(self) -> bool:
+        """Returns whether the URL has stopped working. Fetching the message again returns a new URL.
+
+        Returns
+        --------
+        :class:`bool`
+            Whether the URL has expired.
+        """
+    async def read(self) -> bytes:
+        """|coro|
+
+        Downloads the attachment.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the attachment failed, for example because the URL has expired.
+
+        Returns
+        --------
+        :class:`bytes`
+            The contents of the attachment.
+        """
+    async def save(self, path: str | os.PathLike[str]) -> int:
+        """|coro|
+
+        Downloads the attachment to a path.
+
+        Parameters
+        -----------
+        path: :class:`str` | os.PathLike[:class:`str`]
+            The path of the file, which is replaced if it exists.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the attachment or writing the file failed.
+
+        Returns
+        --------
+        :class:`int`
+            The size of the file in bytes.
+        """
+    async def to_file(self, filename: str | None = None) -> File:
+        """|coro|
+
+        Downloads the attachment as a file that can be sent.
+
+        Parameters
+        -----------
+        filename: :class:`str` | :data:`None`
+            The name of the file. Defaults to the name of the attachment.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the attachment failed.
+
+        Returns
+        --------
+        :class:`File`
+            The file.
+        """
 
 class AvatarDecorationData:
     """A user's avatar decoration."""
-    @property
-    def asset(self) -> str:
-        """The hash of the decoration's image."""
     @property
     def sku_id(self) -> int:
         """The ID of the decoration's SKU."""
@@ -966,6 +1188,9 @@ class AvatarDecorationData:
         :class:`AvatarDecorationData`
             The created object.
         """
+    @property
+    def asset(self) -> Asset:
+        """:class:`Asset`: The image of the decoration."""
 
 class Ban:
     """A ban in a guild."""
@@ -1178,9 +1403,6 @@ class Channel:
     def recipients(self) -> list[User]:
         """The users that take part in the direct message."""
     @property
-    def icon(self) -> str | None:
-        """The hash of the group's icon."""
-    @property
     def owner_id(self) -> int | None:
         """The ID of the user who created the group or thread."""
     @property
@@ -1286,6 +1508,9 @@ class Channel:
         :class:`Channel`
             The created channel.
         """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The icon of the group."""
     @property
     def mention(self) -> str:
         """:class:`str`: The string used to mention the channel."""
@@ -3274,6 +3499,9 @@ class Emoji:
             The created object.
         """
     @property
+    def image(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The image of the emoji. This is :data:`None` for Unicode emojis."""
+    @property
     def mention(self) -> str:
         """:class:`str`: The string used to write the emoji in a message."""
     async def edit(self, *, name: str | None = None, roles: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> Emoji:
@@ -3594,18 +3822,6 @@ class Guild:
     def name(self) -> str:
         """The guild's name."""
     @property
-    def icon(self) -> str | None:
-        """The hash of the guild's icon, if it has one."""
-    @property
-    def icon_hash(self) -> str | None:
-        """The hash of the guild's icon, as returned in a template."""
-    @property
-    def splash(self) -> str | None:
-        """The hash of the guild's invite splash."""
-    @property
-    def discovery_splash(self) -> str | None:
-        """The hash of the guild's discovery splash."""
-    @property
     def owner(self) -> bool | None:
         """Whether the current user owns the guild. This is only sent when fetching the current
         user's guilds.
@@ -3676,9 +3892,6 @@ class Guild:
     def description(self) -> str | None:
         """The guild's description."""
     @property
-    def banner(self) -> str | None:
-        """The hash of the guild's banner, if it has one."""
-    @property
     def premium_tier(self) -> PremiumTier:
         """The guild's boost level."""
     @property
@@ -3746,6 +3959,18 @@ class Guild:
         :class:`Guild`
             The created object.
         """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The guild's icon, if it has one."""
+    @property
+    def splash(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The image shown behind invites to the guild, if it has one."""
+    @property
+    def discovery_splash(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The image shown in server discovery, if it has one."""
+    @property
+    def banner(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The guild's banner, if it has one."""
     async def refresh(self) -> Guild:
         """|coro|
 
@@ -4775,15 +5000,6 @@ class GuildPreview:
     def name(self) -> str:
         """The guild's name."""
     @property
-    def icon(self) -> str | None:
-        """The hash of the guild's icon, if it has one."""
-    @property
-    def splash(self) -> str | None:
-        """The hash of the guild's invite splash."""
-    @property
-    def discovery_splash(self) -> str | None:
-        """The hash of the guild's discovery splash."""
-    @property
     def emojis(self) -> list[Emoji]:
         """The guild's custom emojis."""
     @property
@@ -4825,6 +5041,15 @@ class GuildPreview:
         :class:`GuildPreview`
             The created object.
         """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The guild's icon, if it has one."""
+    @property
+    def splash(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The image shown behind invites to the guild, if it has one."""
+    @property
+    def discovery_splash(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The image shown in server discovery, if it has one."""
 
 class GuildRef:
     """A reference to a guild that only holds its ID."""
@@ -6242,12 +6467,6 @@ class Member:
     def nick(self) -> str | None:
         """The member's nickname."""
     @property
-    def avatar(self) -> str | None:
-        """The hash of the member's guild avatar."""
-    @property
-    def banner(self) -> str | None:
-        """The hash of the member's guild banner."""
-    @property
     def roles(self) -> list[int]:
         """The IDs of the member's roles."""
     @property
@@ -6277,11 +6496,11 @@ class Member:
     def communication_disabled_until(self) -> str | None:
         """When the member's timeout expires. This can be a time in the past."""
     @property
-    def avatar_decoration_data(self) -> AvatarDecorationData | None:
+    def guild_avatar_decoration_data(self) -> AvatarDecorationData | None:
         """The member's guild avatar decoration."""
     @property
-    def collectibles(self) -> Collectibles | None:
-        """The member's collectibles."""
+    def guild_collectibles(self) -> Collectibles | None:
+        """The member's guild collectibles."""
     def to_dict(self) -> dict[str, Any]:
         """Converts the object to a dictionary in Discord's format.
 
@@ -6307,12 +6526,139 @@ class Member:
             The created object.
         """
     @property
-    def mention(self) -> str | None:
-        """:class:`str` | :data:`None`: The string used to mention the member, if the user is known."""
+    def id(self) -> int:
+        """:class:`int`: The user's ID."""
     @property
-    def display_name(self) -> str | None:
-        """:class:`str` | :data:`None`: The member's nickname, or the user's display name if no nickname
-        is set.
+    def username(self) -> str:
+        """:class:`str`: The user's username."""
+    @property
+    def discriminator(self) -> str:
+        """:class:`str`: The user's discriminator. This is ``"0"`` for users with a unique username."""
+    @property
+    def global_name(self) -> str | None:
+        """:class:`str` | :data:`None`: The user's display name, without the nickname of the member."""
+    @property
+    def bot(self) -> bool:
+        """:class:`bool`: Whether the user is a bot."""
+    @property
+    def system(self) -> bool:
+        """:class:`bool`: Whether the user is an official Discord system user."""
+    @property
+    def mfa_enabled(self) -> bool | None:
+        """:class:`bool` | :data:`None`: Whether the user has multi-factor authentication enabled."""
+    @property
+    def accent_color(self) -> int | None:
+        """:class:`int` | :data:`None`: The user's banner colour as an RGB integer."""
+    @property
+    def locale(self) -> str | None:
+        """:class:`str` | :data:`None`: The user's selected language."""
+    @property
+    def verified(self) -> bool | None:
+        """:class:`bool` | :data:`None`: Whether the user's email address is verified."""
+    @property
+    def email(self) -> str | None:
+        """:class:`str` | :data:`None`: The user's email address. This requires the ``email`` OAuth2
+        scope.
+        """
+    @property
+    def premium_type(self) -> PremiumType | None:
+        """:class:`PremiumType` | :data:`None`: The type of Nitro subscription the user has."""
+    @property
+    def public_flags(self) -> UserFlags | None:
+        """:class:`UserFlags` | :data:`None`: The flags that are visible on the user's account."""
+    @property
+    def primary_guild(self) -> UserPrimaryGuild | None:
+        """:class:`UserPrimaryGuild` | :data:`None`: The guild tag displayed by the user."""
+    @property
+    def mention(self) -> str:
+        """:class:`str`: The string used to mention the member."""
+    @property
+    def display_name(self) -> str:
+        """:class:`str`: The member's nickname, or the user's display name if no nickname is set."""
+    @property
+    def avatar(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The user's avatar, if it has one."""
+    @property
+    def default_avatar(self) -> Asset:
+        """:class:`Asset`: The avatar Discord shows for the user if it does not have one."""
+    @property
+    def guild_avatar(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The avatar the member uses in the guild, if it has one."""
+    @property
+    def display_avatar(self) -> Asset:
+        """:class:`Asset`: The avatar shown in the guild, which is the first one that exists of the
+        guild avatar, the user's avatar and the default avatar.
+        """
+    @property
+    def banner(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The user's banner, if it has one."""
+    @property
+    def guild_banner(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The banner the member uses in the guild, if it has one."""
+    @property
+    def display_banner(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The banner shown in the guild, which is the guild banner or,
+        if there is none, the user's banner.
+        """
+    @property
+    def avatar_decoration_data(self) -> AvatarDecorationData | None:
+        """:class:`AvatarDecorationData` | :data:`None`: The user's avatar decoration."""
+    @property
+    def collectibles(self) -> Collectibles | None:
+        """:class:`Collectibles` | :data:`None`: The user's collectibles."""
+    async def create_dm(self) -> DMChannel:
+        """|coro|
+
+        Opens a direct message with the user, or returns the existing one.
+
+        Raises
+        -------
+        HTTPException
+            Opening the direct message failed.
+
+        Returns
+        --------
+        :class:`DMChannel`
+            The direct message channel.
+        """
+    async def send(
+        self,
+        content: str = "",
+        *,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        files: Sequence[File] | None = None,
+        components: Sequence[MessageComponentLike] | None = None,
+        allowed_mentions: Mapping[str, Any] | None = None,
+        flags: MessageFlags | int | None = None,
+    ) -> Message:
+        """|coro|
+
+        Sends a direct message to the user.
+
+        Parameters
+        -----------
+        content: :class:`str`
+            The content of the message.
+        embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+            The embeds to send with the message.
+        files: Sequence[:class:`File`] | :data:`None`
+            The files to upload with the message.
+        components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+            The components to send with the message.
+        allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+            The mentions that are allowed to notify users.
+        flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+            The flags to set on the message.
+
+        Raises
+        -------
+        HTTPException
+            Sending the message failed.
+
+        Returns
+        --------
+        :class:`Message`
+            The message that was sent.
         """
     async def fetch_permissions(self) -> Permissions:
         """|coro|
@@ -7898,12 +8244,6 @@ class PartialGuild:
     def name(self) -> str:
         """The guild's name."""
     @property
-    def icon(self) -> str | None:
-        """The hash of the guild's icon, if it has one."""
-    @property
-    def banner(self) -> str | None:
-        """The hash of the guild's banner, if it has one."""
-    @property
     def owner(self) -> bool:
         """Whether the current user owns the guild."""
     @property
@@ -7942,6 +8282,12 @@ class PartialGuild:
         :class:`PartialGuild`
             The created object.
         """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The guild's icon, if it has one."""
+    @property
+    def banner(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The guild's banner, if it has one."""
     async def leave_voice(self) -> None:
         """|coro|
 
@@ -8469,9 +8815,6 @@ class Role:
     def hoist(self) -> bool:
         """Whether the role is displayed separately in the member list."""
     @property
-    def icon(self) -> str | None:
-        """The hash of the role's icon, if it has one."""
-    @property
     def unicode_emoji(self) -> str | None:
         """The Unicode emoji shown as the role's icon."""
     @property
@@ -8516,6 +8859,9 @@ class Role:
         :class:`Role`
             The created object.
         """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The role's icon, if it has one."""
     @property
     def mention(self) -> str:
         """:class:`str`: The string used to mention the role."""
@@ -9282,6 +9628,9 @@ class Sticker:
         :class:`Sticker`
             The created object.
         """
+    @property
+    def image(self) -> Asset:
+        """:class:`Asset`: The image of the sticker."""
 
 class StickerItem:
     """The minimal information needed to display a sticker."""
@@ -9318,6 +9667,9 @@ class StickerItem:
         :class:`StickerItem`
             The created object.
         """
+    @property
+    def image(self) -> Asset:
+        """:class:`Asset`: The image of the sticker."""
 
 class StringSelect(MessageComponent, ModalComponent):
     """A select menu with options defined by the app."""
@@ -10073,9 +10425,6 @@ class User:
     def global_name(self) -> str | None:
         """The user's display name. For bots, this is the application's name."""
     @property
-    def avatar(self) -> str | None:
-        """The hash of the user's avatar, if it has one."""
-    @property
     def bot(self) -> bool:
         """Whether the user is a bot."""
     @property
@@ -10084,9 +10433,6 @@ class User:
     @property
     def mfa_enabled(self) -> bool | None:
         """Whether the user has multi-factor authentication enabled."""
-    @property
-    def banner(self) -> str | None:
-        """The hash of the user's banner, if it has one."""
     @property
     def accent_color(self) -> int | None:
         """The user's banner colour as an RGB integer."""
@@ -10147,6 +10493,18 @@ class User:
     @property
     def display_name(self) -> str:
         """:class:`str`: The user's display name, or the username if no display name is set."""
+    @property
+    def avatar(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The user's avatar, if it has one."""
+    @property
+    def default_avatar(self) -> Asset:
+        """:class:`Asset`: The avatar Discord shows for the user if it does not have one."""
+    @property
+    def display_avatar(self) -> Asset:
+        """:class:`Asset`: The user's avatar, or the default avatar if it does not have one."""
+    @property
+    def banner(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The user's banner, if it has one."""
     async def create_dm(self) -> DMChannel:
         """|coro|
 
@@ -10230,9 +10588,6 @@ class UserPrimaryGuild:
     @property
     def tag(self) -> str | None:
         """The text of the tag, up to four characters."""
-    @property
-    def badge(self) -> str | None:
-        """The hash of the tag's badge."""
     def to_dict(self) -> dict[str, Any]:
         """Converts the object to a dictionary in Discord's format.
 
@@ -10257,6 +10612,9 @@ class UserPrimaryGuild:
         :class:`UserPrimaryGuild`
             The created object.
         """
+    @property
+    def badge(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The badge of the tag, if it is known."""
 
 class UserSelect(MessageComponent, ModalComponent):
     """A select menu with the users of the guild."""
@@ -10723,9 +11081,6 @@ class Webhook:
     def name(self) -> str | None:
         """The webhook's name."""
     @property
-    def avatar(self) -> str | None:
-        """The hash of the webhook's avatar, if it has one."""
-    @property
     def token(self) -> str | None:
         """The webhook's token. This is only set for incoming webhooks."""
     @property
@@ -11015,6 +11370,9 @@ class Webhook:
         HTTPException
             Deleting the message failed.
         """
+    @property
+    def avatar(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The webhook's avatar, if it has one."""
 
 class WebhooksUpdate:
     """A change to the webhooks of a channel."""

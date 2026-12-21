@@ -1,6 +1,6 @@
 //! Sticker Resource.
 
-use crate::internal::macros::attachable;
+use crate::internal::macros::api_model;
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +8,7 @@ use super::{Snowflake, User};
 use crate::internal::macros::int_enum;
 
 /// A sticker that can be sent in messages.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Sticker {
     /// The sticker's ID.
@@ -38,7 +38,7 @@ pub struct Sticker {
 }
 
 /// The minimal information needed to display a sticker.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StickerItem {
     /// The sticker's ID.

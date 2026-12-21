@@ -133,6 +133,12 @@ impl PyChannel {
         self.0.id.0
     }
 
+    /// :class:`Asset` | :data:`None`: The icon of the group.
+    #[getter]
+    fn icon(&self) -> Option<crate::internal::models::Asset> {
+        self.0.icon()
+    }
+
     /// :class:`ChannelType` | :class:`int`: The channel's type.
     #[getter]
     fn kind<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {

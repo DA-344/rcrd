@@ -622,6 +622,12 @@ impl PyHttp {
 #[derive(Clone)]
 pub struct PyFile(pub FileUpload);
 
+impl crate::python::convert::ToPy for PyFile {
+    fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(Bound::new(py, self.clone())?.into_any())
+    }
+}
+
 #[pymethods]
 impl PyFile {
     /// Creates a file.

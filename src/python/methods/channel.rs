@@ -983,6 +983,8 @@ impl PyChannel {
 stubs! {
     "Channel" => r#"
     @property
+    def icon(self) -> Asset | None: ...
+    @property
     def mention(self) -> str: ...
     async def _create_post(
         self,

@@ -18,6 +18,8 @@
 #![allow(clippy::too_many_arguments)]
 
 mod application;
+mod asset;
+mod attachment;
 mod channel;
 mod command;
 mod embed;

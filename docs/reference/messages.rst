@@ -49,6 +49,8 @@ Embeds and files
 
 .. autoclass:: rcrd.Attachment
 
+.. autoclass:: rcrd.Asset
+
 .. autoclass:: rcrd.ContentScanMetadata
 
 .. autoclass:: rcrd.Media
