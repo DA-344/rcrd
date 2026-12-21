@@ -111,7 +111,9 @@ class MissingValue(UsageError):
 
 
 class InvalidValue(UsageError):
-    """The exception raised when a text in a message cannot be converted to the type of its option."""
+    """The exception raised when a text cannot be converted to the type of its option. Slash
+    commands only raise it for options with a :class:`Converter`.
+    """
 
     def __init__(self, message: str, option: CommandParameter, text: str) -> None:
         """Creates the exception for an option."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import abc
 import enum
 import inspect
 import re
@@ -11,15 +12,17 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from .._rcrd import Attachment, Member, Role, User
-from .._typing import union_members
+from .._typing import maybe_await, union_members
 from ..channels import CHANNEL_CLASSES, Channel
 from ..enums import ApplicationCommandOptionType as OptionType
 from ..enums import ChannelType
+from .errors import InvalidValue
 
 if TYPE_CHECKING:
     from .._rcrd import Interaction
+    from .context import Context
 
-__all__ = ("Choice", "Option")
+__all__ = ("Choice", "Converter", "Option")
 
 type ChoiceValue = str | int | float
 
@@ -161,6 +164,76 @@ class Option:
     """The translations of the description."""
 
 
+class Converter[T](abc.ABC):
+    """The base class of converters, which create the value of an option from a text.
+
+    A converter is added to the annotation of a parameter, after the type the callback receives:
+
+    .. code-block:: python3
+
+        class TagConverter(commands.Converter[Tag]):
+            async def convert(self, ctx: rcrd.Context, text: str) -> Tag:
+                tag = await database.find_tag(ctx.guild_id, text)
+                if tag is None:
+                    raise commands.UsageError(f"There is no tag called {text}.")
+                return tag
+
+        @client.duet()
+        async def show(ctx: rcrd.Context, tag: Annotated[Tag, TagConverter]) -> None:
+            await ctx.respond(tag.content)
+
+    An instance can be used too, for converters with parameters. Functions that only need the text,
+    such as ``Annotated[date, date.fromisoformat]``, do not need a class. They can be coroutine
+    functions.
+
+    Slash commands show these options as texts. The choices and the length limits of an
+    :class:`Option` are checked before the text is converted.
+
+    A :exc:`UsageError` raised by a converter is passed to the error handlers unchanged, and a
+    :exc:`ValueError` is replaced by :exc:`InvalidValue`.
+    """
+
+    @abc.abstractmethod
+    async def convert(self, ctx: Context[Any], text: str) -> T:
+        """|coro|
+
+        Converts a text.
+
+        Parameters
+        -----------
+        ctx: :class:`Context`
+            The context of the command.
+        text: :class:`str`
+            The text given by the user.
+
+        Raises
+        -------
+        UsageError
+            The text cannot be converted. The message is meant for the user.
+        ValueError
+            The text cannot be converted.
+
+        Returns
+        --------
+        T
+            The value passed to the callback.
+        """
+
+
+type AnyConverter = Converter[Any] | Callable[[str], Any]
+
+
+def _find_converter(metadata: Iterable[Any]) -> AnyConverter | None:
+    for item in metadata:
+        cls = typing.get_origin(item) or item
+        if isinstance(cls, type) and issubclass(cls, Converter):
+            return item()
+        # Metadata of other libraries is ignored, which is not callable.
+        if isinstance(item, Converter) or (callable(item) and cls is not Option):
+            return item
+    return None
+
+
 def check_name(name: str) -> str:
     if not 1 <= len(name) <= 32 or name != name.lower() or re.search(r"\s", name):
         raise ValueError(
@@ -215,18 +288,21 @@ def _to_member(value: Any) -> Any:
     return value
 
 
-def _unwrap(annotation: Any) -> tuple[tuple[Any, ...], Option, bool]:
-    settings, optional = Option(), False
+def _unwrap(
+    annotation: Any,
+) -> tuple[tuple[Any, ...], Option, bool, AnyConverter | None]:
+    settings, optional, converter = Option(), False, None
     while True:
         members = union_members(annotation)
         types = tuple(member for member in members if member is not type(None))
         optional = optional or len(types) < len(members)
         if len(types) != 1 or typing.get_origin(types[0]) is not Annotated:
-            return types, settings, optional
+            return types, settings, optional, converter
         annotation, *metadata = typing.get_args(types[0])
         settings = next(
             (item for item in metadata if isinstance(item, Option)), settings
         )
+        converter = _find_converter(metadata) or converter
 
 
 def _resolve_choices(
@@ -312,6 +388,13 @@ class CommandParameter:
     """The type of the option."""
     settings: Option
     """The settings of the option."""
+    converter: AnyConverter | None = None
+    """The converter that creates the value from the text, if there is one."""
+    variadic: bool = False
+    """Whether every remaining value of a message is received, which is the case for ``*args``."""
+    takes_rest: bool = False
+    """Whether the rest of a message is received as one value, which is the case for keyword-only
+    parameters. Files are not part of the text, so this is false for them."""
 
     @classmethod
     def create(
@@ -343,12 +426,15 @@ class CommandParameter:
         if parameter.kind not in (
             parameter.POSITIONAL_OR_KEYWORD,
             parameter.KEYWORD_ONLY,
+            parameter.VAR_POSITIONAL,
         ):
-            raise TypeError("options must be normal or keyword-only parameters")
+            raise TypeError("options must be normal, keyword-only or *args parameters")
         if annotation is parameter.empty:
             raise TypeError("options must have a type annotation")
-        members, settings, optional = _unwrap(annotation)
-        resolved = _resolve(members)
+        members, settings, optional, converter = _unwrap(annotation)
+        resolved = (
+            _resolve(members) if converter is None else _Resolved(OptionType.STRING)
+        )
         if settings.choices is not None:
             chosen = _resolve_choices(settings.choices, resolved.convert)
             if chosen.type != resolved.type and not (
@@ -375,7 +461,11 @@ class CommandParameter:
         ):
             raise TypeError("min_length and max_length can only be used with strings")
 
-        required = parameter.default is parameter.empty and not optional
+        variadic = parameter.kind is parameter.VAR_POSITIONAL
+        required = (
+            parameter.default is parameter.empty and not optional and not variadic
+        )
+        default = () if variadic else None
         return cls(
             parameter=parameter.name,
             name=check_name(settings.name or parameter.name),
@@ -383,9 +473,15 @@ class CommandParameter:
             if settings.description is None
             else check_description(settings.description),
             required=required,
-            default=None if parameter.default is parameter.empty else parameter.default,
+            default=default
+            if parameter.default is parameter.empty
+            else parameter.default,
             resolved=resolved,
             settings=settings,
+            converter=converter,
+            variadic=variadic,
+            takes_rest=parameter.kind is parameter.KEYWORD_ONLY
+            and resolved.type is not OptionType.ATTACHMENT,
         )
 
     def check_autocomplete(self) -> None:
@@ -437,7 +533,8 @@ class CommandParameter:
         return None
 
     def value(self, options: Mapping[str, Any]) -> Any:
-        """Returns the value passed to the callback.
+        """Returns the value passed to the callback. If the option has a :attr:`converter`, this is
+        the text that has to be converted with :meth:`convert`.
 
         Parameters
         -----------
@@ -453,6 +550,38 @@ class CommandParameter:
             return self.default
         value = options[self.name]
         return value if self.resolved.convert is None else self.resolved.convert(value)
+
+    async def convert(self, ctx: Context[Any], text: str) -> Any:
+        """|coro|
+
+        Converts a text with the :attr:`converter`. It is returned unchanged if there is none.
+
+        Parameters
+        -----------
+        ctx: :class:`Context`
+            The context of the command.
+        text: :class:`str`
+            The text given by the user.
+
+        Raises
+        -------
+        InvalidValue
+            The converter raised a :exc:`ValueError`.
+
+        Returns
+        --------
+        Any
+            The value passed to the callback.
+        """
+        converter = self.converter
+        if converter is None:
+            return text
+        try:
+            if isinstance(converter, Converter):
+                return await maybe_await(converter.convert(ctx, text))
+            return await maybe_await(converter(text))
+        except ValueError as error:
+            raise InvalidValue(f"`{self.name}` is not valid.", self, text) from error
 
     def to_dict(self, *, autocomplete: bool) -> dict[str, Any]:
         """Converts the option to a dictionary in Discord's format.

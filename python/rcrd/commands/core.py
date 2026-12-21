@@ -90,7 +90,10 @@ class CommandOptions(SharedOptions, total=False):
 
 
 def create_parameters(
-    callback: CommandCallback, documented: Mapping[str, str]
+    callback: CommandCallback,
+    documented: Mapping[str, str],
+    *,
+    allow_variadic: bool = False,
 ) -> dict[str, CommandParameter]:
     callback_name = getattr(callback, "__name__", repr(callback))
     parameters: dict[str, CommandParameter] = {}
@@ -99,6 +102,8 @@ def create_parameters(
             option = CommandParameter.create(
                 parameter, annotation, documented.get(parameter.name, "")
             )
+            if option.variadic and not allow_variadic:
+                raise TypeError("*args can only be used in prefix commands")
         except (TypeError, ValueError) as error:
             raise type(error)(
                 f"{callback_name}, parameter {parameter.name!r}: {error}"
@@ -258,9 +263,13 @@ class CommandNode(Bindable, HookHolder):
 
     @property
     def usage(self) -> str:
-        """:class:`str`: The command's name and options, such as ``ban <member> [reason]``."""
+        """:class:`str`: The command's name and options, such as ``ban <member> [reason]``. Options
+        that accept several values are shown as ``[members...]``.
+        """
         options = (
-            f"<{option.name}>" if option.required else f"[{option.name}]"
+            f"<{option.name}>"
+            if option.required
+            else f"[{option.name}{'...' if option.variadic else ''}]"
             for option in self.parameters.values()
         )
         return " ".join((self.qualified_name, *options))
@@ -416,7 +425,8 @@ class Command(BaseCommand):
     - ``Literal`` and enums, whose values are shown as choices
 
     Parameters that have a default value or accept :data:`None` are optional. :class:`Option` can
-    be used with ``Annotated`` to change the settings of an option.
+    be used with ``Annotated`` to change the settings of an option, and a :class:`Converter` to
+    create other types from a text.
 
     Parameters
     -----------
@@ -516,7 +526,8 @@ class Command(BaseCommand):
             for parameter in parameters
         ]
 
-    def _values(self, interaction: Interaction) -> dict[str, Any]:
+    async def _values(self, context: Context) -> dict[str, Any]:
+        interaction = context._used_interaction
         given = {} if interaction.data is None else _leaf_options(interaction.data)
         for name, option in given.items():
             parameter = self.parameters.get(name)
@@ -533,10 +544,13 @@ class Command(BaseCommand):
                     self, f"the option {parameter.name!r} is required but missing"
                 )
         options = interaction.command_options
-        return {
-            parameter.parameter: parameter.value(options)
-            for parameter in self.parameters.values()
-        }
+        values: dict[str, Any] = {}
+        for parameter in self.parameters.values():
+            value = parameter.value(options)
+            if parameter.converter is not None and parameter.name in options:
+                value = await parameter.convert(context, value)
+            values[parameter.parameter] = value
+        return values
 
     def _bind(self, instance: Any, bound: dict[int, Any]) -> Self:
         result = super()._bind(instance, bound)
@@ -551,7 +565,7 @@ class Command(BaseCommand):
         await run_command(
             context,
             tree,
-            lambda: self._values(interaction),
+            lambda: self._values(context),
             lambda values: self.callback(interaction, **values),
         )
 

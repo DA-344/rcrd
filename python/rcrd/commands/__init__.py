@@ -103,7 +103,7 @@ from .hooks import (
     check,
     error_handler,
 )
-from .options import Choice, CommandParameter, Option
+from .options import Choice, CommandParameter, Converter, Option
 from .prefixed import Duet, PrefixCommand, duet, prefix_command
 from .tree import CommandTree
 
@@ -122,6 +122,7 @@ __all__ = (
     "CommandTree",
     "Context",
     "ContextMenu",
+    "Converter",
     "Duet",
     "Group",
     "GuildApplicationCommandPermissions",

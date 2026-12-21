@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Unpack, overload
 
 from .._rcrd import HTTPException, Member, User
@@ -190,9 +190,13 @@ def _convert_text(parameter: CommandParameter, text: str) -> str | int | float |
     return value
 
 
-async def _convert(parameter: CommandParameter, text: str, resolver: _Resolver) -> Any:
+async def _convert(
+    parameter: CommandParameter, text: str, context: Context, resolver: _Resolver
+) -> Any:
     if parameter.resolved.type not in _MENTIONS:
         value = _convert_text(parameter, text)
+        if parameter.converter is not None:
+            return await parameter.convert(context, str(value))
     else:
         value = await _find_object(parameter, text, resolver)
         if isinstance(value, User) and parameter.resolved.convert is not None:
@@ -247,7 +251,35 @@ class _TextCommand(CommandNode):
             channel = await resolver.channel(channel.parent_id)
         return channel is not None and bool(channel.nsfw)
 
-    async def _parse(self, text: str, resolver: _Resolver) -> dict[str, Any]:
+    def _check_rest(self) -> None:
+        texts: list[CommandParameter] = []
+        files: list[CommandParameter] = []
+        for option in self.parameters.values():
+            is_file = option.resolved.type is OptionType.ATTACHMENT
+            (files if is_file else texts).append(option)
+        for options in (texts, files):
+            for option in options[:-1]:
+                if option.variadic or option.takes_rest:
+                    raise TypeError(
+                        f"{self.name}: the parameter {option.parameter!r} receives the rest of the message, so there is nothing left for {options[-1].parameter!r}"
+                    )
+
+    def _call(self, context: Context, values: Mapping[str, Any]) -> Awaitable[Any]:
+        options = list(self.parameters.values())
+        index = next((i for i, o in enumerate(options) if o.variadic), None)
+        if index is None:
+            return self.callback(context, **values)
+        # Everything before *args has to be positional, and everything after it is keyword-only.
+        return self.callback(
+            context,
+            *(values[option.parameter] for option in options[:index]),
+            *values[options[index].parameter],
+            **{o.parameter: values[o.parameter] for o in options[index + 1 :]},
+        )
+
+    async def _parse(
+        self, text: str, context: Context, resolver: _Resolver
+    ) -> dict[str, Any]:
         options = list(self.parameters.values())
         files = list(resolver.message.attachments)
         worded = [o for o in options if o.resolved.type is not OptionType.ATTACHMENT]
@@ -256,21 +288,31 @@ class _TextCommand(CommandNode):
             value = option.default
             if option.resolved.type is OptionType.ATTACHMENT:
                 given = bool(files)
-                if given:
+                if option.variadic:
+                    value, files = tuple(files), []
+                elif given:
                     value = files.pop(0)
+            elif option.variadic:
+                given, items = bool(text.strip()), []
+                while text.strip():
+                    word, text = split_word(text)
+                    items.append(await _convert(option, word, context, resolver))
+                value = tuple(items)
             else:
                 given = bool(text.strip())
                 word, rest = split_word(text)
                 free_text = (
                     option.resolved.type is OptionType.STRING
                     and not option.resolved.choices
+                    and option.converter is None
                 )
-                if option is worded[-1] and free_text and rest:
+                takes_rest = option.takes_rest or (option is worded[-1] and free_text)
+                if takes_rest and rest:
                     # The last text does not need quotes.
                     word, rest = text.strip(), ""
                 text = rest
                 if given:
-                    value = await _convert(option, word, resolver)
+                    value = await _convert(option, word, context, resolver)
             if not given and option.required:
                 raise MissingValue(
                     f"`{option.name}` is missing. Usage: `{self.usage}`", option
@@ -301,8 +343,8 @@ class _TextCommand(CommandNode):
             await run_command(
                 context,
                 client.commands,
-                lambda: self._parse(text, resolver),
-                lambda values: self.callback(context, **values),
+                lambda: self._parse(text, context, resolver),
+                lambda values: self._call(context, values),
             )
         except Exception as error:
             await handle_error(context, error, self, client.commands)
@@ -320,6 +362,13 @@ class PrefixCommand(_TextCommand):
     The callback receives a :class:`Context`. Its other parameters support the same annotations
     as the ones of :class:`Command`. Values are separated by spaces, unless they are inside double
     quotes. The last parameter receives the rest of the message if it is a :class:`str`.
+
+    Two kinds of parameters receive everything that is left, whatever their type is. There can only
+    be one of them, except that files are counted separately because they are not part of the text:
+
+    - A keyword-only parameter, such as ``*, reason: str``, converts the rest of the message as one
+      value.
+    - ``*numbers: int`` converts every remaining value, and is empty if there is none.
 
     The prefix is set with the ``prefix`` parameter of :class:`Client`. Reading messages requires
     :attr:`Intents.MESSAGE_CONTENT`, except in direct messages.
@@ -366,8 +415,9 @@ class PrefixCommand(_TextCommand):
         """:class:`str`: The command's description."""
         self.callback = callback
         """Callable[..., Awaitable[Any]]: The coroutine that is called when the command is used."""
-        self.parameters = create_parameters(callback, documented)
+        self.parameters = create_parameters(callback, documented, allow_variadic=True)
         """dict[:class:`str`, :class:`CommandParameter`]: The options of the command, mapped by name."""
+        self._check_rest()
 
 
 class Duet(_TextCommand, Command):
@@ -385,7 +435,7 @@ class Duet(_TextCommand, Command):
             await ctx.respond(f"Hello, {member.mention}!")
 
     This can be used with ``/greet``, ``!greet`` and ``!hi``. See :class:`PrefixCommand` for how
-    messages are read.
+    messages are read. ``*args`` cannot be used, because slash commands do not support it.
 
     The ``guilds``, ``default_member_permissions``, ``nsfw`` and ``contexts`` settings are also
     checked when a prefix is used. Permissions that a guild has changed in its settings only
@@ -427,13 +477,13 @@ class Duet(_TextCommand, Command):
         Command.__init__(self, callback, name=name, description=description, **options)
         self.aliases = _check_aliases(aliases)
         """tuple[:class:`str`, ...]: The other names that can be used with a prefix."""
+        self._check_rest()
 
     async def _invoke(self, context: Context, tree: CommandTree | None) -> None:
-        interaction = context._used_interaction
         await run_command(
             context,
             tree,
-            lambda: self._values(interaction),
+            lambda: self._values(context),
             lambda values: self.callback(context, **values),
         )
 

@@ -39,10 +39,31 @@ responds to the interaction or replies to the message. Either :attr:`Context.int
 Values
 ------
 
-The annotations are the same as for :doc:`slash commands <commands>`. Values are
+The annotations are the same as for :doc:`slash commands <commands>`, including converters. Values are
 separated by spaces, unless they are inside double quotes. If the last parameter is a
 :class:`str`, it receives the rest of the message. Users, roles and channels can be mentions or
 IDs, and files are taken from the attachments.
+
+The rest of the message
+~~~~~~~~~~~~~~~~~~~~~~~
+
+A keyword-only parameter receives the rest of the message as one value, whatever its type is.
+``*args`` receives every remaining value as its type, and is empty if there is none:
+
+.. code-block:: python3
+
+    @client.prefix_command()
+    async def remind(
+        ctx: rcrd.Context, member: rcrd.Member, *, when: Annotated[datetime, parse_time]
+    ) -> None: ...  # !remind @someone tomorrow at 5
+
+    @client.prefix_command()
+    async def add(ctx: rcrd.Context, *numbers: int) -> None:
+        await ctx.respond(str(sum(numbers)))  # !add 1 2 3
+
+A command can only have one of them, because nothing is left for a second one. Files are not part of
+the text, so ``*files: rcrd.Attachment, text: str`` is possible. ``*args`` is not available in duets,
+because slash commands do not support it.
 
 Settings
 --------

@@ -43,6 +43,7 @@ MODULES = (
 
 INTERNAL = {
     "AnyCommand",
+    "AnyConverter",
     "Addable",
     "AutocompleteCallback",
     "ChoiceValue",

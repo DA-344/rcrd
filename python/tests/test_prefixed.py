@@ -1,7 +1,7 @@
 import enum
 import unittest
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import rcrd
 from rcrd import commands
@@ -49,6 +49,23 @@ def message(content: str, **extra: Any) -> rcrd.Message:
 class Color(enum.Enum):
     RED = "r"
     BLUE = "b"
+
+
+class Scaled(commands.Converter[int]):
+    def __init__(self, factor: int = 10) -> None:
+        self.factor = factor
+
+    async def convert(self, ctx: rcrd.Context, text: str) -> int:
+        if text == "none":
+            raise commands.UsageError("Nothing to scale.")
+        return int(text) * self.factor + (ctx.guild_id or 0)
+
+
+async def reverse(text: str) -> str:
+    return text[::-1]
+
+
+type Reversed = Annotated[str, reverse]
 
 
 class FakeHttp:
@@ -186,6 +203,126 @@ class PrefixTests(unittest.IsolatedAsyncioTestCase):
                 "`member` was not found. Use a mention or an ID.",
             ],
         )
+
+    async def test_variadic(self):
+        errors: list[Exception] = []
+
+        @self.client.commands.error
+        async def on_command_error(ctx, error):
+            errors.append(error)
+
+        @self.client.prefix_command()
+        async def add(ctx, name: str, *numbers: int):
+            self.calls.append((name, numbers, dict(ctx.arguments)))
+
+        @self.client.prefix_command()
+        async def words(ctx, *items: str, file: rcrd.Attachment | None = None):
+            self.calls.append((items, file and file.filename))
+
+        @self.client.prefix_command()
+        async def upload(ctx, *files: rcrd.Attachment, text: str = "none"):
+            self.calls.append(([file.filename for file in files], text))
+
+        files = [
+            {"id": "1", "filename": name, "size": 1, "url": "", "proxy_url": ""}
+            for name in ("a", "b")
+        ]
+        await self.send('!add "x y" 1 2  3 ')
+        await self.send("!add x")
+        await self.send('!words a "b c" d', attachments=files)
+        await self.send("!words")
+        await self.send("!upload some text", attachments=files)
+        await self.send("!upload")
+        self.assertEqual(
+            self.calls,
+            [
+                ("x y", (1, 2, 3), {"name": "x y", "numbers": (1, 2, 3)}),
+                ("x", (), {"name": "x", "numbers": ()}),
+                (("a", "b c", "d"), "a"),
+                ((), None),
+                (["a", "b"], "some text"),
+                ([], "none"),
+            ],
+        )
+        self.assertEqual(add.usage, "add <name> [numbers...]")
+        self.assertEqual(errors, [])
+        await self.send("!add x 1 two 3")
+        await self.send("!add")
+        self.assertEqual(
+            [type(error) for error in errors],
+            [commands.InvalidValue, commands.MissingValue],
+        )
+
+    async def test_rest(self):
+
+        @self.client.prefix_command()
+        async def pick(ctx, first: int, *, mode: Literal["dark red", "blue"]):
+            self.calls.append((first, mode))
+
+        @self.client.duet()
+        async def flip(ctx, *, text: Reversed):
+            self.calls.append(text)
+
+        @self.client.prefix_command()
+        async def word(ctx, text: Reversed):
+            self.calls.append(text)
+
+        await self.send("!pick 1 Dark Red")
+        await self.send("!flip abc def")
+        await self.send("!word abc def")
+        self.assertEqual(self.calls, [(1, "dark red"), "fed cba", "cba"])
+
+        async def two(ctx, *, a: str, b: str): ...
+        async def both(ctx, *a: str, b: str): ...
+        async def files(ctx, *a: rcrd.Attachment, b: rcrd.Attachment): ...
+        async def keywords(ctx, **a: str): ...
+
+        for callback in (two, both, files, keywords):
+            with self.subTest(callback=callback.__name__):
+                with self.assertRaises(TypeError):
+                    commands.PrefixCommand(callback)
+                with self.assertRaises(TypeError):
+                    commands.Duet(callback)
+
+        async def variadic(ctx, *a: str): ...
+
+        with self.assertRaisesRegex(TypeError, "prefix commands"):
+            commands.Duet(variadic)
+        # Slash commands do not read a message, so the parameters do not matter.
+        commands.Command(two)
+
+    async def test_converters(self):
+        errors: list[Any] = []
+
+        @self.client.commands.error
+        async def on_command_error(ctx, error):
+            errors.append(error)
+
+        @self.client.prefix_command()
+        async def scale(
+            ctx,
+            a: Annotated[int, Scaled],
+            b: Annotated[int, Scaled(2), commands.Option(max_length=3)] | None,
+            *more: Annotated[int, Scaled(1)],
+        ):
+            self.calls.append((a, b, more))
+
+        await self.send("!scale 1 2 3 4")
+        await self.send("!scale 1")
+        self.assertEqual(self.calls, [(13, 7, (6, 7)), (13, None, ())])
+        await self.send("!scale x")
+        await self.send("!scale none")
+        await self.send("!scale 1 2000")
+        self.assertEqual(
+            [(type(error), str(error)) for error in errors],
+            [
+                (commands.InvalidValue, "`a` is not valid."),
+                (commands.UsageError, "Nothing to scale."),
+                (commands.InvalidValue, "`b` must have at most 3 characters."),
+            ],
+        )
+        self.assertEqual((errors[0].option.name, errors[0].text), ("a", "x"))
+        self.assertIsInstance(errors[0].__cause__, ValueError)
 
     async def test_ignored_messages(self):
 

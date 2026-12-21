@@ -72,6 +72,43 @@ An option is required unless the parameter has a default value or accepts :data:
 ``Annotated[type, commands.Option(...)]`` changes its settings, such as limits, choices and the
 name. See :class:`~commands.Option`.
 
+Converters
+~~~~~~~~~~
+
+Other types can be created from a text. The function that converts it is added to the annotation,
+after the type the command receives:
+
+.. code-block:: python3
+
+    @client.command()
+    async def remind(
+        interaction: rcrd.Interaction,
+        day: Annotated[date, date.fromisoformat],
+    ) -> None: ...
+
+A :class:`~commands.Converter` also receives the :class:`Context`:
+
+.. code-block:: python3
+
+    class TagConverter(commands.Converter[Tag]):
+        async def convert(self, ctx: rcrd.Context, text: str) -> Tag:
+            tag = await database.find_tag(ctx.guild_id, text)
+            if tag is None:
+                raise commands.UsageError(f"There is no tag called {text}.")
+            return tag
+
+    @client.command()
+    async def show(
+        interaction: rcrd.Interaction, tag: Annotated[Tag, TagConverter]
+    ) -> None: ...
+
+A :exc:`ValueError` becomes :exc:`~commands.InvalidValue`. A :class:`~commands.Option` can be in the
+same annotation, and ``type TagOption = Annotated[Tag, TagConverter]`` gives it a name that can be
+reused. The default value of a parameter is not converted.
+
+Autocomplete
+~~~~~~~~~~~~
+
 Values can be suggested while the user is typing:
 
 .. code-block:: python3

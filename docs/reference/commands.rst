@@ -69,6 +69,8 @@ Options
 
 .. autoclass:: rcrd.commands.Choice
 
+.. autoclass:: rcrd.commands.Converter
+
 .. autoclass:: rcrd.commands.CommandParameter
 
 .. autoclass:: rcrd.commands.Hook

@@ -1,3 +1,4 @@
+import datetime
 import enum
 import unittest
 from typing import Annotated, Any, Literal
@@ -234,6 +235,35 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(describe(member), describe(user))
         self.assertEqual((color, count, note), (Color.BLUE, 4, None))
+
+    async def test_converters(self):
+        calls: list[Any] = []
+
+        class Prefixed(commands.Converter[str]):
+            async def convert(self, ctx: rcrd.Context, text: str) -> str:
+                return f"{ctx.guild_id}:{text}"
+
+        async def plan(
+            interaction,
+            day: Annotated[datetime.date, datetime.date.fromisoformat],
+            tag: Annotated[str, commands.Option("A tag."), Prefixed] = "default",
+        ):
+            calls.append((day, tag))
+
+        command = commands.Command(plan)
+        self.assertEqual(
+            [(o["type"], o["description"]) for o in command.to_dict()["options"]],
+            [(3, "..."), (3, "A tag.")],
+        )
+        day = option("day", OptionType.STRING, "2026-01-02")
+        tag = option("tag", OptionType.STRING, "x")
+        await command.invoke(interaction(name="plan", options=[day, tag]))
+        await command.invoke(interaction(name="plan", options=[day]))
+        date = datetime.date(2026, 1, 2)
+        self.assertEqual(calls, [(date, "3:x"), (date, "default")])
+        with self.assertRaises(commands.InvalidValue):
+            wrong = option("day", OptionType.STRING, "soon")
+            await command.invoke(interaction(name="plan", options=[wrong]))
 
     async def test_member_is_required(self):
 
