@@ -10,7 +10,7 @@ from ..channels import Channel
 from ..enums import ChannelType
 
 if TYPE_CHECKING:
-    from .._rcrd import Embed, File, Interaction, Member, Message, User
+    from .._rcrd import Embed, File, Guild, Interaction, Member, Message, User
     from ..components import MessageComponentLike
     from ..enums import MessageFlags
     from .core import Command, ContextMenu
@@ -134,6 +134,30 @@ class Context(Generic[ClientT]):  # noqa: UP046
     def channel_id(self) -> int | None:
         """:class:`int` | :data:`None`: The ID of the channel the command was used in."""
         return self._source.channel_id
+
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the command was used in, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The guild, or :data:`None` if it is not cached or if the command was not used in one.
+        """
+        return await self._source.get_guild()
+
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the command was used in, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The channel, or :data:`None` if it is not cached.
+        """
+        return await self._source.get_channel()
 
     async def respond(
         self,

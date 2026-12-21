@@ -11,6 +11,22 @@ The client stores the guilds, channels, users and other objects it receives in i
 
     guild = client.cache.guild(guild_id)
 
+Objects that belong to another one
+----------------------------------
+
+Objects have attributes for what they belong to, such as :attr:`Member.guild`,
+:attr:`Message.channel` or :attr:`Channel.parent`. They are :data:`None` if the object is not cached.
+There is also a method for each of them, which can wait for an asynchronous cache:
+
+.. code-block:: python3
+
+    guild = member.guild
+    guild = await member.get_guild()
+
+Objects that are fetched with a method of a :class:`Guild` always have that guild, even if it is not
+cached. ``with_guild`` sets the guild of an object that you created yourself. None of these make a
+request: use a method such as :meth:`Member.fetch_guild` for that.
+
 Using your own
 --------------
 

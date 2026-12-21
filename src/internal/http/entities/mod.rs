@@ -23,21 +23,34 @@
 //! requests fail with `Error::NoClient`.
 
 mod application;
+mod auto_moderation;
 mod channel;
 mod command;
 mod emoji;
 mod guild;
+mod integration;
 mod interaction;
 mod member;
 mod message;
+mod monetization;
+pub(crate) mod parents;
 mod references;
 mod role;
+mod scheduled_event;
+mod soundboard;
 mod stage;
 mod user;
 mod webhook;
 
-use crate::internal::models::{Channel, Emoji, Member, Role, Snowflake};
+use std::sync::Arc;
 
+use crate::internal::models::{
+    AuditLog, AutoModerationRule, Channel, Emoji, Guild, GuildScheduledEvent,
+    GuildScheduledEventSubscriber, Integration, Member, ParentGuild, Role, Snowflake,
+    SoundboardSound, Sticker, Webhook,
+};
+
+// Fills in the ID of the guild, which Discord does not always send.
 pub(crate) trait InGuild {
     fn in_guild(self, guild_id: Snowflake) -> Self;
 }
@@ -49,23 +62,31 @@ impl InGuild for Channel {
     }
 }
 
-impl InGuild for Member {
+macro_rules! in_guild {
+    ($($model:ident),+) => {$(
+        impl InGuild for $model {
+            fn in_guild(mut self, guild_id: Snowflake) -> Self {
+                self.guild_id = Some(guild_id);
+                self
+            }
+        }
+    )+};
+}
+
+in_guild!(Emoji, Integration, Member, Role, SoundboardSound);
+
+impl InGuild for GuildScheduledEventSubscriber {
     fn in_guild(mut self, guild_id: Snowflake) -> Self {
-        self.guild_id = Some(guild_id);
+        self.member = self.member.map(|member| member.in_guild(guild_id));
         self
     }
 }
 
-impl InGuild for Role {
+impl InGuild for AuditLog {
     fn in_guild(mut self, guild_id: Snowflake) -> Self {
-        self.guild_id = Some(guild_id);
-        self
-    }
-}
-
-impl InGuild for Emoji {
-    fn in_guild(mut self, guild_id: Snowflake) -> Self {
-        self.guild_id = Some(guild_id);
+        for entry in &mut self.entries {
+            entry.guild_id = Some(guild_id);
+        }
         self
     }
 }
@@ -75,5 +96,60 @@ impl<T: InGuild> InGuild for Vec<T> {
         self.into_iter()
             .map(|item| item.in_guild(guild_id))
             .collect()
+    }
+}
+
+// Remembers the guild an object was fetched from.
+pub(crate) trait SetGuild {
+    fn set_guild(&mut self, guild: &Arc<Guild>);
+}
+
+macro_rules! set_guild {
+    ($($model:ident),+) => {$(
+        impl SetGuild for $model {
+            fn set_guild(&mut self, guild: &Arc<Guild>) {
+                self.guild = ParentGuild::new(guild.clone());
+            }
+        }
+    )+};
+}
+
+set_guild!(
+    AutoModerationRule,
+    Emoji,
+    GuildScheduledEvent,
+    Integration,
+    Member,
+    Role,
+    SoundboardSound,
+    Sticker,
+    Webhook
+);
+
+impl SetGuild for Channel {
+    fn set_guild(&mut self, guild: &Arc<Guild>) {
+        self.data_mut().guild = ParentGuild::new(guild.clone());
+    }
+}
+
+impl SetGuild for GuildScheduledEventSubscriber {
+    fn set_guild(&mut self, guild: &Arc<Guild>) {
+        if let Some(member) = &mut self.member {
+            member.set_guild(guild);
+        }
+    }
+}
+
+impl SetGuild for AuditLog {
+    fn set_guild(&mut self, guild: &Arc<Guild>) {
+        for entry in &mut self.entries {
+            entry.guild = ParentGuild::new(guild.clone());
+        }
+    }
+}
+
+impl<T: SetGuild> SetGuild for Vec<T> {
+    fn set_guild(&mut self, guild: &Arc<Guild>) {
+        self.iter_mut().for_each(|item| item.set_guild(guild));
     }
 }

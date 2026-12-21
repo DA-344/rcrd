@@ -11,7 +11,7 @@ use crate::python::convert::{Json, ToPy, awaitable, json};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
-struct TimestampArg(String);
+pub(super) struct TimestampArg(pub String);
 
 impl<'a, 'py> FromPyObject<'a, 'py> for TimestampArg {
     type Error = PyErr;

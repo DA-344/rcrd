@@ -10,13 +10,19 @@
 //! * `reason` is sent as the `X-Audit-Log-Reason` header.
 
 pub mod application;
+pub mod audit_log;
+pub mod auto_moderation;
 pub mod channel;
 pub mod command;
 pub mod emoji;
 pub mod gateway;
 pub mod guild;
+pub mod integration;
 pub mod interaction;
 pub mod message;
+pub mod monetization;
+pub mod scheduled_event;
+pub mod soundboard;
 pub mod stage;
 pub mod sticker;
 pub mod user;
@@ -24,11 +30,16 @@ pub mod voice;
 pub mod webhook;
 
 pub use application::*;
+pub use audit_log::*;
+pub use auto_moderation::*;
 pub use channel::*;
 pub use command::*;
 pub use gateway::*;
 pub use guild::*;
 pub use message::*;
+pub use monetization::*;
+pub use scheduled_event::*;
+pub use soundboard::*;
 pub use stage::*;
 pub use user::*;
 pub use voice::*;

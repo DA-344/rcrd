@@ -4,8 +4,9 @@ use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AvatarDecorationData, ChannelData, Emoji, Guild, GuildPreview, Member, PartialGuild, Role,
-    Snowflake, Sticker, StickerFormatType, StickerItem, User, UserPrimaryGuild, Webhook,
+    AvatarDecorationData, ChannelData, Emoji, Guild, GuildPreview, GuildScheduledEvent,
+    IntegrationApplication, Member, PartialGuild, Role, Snowflake, Sticker, StickerFormatType,
+    StickerItem, User, UserPrimaryGuild, Webhook,
 };
 use crate::internal::error::{Error, Result};
 use crate::internal::macros::api_model;
@@ -59,7 +60,7 @@ impl Asset {
         }
     }
 
-    fn new(path: impl std::fmt::Display, hash: &str) -> Self {
+    pub(super) fn new(path: impl std::fmt::Display, hash: &str) -> Self {
         let animated = hash.starts_with("a_");
         let suffix = if animated {
             "webp?size=1024&animated=true"
@@ -323,6 +324,14 @@ images! {
     ChannelData {
         /// Returns the icon of the group, if it has one.
         icon(self) => Asset::new(format!("channel-icons/{}", self.id), self.icon_hash.as_deref()?);
+    }
+    GuildScheduledEvent {
+        /// Returns the event's cover image, if it has one.
+        image(self) => Asset::new(format!("guild-events/{}", self.id), self.image_hash.as_deref()?);
+    }
+    IntegrationApplication {
+        /// Returns the application's icon, if it has one.
+        icon(self) => Asset::new(format!("app-icons/{}", self.id), self.icon_hash.as_deref()?);
     }
     Webhook {
         /// Returns the webhook's avatar, if it has one.

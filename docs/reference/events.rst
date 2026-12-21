@@ -6,9 +6,6 @@ Events
 Every event can be received with :meth:`Client.listen`, which takes its name, or with
 :meth:`Client.event`, which uses the name of the coroutine. :meth:`Client.wait_for` waits for one.
 
-``Any`` means that the data is passed as sent by Discord, because the library does not have a class
-for it.
-
 .. events::
 
 Two other names can be used with :meth:`Client.event`:

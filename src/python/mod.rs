@@ -38,6 +38,7 @@ use pyo3::prelude::*;
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     model::register(module)?;
     channel::register(module)?;
+    methods::audit_log::register(module)?;
     error::register(module)?;
     http::register(module)?;
     ratelimit::register(module)?;

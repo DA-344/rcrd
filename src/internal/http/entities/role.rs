@@ -7,7 +7,7 @@ use crate::internal::http::{RoleParams, RolePosition};
 use crate::internal::models::{Permissions, Role, RoleColors, Snowflake};
 
 impl Role {
-    fn guild(&self) -> Result<Snowflake> {
+    fn known_guild_id(&self) -> Result<Snowflake> {
         self.guild_id.ok_or(Error::MissingField("guild_id"))
     }
 }
@@ -38,7 +38,7 @@ impl Role {
             reason,
         };
         self.http()?
-            .modify_guild_role(self.guild()?, self.id, &params)
+            .modify_guild_role(self.known_guild_id()?, self.id, &params)
             .await
     }
 
@@ -54,7 +54,7 @@ impl Role {
             position: Some(Some(position)),
         }];
         self.http()?
-            .modify_guild_role_positions(self.guild()?, &positions, reason.as_deref())
+            .modify_guild_role_positions(self.known_guild_id()?, &positions, reason.as_deref())
             .await
     }
 
@@ -62,7 +62,7 @@ impl Role {
     #[builder(derive(IntoFuture(Box)))]
     pub async fn delete(&self, #[builder(into)] reason: Option<String>) -> Result<()> {
         self.http()?
-            .delete_guild_role(self.guild()?, self.id, reason.as_deref())
+            .delete_guild_role(self.known_guild_id()?, self.id, reason.as_deref())
             .await
     }
 }

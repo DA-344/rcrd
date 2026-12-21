@@ -23,16 +23,22 @@ pub mod application;
 pub mod asset;
 #[cfg(feature = "http")]
 pub mod attach;
+pub mod audit_log;
+pub mod auto_moderation;
 pub mod channel;
 pub mod command;
 pub mod component;
 pub mod emoji;
 pub mod guild;
+pub mod integration;
 pub mod interaction;
 pub mod invite;
 pub mod message;
+pub mod monetization;
 pub mod permissions;
 pub mod presence;
+pub mod scheduled_event;
+pub mod soundboard;
 pub mod stage;
 pub mod sticker;
 pub mod user;
@@ -43,21 +49,53 @@ pub use application::*;
 pub use asset::*;
 #[cfg(feature = "http")]
 pub use attach::{AfterAttach, Attach};
+pub use audit_log::*;
+pub use auto_moderation::*;
 pub use channel::*;
 pub use command::*;
 pub use component::*;
 pub use emoji::*;
 pub use guild::*;
+pub use integration::*;
 pub use interaction::*;
 pub use invite::*;
 pub use message::*;
+pub use monetization::*;
 pub use permissions::*;
 pub use presence::*;
+pub use scheduled_event::*;
+pub use soundboard::*;
 pub use stage::*;
 pub use sticker::*;
 pub use user::*;
 pub use voice::*;
 pub use webhook::*;
+
+// The guild an object was fetched from. The guild does not hold the object, so there is no cycle.
+//
+// The type of the guild is erased, because it has roles and emojis that have this field too. The
+// compiler checks whether futures are `Send` very slowly if models are recursive.
+#[cfg(feature = "http")]
+#[derive(Clone, Default)]
+pub(crate) struct ParentGuild(Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>);
+
+#[cfg(feature = "http")]
+impl ParentGuild {
+    pub(crate) fn new(guild: std::sync::Arc<Guild>) -> Self {
+        Self(Some(guild))
+    }
+
+    pub(crate) fn get(&self) -> Option<std::sync::Arc<Guild>> {
+        self.0.clone()?.downcast().ok()
+    }
+}
+
+#[cfg(feature = "http")]
+impl fmt::Debug for ParentGuild {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.get().map(|guild| guild.id), f)
+    }
+}
 
 /// An ISO8601 timestamp exactly as Discord sent it.
 pub type Timestamp = String;

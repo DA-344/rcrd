@@ -313,7 +313,7 @@ from __future__ import annotations
 
 import datetime
 import os
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from typing import Any, Literal, Self, overload
 
 from ._component_types import Component as Component
@@ -608,7 +608,11 @@ type EventName = Literal[
         let payload = event_type(rust);
         // The listener of an interaction is not returned with its type, which would make the
         // class invariant: a client of a subclass would not be accepted as a `Client`.
-        let returned = if payload == "InteractionT" { "Any" } else { &payload };
+        let returned = if payload == "InteractionT" {
+            "Any"
+        } else {
+            &payload
+        };
         let _ = writeln!(
             out,
             "    @overload\n    def listen(self, event: Literal[{name:?}]) -> Callable[[Handler[{payload}]], Handler[{returned}]]:\n        \"\"\"A decorator that registers a listener for ``{name}``.\"\"\""

@@ -15,6 +15,12 @@ __all__ = (
     "ApplicationCommandType",
     "ApplicationIntegrationType",
     "AttachmentFlags",
+    "AuditLogAction",
+    "AuditLogTargetType",
+    "AutoModerationActionType",
+    "AutoModerationEventType",
+    "AutoModerationKeywordPreset",
+    "AutoModerationTriggerType",
     "BaseTheme",
     "ButtonStyle",
     "ChannelFlags",
@@ -26,11 +32,18 @@ __all__ = (
     "DefaultMessageNotificationLevel",
     "DynamicFieldType",
     "EncryptionMode",
+    "EntitlementOwnerType",
+    "EntitlementType",
     "EntryPointCommandHandlerType",
     "ExplicitContentFilterLevel",
     "ForumLayoutType",
     "GuildInviteFlags",
     "GuildMemberFlags",
+    "GuildScheduledEventEntityType",
+    "GuildScheduledEventPrivacyLevel",
+    "GuildScheduledEventStatus",
+    "IntegrationExpireBehavior",
+    "IntegrationType",
     "Intents",
     "InteractionCallbackType",
     "InteractionContextType",
@@ -51,9 +64,14 @@ __all__ = (
     "PremiumTier",
     "PremiumType",
     "ReactionType",
+    "RecurrenceFrequency",
+    "RecurrenceMonth",
+    "RecurrenceWeekday",
     "RoleFlags",
     "SelectDefaultValueType",
     "SeparatorSpacing",
+    "SkuFlags",
+    "SkuType",
     "SortOrderType",
     "SpeakingFlags",
     "StagePrivacyLevel",
@@ -61,6 +79,7 @@ __all__ = (
     "StatusDisplayType",
     "StickerFormatType",
     "StickerType",
+    "SubscriptionStatus",
     "SystemChannelFlags",
     "TextInputStyle",
     "ThumbnailSize",
@@ -197,6 +216,232 @@ class AttachmentFlags(enum.IntFlag):
     """The attachment was detected as gore."""
     CONTAINS_SELF_HARM_CONTENT = 128
     """The attachment was detected as self-harm content."""
+
+
+class AuditLogAction(enum.IntEnum):
+    """The type of an action in an audit log."""
+    GUILD_UPDATE = 1
+    """The settings of the guild were changed."""
+    CHANNEL_CREATE = 10
+    """A channel was created."""
+    CHANNEL_UPDATE = 11
+    """A channel was changed."""
+    CHANNEL_DELETE = 12
+    """A channel was deleted."""
+    CHANNEL_OVERWRITE_CREATE = 13
+    """A permission overwrite was added to a channel."""
+    CHANNEL_OVERWRITE_UPDATE = 14
+    """A permission overwrite of a channel was changed."""
+    CHANNEL_OVERWRITE_DELETE = 15
+    """A permission overwrite was removed from a channel."""
+    CHANNEL_POSITION_UPDATE = 16
+    """Channels were moved."""
+    MEMBER_KICK = 20
+    """A member was kicked."""
+    MEMBER_PRUNE = 21
+    """Inactive members were removed."""
+    MEMBER_BAN_ADD = 22
+    """A user was banned."""
+    MEMBER_BAN_REMOVE = 23
+    """A user was unbanned."""
+    MEMBER_UPDATE = 24
+    """A member was changed."""
+    MEMBER_ROLE_UPDATE = 25
+    """Roles were added to or removed from a member."""
+    MEMBER_MOVE = 26
+    """Members were moved to another voice channel."""
+    MEMBER_DISCONNECT = 27
+    """Members were disconnected from a voice channel."""
+    BOT_ADD = 28
+    """An app was added to the guild."""
+    ROLE_CREATE = 30
+    """A role was created."""
+    ROLE_UPDATE = 31
+    """A role was changed."""
+    ROLE_DELETE = 32
+    """A role was deleted."""
+    ROLE_POSITION_UPDATE = 33
+    """Roles were moved."""
+    INVITE_CREATE = 40
+    """An invite was created."""
+    INVITE_UPDATE = 41
+    """An invite was changed."""
+    INVITE_DELETE = 42
+    """An invite was deleted."""
+    WEBHOOK_CREATE = 50
+    """A webhook was created."""
+    WEBHOOK_UPDATE = 51
+    """A webhook was changed."""
+    WEBHOOK_DELETE = 52
+    """A webhook was deleted."""
+    EMOJI_CREATE = 60
+    """An emoji was created."""
+    EMOJI_UPDATE = 61
+    """The name of an emoji was changed."""
+    EMOJI_DELETE = 62
+    """An emoji was deleted."""
+    MESSAGE_DELETE = 72
+    """Messages of a user were deleted."""
+    MESSAGE_BULK_DELETE = 73
+    """Multiple messages were deleted at once."""
+    MESSAGE_PIN = 74
+    """A message was pinned."""
+    MESSAGE_UNPIN = 75
+    """A message was unpinned."""
+    INTEGRATION_CREATE = 80
+    """An integration was added."""
+    INTEGRATION_UPDATE = 81
+    """An integration was changed."""
+    INTEGRATION_DELETE = 82
+    """An integration was removed."""
+    STAGE_INSTANCE_CREATE = 83
+    """A stage started."""
+    STAGE_INSTANCE_UPDATE = 84
+    """A stage was changed."""
+    STAGE_INSTANCE_DELETE = 85
+    """A stage ended."""
+    STICKER_CREATE = 90
+    """A sticker was created."""
+    STICKER_UPDATE = 91
+    """A sticker was changed."""
+    STICKER_DELETE = 92
+    """A sticker was deleted."""
+    GUILD_SCHEDULED_EVENT_CREATE = 100
+    """A scheduled event was created."""
+    GUILD_SCHEDULED_EVENT_UPDATE = 101
+    """A scheduled event was changed."""
+    GUILD_SCHEDULED_EVENT_DELETE = 102
+    """A scheduled event was cancelled."""
+    THREAD_CREATE = 110
+    """A thread was created."""
+    THREAD_UPDATE = 111
+    """A thread was changed."""
+    THREAD_DELETE = 112
+    """A thread was deleted."""
+    APPLICATION_COMMAND_PERMISSION_UPDATE = 121
+    """The permissions of a command were changed."""
+    SOUNDBOARD_SOUND_CREATE = 130
+    """A soundboard sound was created."""
+    SOUNDBOARD_SOUND_UPDATE = 131
+    """A soundboard sound was changed."""
+    SOUNDBOARD_SOUND_DELETE = 132
+    """A soundboard sound was deleted."""
+    AUTO_MODERATION_RULE_CREATE = 140
+    """An auto moderation rule was created."""
+    AUTO_MODERATION_RULE_UPDATE = 141
+    """An auto moderation rule was changed."""
+    AUTO_MODERATION_RULE_DELETE = 142
+    """An auto moderation rule was deleted."""
+    AUTO_MODERATION_BLOCK_MESSAGE = 143
+    """A message was blocked by auto moderation."""
+    AUTO_MODERATION_FLAG_TO_CHANNEL = 144
+    """A message was reported by auto moderation."""
+    AUTO_MODERATION_USER_COMMUNICATION_DISABLED = 145
+    """A member was timed out by auto moderation."""
+    AUTO_MODERATION_QUARANTINE_USER = 146
+    """A member was quarantined by auto moderation."""
+    CREATOR_MONETIZATION_REQUEST_CREATED = 150
+    """A request for creator monetization was created."""
+    CREATOR_MONETIZATION_TERMS_ACCEPTED = 151
+    """The terms of creator monetization were accepted."""
+    ONBOARDING_PROMPT_CREATE = 163
+    """An onboarding question was created."""
+    ONBOARDING_PROMPT_UPDATE = 164
+    """An onboarding question was changed."""
+    ONBOARDING_PROMPT_DELETE = 165
+    """An onboarding question was deleted."""
+    ONBOARDING_CREATE = 166
+    """The onboarding was created."""
+    ONBOARDING_UPDATE = 167
+    """The onboarding was changed."""
+    HOME_SETTINGS_CREATE = 190
+    """The server guide was created."""
+    HOME_SETTINGS_UPDATE = 191
+    """The server guide was changed."""
+    VOICE_CHANNEL_STATUS_CREATE = 192
+    """The status of a voice channel was set."""
+    VOICE_CHANNEL_STATUS_DELETE = 193
+    """The status of a voice channel was removed."""
+
+
+class AuditLogTargetType(enum.StrEnum):
+    """The type of object an action in an audit log affects."""
+    GUILD = "guild"
+    """The target is the guild."""
+    CHANNEL = "channel"
+    """The target is a channel."""
+    THREAD = "thread"
+    """The target is a thread."""
+    USER = "user"
+    """The target is a user, who can be a member of the guild."""
+    ROLE = "role"
+    """The target is a role."""
+    INVITE = "invite"
+    """The target is an invite, which does not have an ID."""
+    WEBHOOK = "webhook"
+    """The target is a webhook."""
+    EMOJI = "emoji"
+    """The target is an emoji."""
+    STICKER = "sticker"
+    """The target is a sticker."""
+    SOUNDBOARD_SOUND = "soundboard_sound"
+    """The target is a soundboard sound."""
+    INTEGRATION = "integration"
+    """The target is an integration."""
+    STAGE_INSTANCE = "stage_instance"
+    """The target is a stage."""
+    GUILD_SCHEDULED_EVENT = "guild_scheduled_event"
+    """The target is a scheduled event."""
+    APPLICATION_COMMAND = "application_command"
+    """The target is a command, or an application if its permissions apply to every command."""
+    AUTO_MODERATION_RULE = "auto_moderation_rule"
+    """The target is an auto moderation rule."""
+    ONBOARDING_PROMPT = "onboarding_prompt"
+    """The target is an onboarding question."""
+
+
+class AutoModerationActionType(enum.IntEnum):
+    """The type of an auto moderation action."""
+    BLOCK_MESSAGE = 1
+    """The message is blocked."""
+    SEND_ALERT_MESSAGE = 2
+    """The content is sent to a channel."""
+    TIMEOUT = 3
+    """The member is timed out."""
+    BLOCK_MEMBER_INTERACTION = 4
+    """The member can not use text, voice or other interactions."""
+
+
+class AutoModerationEventType(enum.IntEnum):
+    """The content an auto moderation rule checks."""
+    MESSAGE_SEND = 1
+    """The rule checks messages that are sent or edited."""
+    MEMBER_UPDATE = 2
+    """The rule checks the profiles of members when they are edited."""
+
+
+class AutoModerationKeywordPreset(enum.IntEnum):
+    """A list of words made by Discord."""
+    PROFANITY = 1
+    """Words that are considered swearing or cursing."""
+    SEXUAL_CONTENT = 2
+    """Words that refer to sexually explicit behaviour or activity."""
+    SLURS = 3
+    """Personal insults, or words that are considered hate speech."""
+
+
+class AutoModerationTriggerType(enum.IntEnum):
+    """The type of content that triggers an auto moderation rule."""
+    KEYWORD = 1
+    """The content contains words from a list of keywords."""
+    SPAM = 3
+    """The content is generic spam."""
+    KEYWORD_PRESET = 4
+    """The content contains words from a list made by Discord."""
+    MENTION_SPAM = 5
+    """The content contains more unique mentions than allowed."""
+    MEMBER_PROFILE = 6
+    """The profile of the member contains words from a list of keywords."""
 
 
 class BaseTheme(enum.IntEnum):
@@ -407,6 +652,34 @@ class EncryptionMode(enum.StrEnum):
     """XChaCha20-Poly1305 encryption. Every server offers this mode."""
 
 
+class EntitlementOwnerType(enum.IntEnum):
+    """The type of owner of a test entitlement."""
+    GUILD = 1
+    """The entitlement is given to a guild."""
+    USER = 2
+    """The entitlement is given to a user."""
+
+
+class EntitlementType(enum.IntEnum):
+    """The type of an entitlement."""
+    PURCHASE = 1
+    """The entitlement was purchased by the user."""
+    PREMIUM_SUBSCRIPTION = 2
+    """The entitlement is for a Nitro subscription."""
+    DEVELOPER_GIFT = 3
+    """The entitlement was gifted by a developer."""
+    TEST_MODE_PURCHASE = 4
+    """The entitlement was purchased by a developer in the test mode of the application."""
+    FREE_PURCHASE = 5
+    """The entitlement was given while the SKU was free."""
+    USER_GIFT = 6
+    """The entitlement was gifted by another user."""
+    PREMIUM_PURCHASE = 7
+    """The entitlement was claimed for free by a user with Nitro."""
+    APPLICATION_SUBSCRIPTION = 8
+    """The entitlement was purchased as an app subscription."""
+
+
 class EntryPointCommandHandlerType(enum.IntEnum):
     """How an entry point command is handled."""
     APP_HANDLER = 1
@@ -463,6 +736,56 @@ class GuildMemberFlags(enum.IntFlag):
     """The member has dismissed the prompt about their direct message settings."""
     AUTOMOD_QUARANTINED_GUILD_TAG = 1024
     """The member's guild tag is blocked by auto moderation."""
+
+
+class GuildScheduledEventEntityType(enum.IntEnum):
+    """The place of a scheduled event."""
+    STAGE_INSTANCE = 1
+    """The event takes place in a stage channel."""
+    VOICE = 2
+    """The event takes place in a voice channel."""
+    EXTERNAL = 3
+    """The event takes place outside of Discord."""
+
+
+class GuildScheduledEventPrivacyLevel(enum.IntEnum):
+    """The privacy level of a scheduled event."""
+    GUILD_ONLY = 2
+    """The event is only visible to guild members."""
+
+
+class GuildScheduledEventStatus(enum.IntEnum):
+    """The status of a scheduled event. Events that are completed or cancelled can not be changed
+    anymore.
+    """
+    SCHEDULED = 1
+    """The event has not started yet."""
+    ACTIVE = 2
+    """The event has started."""
+    COMPLETED = 3
+    """The event is over."""
+    CANCELED = 4
+    """The event was cancelled."""
+
+
+class IntegrationExpireBehavior(enum.IntEnum):
+    """What happens to members whose subscription expires."""
+    REMOVE_ROLE = 0
+    """The role is removed from the member."""
+    KICK = 1
+    """The member is kicked."""
+
+
+class IntegrationType(enum.StrEnum):
+    """The type of an integration."""
+    TWITCH = "twitch"
+    """The integration is a Twitch channel."""
+    YOUTUBE = "youtube"
+    """The integration is a YouTube channel."""
+    DISCORD = "discord"
+    """The integration is an app."""
+    GUILD_SUBSCRIPTION = "guild_subscription"
+    """The integration is for the subscriptions of the guild."""
 
 
 class Intents(enum.IntFlag):
@@ -1029,6 +1352,64 @@ class ReactionType(enum.IntEnum):
     """A super reaction."""
 
 
+class RecurrenceFrequency(enum.IntEnum):
+    """The unit of the interval of an event that repeats."""
+    YEARLY = 0
+    """The event repeats every few years."""
+    MONTHLY = 1
+    """The event repeats every few months."""
+    WEEKLY = 2
+    """The event repeats every few weeks."""
+    DAILY = 3
+    """The event repeats every few days."""
+
+
+class RecurrenceMonth(enum.IntEnum):
+    """A month."""
+    JANUARY = 1
+    """January."""
+    FEBRUARY = 2
+    """February."""
+    MARCH = 3
+    """March."""
+    APRIL = 4
+    """April."""
+    MAY = 5
+    """May."""
+    JUNE = 6
+    """June."""
+    JULY = 7
+    """July."""
+    AUGUST = 8
+    """August."""
+    SEPTEMBER = 9
+    """September."""
+    OCTOBER = 10
+    """October."""
+    NOVEMBER = 11
+    """November."""
+    DECEMBER = 12
+    """December."""
+
+
+class RecurrenceWeekday(enum.IntEnum):
+    """A day of the week."""
+    MONDAY = 0
+    """Monday."""
+    TUESDAY = 1
+    """Tuesday."""
+    WEDNESDAY = 2
+    """Wednesday."""
+    THURSDAY = 3
+    """Thursday."""
+    FRIDAY = 4
+    """Friday."""
+    SATURDAY = 5
+    """Saturday."""
+    SUNDAY = 6
+    """Sunday."""
+
+
 class RoleFlags(enum.IntFlag):
     """The flags of a role."""
     IN_PROMPT = 1
@@ -1051,6 +1432,28 @@ class SeparatorSpacing(enum.IntEnum):
     """A small amount of space."""
     LARGE = 2
     """A large amount of space."""
+
+
+class SkuFlags(enum.IntFlag):
+    """The flags of a SKU."""
+    AVAILABLE = 4
+    """The SKU can be purchased."""
+    GUILD_SUBSCRIPTION = 128
+    """The subscription applies to every user in a guild."""
+    USER_SUBSCRIPTION = 256
+    """The subscription applies to a user in every guild."""
+
+
+class SkuType(enum.IntEnum):
+    """The type of a SKU."""
+    DURABLE = 2
+    """The SKU is purchased once and is kept."""
+    CONSUMABLE = 3
+    """The SKU is purchased once and can be consumed."""
+    SUBSCRIPTION = 5
+    """The SKU is a subscription."""
+    SUBSCRIPTION_GROUP = 6
+    """The group that is created by Discord for each subscription."""
 
 
 class SortOrderType(enum.IntEnum):
@@ -1121,6 +1524,16 @@ class StickerType(enum.IntEnum):
     """An official sticker that belongs to a pack."""
     GUILD = 2
     """A sticker uploaded to a guild."""
+
+
+class SubscriptionStatus(enum.IntEnum):
+    """The status of a subscription."""
+    ACTIVE = 0
+    """The subscription is active and will be renewed."""
+    INACTIVE = 1
+    """The subscription is inactive and is not charged."""
+    ENDING = 2
+    """The subscription is active but will not be renewed."""
 
 
 class SystemChannelFlags(enum.IntFlag):

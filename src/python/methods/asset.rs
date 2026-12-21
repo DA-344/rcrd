@@ -8,8 +8,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::internal::models::{
-    Asset, AvatarDecorationData, Emoji, Guild, GuildPreview, PartialGuild, Role, Sticker,
-    StickerItem, UserPrimaryGuild, Webhook,
+    Asset, AvatarDecorationData, Emoji, Guild, GuildPreview, GuildScheduledEvent,
+    IntegrationApplication, PartialGuild, Role, Sticker, StickerItem, UserPrimaryGuild, Webhook,
 };
 use crate::python::convert::{Bytes, awaitable};
 use crate::python::http::PyFile;
@@ -298,6 +298,24 @@ impl AvatarDecorationData {
     }
 }
 
+#[pymethods]
+impl GuildScheduledEvent {
+    /// :class:`Asset` | :data:`None`: The event's cover image, if it has one.
+    #[getter(image)]
+    fn py_image(&self) -> Option<Asset> {
+        self.image()
+    }
+}
+
+#[pymethods]
+impl IntegrationApplication {
+    /// :class:`Asset` | :data:`None`: The application's icon, if it has one.
+    #[getter(icon)]
+    fn py_icon(&self) -> Option<Asset> {
+        self.icon()
+    }
+}
+
 stubs! {
     "Asset" => r#"
     @property
@@ -361,5 +379,13 @@ stubs! {
     "AvatarDecorationData" => r#"
     @property
     def asset(self) -> Asset: ...
+"#,
+    "GuildScheduledEvent" => r#"
+    @property
+    def image(self) -> Asset | None: ...
+"#,
+    "IntegrationApplication" => r#"
+    @property
+    def icon(self) -> Asset | None: ...
 "#,
 }

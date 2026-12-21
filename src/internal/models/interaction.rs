@@ -9,8 +9,8 @@ use serde_json::Value;
 use super::command::ApplicationCommandType;
 use super::component::{CacheData, Component, ComponentType, find_component};
 use super::{
-    AllowedMentions, Attachment, AttachmentRequest, Channel, Embed, Member, Message, MessageFlags,
-    Permissions, Role, Snowflake, User,
+    AllowedMentions, Attachment, AttachmentRequest, Channel, Embed, Entitlement, Member, Message,
+    MessageFlags, Permissions, Role, Snowflake, User,
 };
 use crate::internal::macros::{api_model, attachable, int_enum};
 
@@ -115,7 +115,7 @@ pub struct Interaction {
     pub guild_locale: Option<String>,
     /// The entitlements of the invoking user, for apps with premium features.
     #[serde(default)]
-    pub entitlements: Vec<Value>,
+    pub entitlements: Vec<Entitlement>,
     /// The installation contexts the interaction was authorised for, mapped to the related user
     /// or guild IDs.
     #[serde(default)]

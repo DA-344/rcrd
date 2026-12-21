@@ -1,21 +1,21 @@
 //! Gateway receive events.
 //!
 //! [`Event`] has one variant per documented dispatch (`op 0`) event plus a few
-//! connection lifecycle variants emitted by the shard itself. Objects this
-//! crate does not model (interactions, auto moderation rules, entitlements,
-//! integrations, scheduled events, audit log entries, soundboard sounds,
-//! subscriptions) are passed through as raw [`serde_json::Value`].
+//! connection lifecycle variants emitted by the shard itself. Events that are
+//! not known are passed through as raw [`serde_json::Value`].
 
 use macro_rules_attribute::apply;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::internal::macros::attachable;
+use crate::internal::macros::{api_model, attachable};
 use crate::internal::models::{
-    Channel, ChannelType, Emoji, Guild, GuildApplicationCommandPermissions, InviteCreate, Member,
-    Message, PartialApplication, Presence, ReactionType, Role, Snowflake, StageInstance, Sticker,
-    ThreadMember, Timestamp, UnavailableGuild, User, VoiceState,
+    AuditLogEntry, AutoModerationActionExecution, AutoModerationRule, Channel, ChannelType, Emoji,
+    Entitlement, Guild, GuildApplicationCommandPermissions, GuildScheduledEvent, Integration,
+    InviteCreate, Member, Message, PartialApplication, Presence, ReactionType, Role, Snowflake,
+    SoundboardSound, StageInstance, Sticker, Subscription, ThreadMember, Timestamp,
+    UnavailableGuild, User, VoiceState,
 };
 
 /// The data sent when the gateway connection is ready.
@@ -71,16 +71,16 @@ pub struct GuildCreate {
     /// The live stages in the guild.
     #[serde(default)]
     pub stage_instances: Vec<StageInstance>,
-    /// The scheduled events in the guild, as sent by Discord.
+    /// The scheduled events in the guild.
     #[serde(default)]
-    pub guild_scheduled_events: Vec<Value>,
-    /// The soundboard sounds in the guild, as sent by Discord.
+    pub guild_scheduled_events: Vec<GuildScheduledEvent>,
+    /// The soundboard sounds in the guild.
     #[serde(default)]
-    pub soundboard_sounds: Vec<Value>,
+    pub soundboard_sounds: Vec<SoundboardSound>,
 }
 
 /// The answer to a request for channel information.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChannelInfo {
     /// The ID of the guild the channels belong to.
@@ -102,7 +102,7 @@ pub struct ChannelInfoChannel {
 }
 
 /// A change to the status of a voice channel.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceChannelStatusUpdate {
     /// The channel's ID.
@@ -114,7 +114,7 @@ pub struct VoiceChannelStatusUpdate {
 }
 
 /// A change to the start time of a voice channel's session.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceChannelStartTimeUpdate {
     /// The channel's ID.
@@ -126,7 +126,7 @@ pub struct VoiceChannelStartTimeUpdate {
 }
 
 /// The active threads of channels the current user gained access to.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreadListSync {
     /// The ID of the guild.
@@ -141,7 +141,7 @@ pub struct ThreadListSync {
 }
 
 /// Members that were added to or removed from a thread.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreadMembersUpdate {
     /// The ID of the thread.
@@ -159,7 +159,7 @@ pub struct ThreadMembersUpdate {
 }
 
 /// A change to the pinned messages of a channel.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChannelPinsUpdate {
     /// The ID of the guild.
@@ -171,7 +171,7 @@ pub struct ChannelPinsUpdate {
 }
 
 /// A user affected by a guild event, such as a ban or a member leaving.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildUser {
     /// The ID of the guild.
@@ -181,7 +181,7 @@ pub struct GuildUser {
 }
 
 /// A change to the emojis of a guild.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildEmojisUpdate {
     /// The ID of the guild.
@@ -191,7 +191,7 @@ pub struct GuildEmojisUpdate {
 }
 
 /// A change to the stickers of a guild.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildStickersUpdate {
     /// The ID of the guild.
@@ -201,7 +201,7 @@ pub struct GuildStickersUpdate {
 }
 
 /// An event that only contains the ID of a guild.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildIdOnly {
     /// The ID of the guild.
@@ -209,7 +209,7 @@ pub struct GuildIdOnly {
 }
 
 /// A part of the answer to a request for guild members.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildMembersChunk {
     /// The ID of the guild.
@@ -238,7 +238,7 @@ impl GuildMembersChunk {
 }
 
 /// A role that was created or updated.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildRole {
     /// The ID of the guild.
@@ -248,7 +248,7 @@ pub struct GuildRole {
 }
 
 /// A role that was deleted.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildRoleDelete {
     /// The ID of the guild.
@@ -258,7 +258,7 @@ pub struct GuildRoleDelete {
 }
 
 /// A user that subscribed to or unsubscribed from a scheduled event.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildScheduledEventUser {
     /// The ID of the scheduled event.
@@ -270,7 +270,7 @@ pub struct GuildScheduledEventUser {
 }
 
 /// A soundboard sound that was deleted.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildSoundboardSoundDelete {
     /// The ID of the deleted sound.
@@ -280,17 +280,17 @@ pub struct GuildSoundboardSoundDelete {
 }
 
 /// The soundboard sounds of a guild.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SoundboardSounds {
-    /// The sounds, as sent by Discord.
-    pub soundboard_sounds: Vec<Value>,
+    /// The sounds.
+    pub soundboard_sounds: Vec<SoundboardSound>,
     /// The ID of the guild.
     pub guild_id: Snowflake,
 }
 
 /// An integration that was deleted.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IntegrationDelete {
     /// The ID of the integration.
@@ -302,7 +302,7 @@ pub struct IntegrationDelete {
 }
 
 /// An invite that was deleted.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InviteDelete {
     /// The ID of the channel the invite was for.
@@ -314,7 +314,7 @@ pub struct InviteDelete {
 }
 
 /// A message that was deleted.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageDelete {
     /// The ID of the deleted message.
@@ -326,7 +326,7 @@ pub struct MessageDelete {
 }
 
 /// Multiple messages that were deleted at once.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageDeleteBulk {
     /// The IDs of the deleted messages.
@@ -338,7 +338,7 @@ pub struct MessageDeleteBulk {
 }
 
 /// A reaction that was added to or removed from a message.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageReaction {
     /// The ID of the user who reacted.
@@ -368,7 +368,7 @@ pub struct MessageReaction {
 }
 
 /// A message whose reactions were all removed.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageReactionRemoveAll {
     /// The ID of the channel.
@@ -380,7 +380,7 @@ pub struct MessageReactionRemoveAll {
 }
 
 /// A message whose reactions for an emoji were all removed.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageReactionRemoveEmoji {
     /// The ID of the channel.
@@ -394,7 +394,7 @@ pub struct MessageReactionRemoveEmoji {
 }
 
 /// A vote that was added to or removed from a poll.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessagePollVote {
     /// The ID of the user who voted.
@@ -410,7 +410,7 @@ pub struct MessagePollVote {
 }
 
 /// A user who started typing.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TypingStart {
     /// The ID of the channel.
@@ -426,7 +426,7 @@ pub struct TypingStart {
 }
 
 /// An effect, such as an emoji or a soundboard sound, sent in a voice channel.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceChannelEffectSend {
     /// The ID of the channel.
@@ -448,7 +448,7 @@ pub struct VoiceChannelEffectSend {
 }
 
 /// The voice server used to connect to a guild's voice channels.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceServerUpdate {
     /// The token used to connect to the voice server.
@@ -461,7 +461,7 @@ pub struct VoiceServerUpdate {
 }
 
 /// A change to the webhooks of a channel.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhooksUpdate {
     /// The ID of the guild.
@@ -483,7 +483,7 @@ pub struct RateLimited {
 }
 
 /// A thread that was deleted.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreadDelete {
     /// The thread's ID.
@@ -516,13 +516,13 @@ pub enum Event {
     /// The permissions of an application command were updated.
     ApplicationCommandPermissionsUpdate(GuildApplicationCommandPermissions),
     /// An auto moderation rule was created.
-    AutoModerationRuleCreate(Value),
+    AutoModerationRuleCreate(Box<AutoModerationRule>),
     /// An auto moderation rule was updated.
-    AutoModerationRuleUpdate(Value),
+    AutoModerationRuleUpdate(Box<AutoModerationRule>),
     /// An auto moderation rule was deleted.
-    AutoModerationRuleDelete(Value),
+    AutoModerationRuleDelete(Box<AutoModerationRule>),
     /// An auto moderation rule was triggered and an action was taken.
-    AutoModerationActionExecution(Value),
+    AutoModerationActionExecution(Box<AutoModerationActionExecution>),
     /// A channel was created.
     ChannelCreate(Box<Channel>),
     /// A channel was updated.
@@ -546,11 +546,11 @@ pub enum Event {
     /// Users were added to or removed from a thread.
     ThreadMembersUpdate(ThreadMembersUpdate),
     /// An entitlement was created.
-    EntitlementCreate(Value),
+    EntitlementCreate(Box<Entitlement>),
     /// An entitlement was updated.
-    EntitlementUpdate(Value),
+    EntitlementUpdate(Box<Entitlement>),
     /// An entitlement was deleted.
-    EntitlementDelete(Value),
+    EntitlementDelete(Box<Entitlement>),
     /// A guild became available, or the current user joined a guild.
     GuildCreate(Box<GuildCreate>),
     /// A guild is unavailable due to an outage.
@@ -560,7 +560,7 @@ pub enum Event {
     /// A guild became unavailable, or the current user left or was removed from a guild.
     GuildDelete(UnavailableGuild),
     /// An audit log entry was created.
-    GuildAuditLogEntryCreate(Value),
+    GuildAuditLogEntryCreate(Box<AuditLogEntry>),
     /// A user was banned from a guild.
     GuildBanAdd(Box<GuildUser>),
     /// A user was unbanned from a guild.
@@ -586,19 +586,19 @@ pub enum Event {
     /// A role was deleted.
     GuildRoleDelete(GuildRoleDelete),
     /// A scheduled event was created.
-    GuildScheduledEventCreate(Value),
+    GuildScheduledEventCreate(Box<GuildScheduledEvent>),
     /// A scheduled event was updated.
-    GuildScheduledEventUpdate(Value),
+    GuildScheduledEventUpdate(Box<GuildScheduledEvent>),
     /// A scheduled event was deleted.
-    GuildScheduledEventDelete(Value),
+    GuildScheduledEventDelete(Box<GuildScheduledEvent>),
     /// A user subscribed to a scheduled event.
     GuildScheduledEventUserAdd(GuildScheduledEventUser),
     /// A user unsubscribed from a scheduled event.
     GuildScheduledEventUserRemove(GuildScheduledEventUser),
     /// A soundboard sound was created.
-    GuildSoundboardSoundCreate(Value),
+    GuildSoundboardSoundCreate(Box<SoundboardSound>),
     /// A soundboard sound was updated.
-    GuildSoundboardSoundUpdate(Value),
+    GuildSoundboardSoundUpdate(Box<SoundboardSound>),
     /// A soundboard sound was deleted.
     GuildSoundboardSoundDelete(GuildSoundboardSoundDelete),
     /// Multiple soundboard sounds of a guild were updated.
@@ -606,9 +606,9 @@ pub enum Event {
     /// The requested soundboard sounds were received.
     SoundboardSounds(SoundboardSounds),
     /// An integration was created.
-    IntegrationCreate(Value),
+    IntegrationCreate(Box<Integration>),
     /// An integration was updated.
-    IntegrationUpdate(Value),
+    IntegrationUpdate(Box<Integration>),
     /// An integration was deleted.
     IntegrationDelete(IntegrationDelete),
     /// A user interacted with the app.
@@ -648,11 +648,11 @@ pub enum Event {
     /// A stage ended.
     StageInstanceDelete(StageInstance),
     /// A premium app subscription was created.
-    SubscriptionCreate(Value),
+    SubscriptionCreate(Box<Subscription>),
     /// A premium app subscription was updated.
-    SubscriptionUpdate(Value),
+    SubscriptionUpdate(Box<Subscription>),
     /// A premium app subscription was deleted.
-    SubscriptionDelete(Value),
+    SubscriptionDelete(Box<Subscription>),
     /// A user started typing in a channel.
     TypingStart(Box<TypingStart>),
     /// The current user was updated.
@@ -791,6 +791,12 @@ mod scope {
             self.voice_states
                 .iter_mut()
                 .for_each(|v| v.guild_id = v.guild_id.or(Some(id)));
+            self.soundboard_sounds
+                .iter_mut()
+                .for_each(|s| s.guild_id = Some(id));
+            self.presences
+                .iter_mut()
+                .for_each(|p| p.guild_id = Some(id));
         }
     }
 
@@ -805,6 +811,22 @@ mod scope {
             self.emojis
                 .iter_mut()
                 .for_each(|e| e.guild_id = Some(self.guild_id));
+        }
+    }
+
+    impl AfterAttach for GuildStickersUpdate {
+        fn after_attach(&mut self) {
+            self.stickers
+                .iter_mut()
+                .for_each(|s| s.guild_id = Some(self.guild_id));
+        }
+    }
+
+    impl AfterAttach for SoundboardSounds {
+        fn after_attach(&mut self) {
+            self.soundboard_sounds
+                .iter_mut()
+                .for_each(|s| s.guild_id = Some(self.guild_id));
         }
     }
 
@@ -866,10 +888,12 @@ impl Event {
             "APPLICATION_COMMAND_PERMISSIONS_UPDATE" => {
                 de(data).map(E::ApplicationCommandPermissionsUpdate)
             }
-            "AUTO_MODERATION_RULE_CREATE" => de(data).map(E::AutoModerationRuleCreate),
-            "AUTO_MODERATION_RULE_UPDATE" => de(data).map(E::AutoModerationRuleUpdate),
-            "AUTO_MODERATION_RULE_DELETE" => de(data).map(E::AutoModerationRuleDelete),
-            "AUTO_MODERATION_ACTION_EXECUTION" => de(data).map(E::AutoModerationActionExecution),
+            "AUTO_MODERATION_RULE_CREATE" => de_box(data).map(E::AutoModerationRuleCreate),
+            "AUTO_MODERATION_RULE_UPDATE" => de_box(data).map(E::AutoModerationRuleUpdate),
+            "AUTO_MODERATION_RULE_DELETE" => de_box(data).map(E::AutoModerationRuleDelete),
+            "AUTO_MODERATION_ACTION_EXECUTION" => {
+                de_box(data).map(E::AutoModerationActionExecution)
+            }
             "CHANNEL_CREATE" => de_box(data).map(E::ChannelCreate),
             "CHANNEL_UPDATE" => de_box(data).map(E::ChannelUpdate),
             "CHANNEL_DELETE" => de_box(data).map(E::ChannelDelete),
@@ -881,13 +905,13 @@ impl Event {
             "THREAD_LIST_SYNC" => de(data).map(E::ThreadListSync),
             "THREAD_MEMBER_UPDATE" => de_box(data).map(E::ThreadMemberUpdate),
             "THREAD_MEMBERS_UPDATE" => de(data).map(E::ThreadMembersUpdate),
-            "ENTITLEMENT_CREATE" => de(data).map(E::EntitlementCreate),
-            "ENTITLEMENT_UPDATE" => de(data).map(E::EntitlementUpdate),
-            "ENTITLEMENT_DELETE" => de(data).map(E::EntitlementDelete),
+            "ENTITLEMENT_CREATE" => de_box(data).map(E::EntitlementCreate),
+            "ENTITLEMENT_UPDATE" => de_box(data).map(E::EntitlementUpdate),
+            "ENTITLEMENT_DELETE" => de_box(data).map(E::EntitlementDelete),
             "GUILD_CREATE" => guild_create(data),
             "GUILD_UPDATE" => de_box(data).map(E::GuildUpdate),
             "GUILD_DELETE" => de(data).map(E::GuildDelete),
-            "GUILD_AUDIT_LOG_ENTRY_CREATE" => de(data).map(E::GuildAuditLogEntryCreate),
+            "GUILD_AUDIT_LOG_ENTRY_CREATE" => de_box(data).map(E::GuildAuditLogEntryCreate),
             "GUILD_BAN_ADD" => de_box(data).map(E::GuildBanAdd),
             "GUILD_BAN_REMOVE" => de_box(data).map(E::GuildBanRemove),
             "GUILD_EMOJIS_UPDATE" => de(data).map(E::GuildEmojisUpdate),
@@ -900,18 +924,18 @@ impl Event {
             "GUILD_ROLE_CREATE" => de_box(data).map(E::GuildRoleCreate),
             "GUILD_ROLE_UPDATE" => de_box(data).map(E::GuildRoleUpdate),
             "GUILD_ROLE_DELETE" => de(data).map(E::GuildRoleDelete),
-            "GUILD_SCHEDULED_EVENT_CREATE" => de(data).map(E::GuildScheduledEventCreate),
-            "GUILD_SCHEDULED_EVENT_UPDATE" => de(data).map(E::GuildScheduledEventUpdate),
-            "GUILD_SCHEDULED_EVENT_DELETE" => de(data).map(E::GuildScheduledEventDelete),
+            "GUILD_SCHEDULED_EVENT_CREATE" => de_box(data).map(E::GuildScheduledEventCreate),
+            "GUILD_SCHEDULED_EVENT_UPDATE" => de_box(data).map(E::GuildScheduledEventUpdate),
+            "GUILD_SCHEDULED_EVENT_DELETE" => de_box(data).map(E::GuildScheduledEventDelete),
             "GUILD_SCHEDULED_EVENT_USER_ADD" => de(data).map(E::GuildScheduledEventUserAdd),
             "GUILD_SCHEDULED_EVENT_USER_REMOVE" => de(data).map(E::GuildScheduledEventUserRemove),
-            "GUILD_SOUNDBOARD_SOUND_CREATE" => de(data).map(E::GuildSoundboardSoundCreate),
-            "GUILD_SOUNDBOARD_SOUND_UPDATE" => de(data).map(E::GuildSoundboardSoundUpdate),
+            "GUILD_SOUNDBOARD_SOUND_CREATE" => de_box(data).map(E::GuildSoundboardSoundCreate),
+            "GUILD_SOUNDBOARD_SOUND_UPDATE" => de_box(data).map(E::GuildSoundboardSoundUpdate),
             "GUILD_SOUNDBOARD_SOUND_DELETE" => de(data).map(E::GuildSoundboardSoundDelete),
             "GUILD_SOUNDBOARD_SOUNDS_UPDATE" => de(data).map(E::GuildSoundboardSoundsUpdate),
             "SOUNDBOARD_SOUNDS" => de(data).map(E::SoundboardSounds),
-            "INTEGRATION_CREATE" => de(data).map(E::IntegrationCreate),
-            "INTEGRATION_UPDATE" => de(data).map(E::IntegrationUpdate),
+            "INTEGRATION_CREATE" => de_box(data).map(E::IntegrationCreate),
+            "INTEGRATION_UPDATE" => de_box(data).map(E::IntegrationUpdate),
             "INTEGRATION_DELETE" => de(data).map(E::IntegrationDelete),
             "INTERACTION_CREATE" => de(data).map(E::InteractionCreate),
             "INVITE_CREATE" => de_box(data).map(E::InviteCreate),
@@ -931,9 +955,9 @@ impl Event {
             "STAGE_INSTANCE_CREATE" => de(data).map(E::StageInstanceCreate),
             "STAGE_INSTANCE_UPDATE" => de(data).map(E::StageInstanceUpdate),
             "STAGE_INSTANCE_DELETE" => de(data).map(E::StageInstanceDelete),
-            "SUBSCRIPTION_CREATE" => de(data).map(E::SubscriptionCreate),
-            "SUBSCRIPTION_UPDATE" => de(data).map(E::SubscriptionUpdate),
-            "SUBSCRIPTION_DELETE" => de(data).map(E::SubscriptionDelete),
+            "SUBSCRIPTION_CREATE" => de_box(data).map(E::SubscriptionCreate),
+            "SUBSCRIPTION_UPDATE" => de_box(data).map(E::SubscriptionUpdate),
+            "SUBSCRIPTION_DELETE" => de_box(data).map(E::SubscriptionDelete),
             "TYPING_START" => de_box(data).map(E::TypingStart),
             "USER_UPDATE" => de_box(data).map(E::UserUpdate),
             "VOICE_CHANNEL_EFFECT_SEND" => de_box(data).map(E::VoiceChannelEffectSend),
@@ -978,6 +1002,25 @@ impl Event {
             Self::TypingStart(t) => t.guild_id,
             Self::VoiceStateUpdate(v) => v.guild_id,
             Self::VoiceServerUpdate(v) => Some(v.guild_id),
+            Self::AutoModerationRuleCreate(r)
+            | Self::AutoModerationRuleUpdate(r)
+            | Self::AutoModerationRuleDelete(r) => Some(r.guild_id),
+            Self::AutoModerationActionExecution(a) => Some(a.guild_id),
+            Self::EntitlementCreate(e)
+            | Self::EntitlementUpdate(e)
+            | Self::EntitlementDelete(e) => e.guild_id,
+            Self::GuildAuditLogEntryCreate(e) => e.guild_id,
+            Self::GuildScheduledEventCreate(e)
+            | Self::GuildScheduledEventUpdate(e)
+            | Self::GuildScheduledEventDelete(e) => Some(e.guild_id),
+            Self::GuildScheduledEventUserAdd(e) | Self::GuildScheduledEventUserRemove(e) => {
+                Some(e.guild_id)
+            }
+            Self::GuildSoundboardSoundCreate(s) | Self::GuildSoundboardSoundUpdate(s) => s.guild_id,
+            Self::GuildSoundboardSoundDelete(s) => Some(s.guild_id),
+            Self::GuildSoundboardSoundsUpdate(s) | Self::SoundboardSounds(s) => Some(s.guild_id),
+            Self::IntegrationCreate(i) | Self::IntegrationUpdate(i) => i.guild_id,
+            Self::IntegrationDelete(i) => Some(i.guild_id),
             _ => None,
         }
     }
@@ -1023,6 +1066,30 @@ mod tests {
             Event::from_dispatch("MESSAGE_DELETE", "{}"),
             Event::Malformed { .. }
         ));
+    }
+
+    #[test]
+    fn objects_have_a_type() {
+        let sound = r#"{"name":"Yay","sound_id":"1","volume":0.5,"emoji_id":null,"emoji_name":null,"available":true}"#;
+        let events = [
+            ("AUTO_MODERATION_RULE_CREATE", r#"{"id":"1","guild_id":"4","name":"r","creator_id":"2","event_type":1,"trigger_type":1,"trigger_metadata":{"keyword_filter":["cat*"]},"actions":[{"type":1,"metadata":{"custom_message":"no"}},{"type":4}],"enabled":true,"exempt_roles":[],"exempt_channels":["3"]}"#.to_owned()),
+            ("AUTO_MODERATION_ACTION_EXECUTION", r#"{"guild_id":"4","action":{"type":3,"metadata":{"duration_seconds":60}},"rule_id":"1","rule_trigger_type":3,"user_id":"2","content":"a","matched_keyword":null,"matched_content":null}"#.to_owned()),
+            ("ENTITLEMENT_CREATE", r#"{"id":"1","sku_id":"2","application_id":"3","user_id":"5","type":8,"deleted":false,"starts_at":null,"ends_at":null,"guild_id":"4"}"#.to_owned()),
+            ("GUILD_AUDIT_LOG_ENTRY_CREATE", r#"{"id":"1","guild_id":"4","target_id":"2","user_id":"3","action_type":20,"reason":"spam"}"#.to_owned()),
+            ("GUILD_SCHEDULED_EVENT_CREATE", r#"{"id":"1","guild_id":"4","channel_id":null,"creator_id":"2","name":"e","description":null,"scheduled_start_time":"2030-01-01T00:00:00Z","scheduled_end_time":"2030-01-01T01:00:00Z","privacy_level":2,"status":1,"entity_type":3,"entity_id":null,"entity_metadata":{"location":"here"},"image":"h","recurrence_rule":{"start":"2030-01-01T00:00:00Z","end":null,"frequency":2,"interval":1,"by_weekday":[0],"by_n_weekday":null,"by_month":null,"by_month_day":null,"by_year_day":null,"count":null}}"#.to_owned()),
+            ("SOUNDBOARD_SOUNDS", format!(r#"{{"guild_id":"4","soundboard_sounds":[{sound}]}}"#)),
+            ("INTEGRATION_CREATE", r#"{"id":"1","guild_id":"4","name":"i","type":"twitch","enabled":true,"account":{"id":"a","name":"a"},"expire_behavior":0}"#.to_owned()),
+            ("SUBSCRIPTION_CREATE", r#"{"id":"1","user_id":"2","sku_ids":["3"],"entitlement_ids":["4"],"renewal_sku_ids":null,"current_period_start":"2030-01-01T00:00:00Z","current_period_end":"2030-02-01T00:00:00Z","status":0,"canceled_at":null}"#.to_owned()),
+        ];
+        for (name, json) in events {
+            let event = Event::from_dispatch(name, &json);
+            assert!(
+                !matches!(event, Event::Malformed { .. } | Event::Unknown { .. }),
+                "{event:?}"
+            );
+            let guild = (name != "SUBSCRIPTION_CREATE").then_some(Snowflake(4));
+            assert_eq!(event.guild_id(), guild, "{name}");
+        }
     }
 
     #[test]

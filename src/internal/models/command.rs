@@ -360,7 +360,7 @@ impl ApplicationCommandOptionChoice {
 }
 
 /// The permissions of a command in a guild.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildApplicationCommandPermissions {
     /// The ID of the command, or of the application if the permissions apply to every command.

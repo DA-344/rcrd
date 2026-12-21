@@ -12,6 +12,7 @@
 //! [`model_hook!`](super::model::model_hook) from the struct's own field list.
 
 use std::fmt;
+use std::pin::Pin;
 
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
@@ -82,6 +83,12 @@ impl<T: ToPy> ToPy for Option<T> {
 }
 
 impl<T: ToPy + ?Sized> ToPy for Box<T> {
+    fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        (**self).to_py(py)
+    }
+}
+
+impl<T: ToPy + ?Sized> ToPy for std::sync::Arc<T> {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         (**self).to_py(py)
     }
@@ -609,8 +616,19 @@ where
     T: ToPy + Send + 'static,
     F: Future<Output = crate::internal::Result<T>> + Send + 'static,
 {
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
-        let value = future.await?;
-        Python::attach(|py| Ok(value.to_py(py)?.unbind()))
-    })
+    spawn(
+        py,
+        Box::pin(async move {
+            let value = future.await?;
+            Python::attach(|py| Ok(value.to_py(py)?.unbind()))
+        }),
+    )
+}
+
+// Futures are boxed so that the bridge to asyncio is only compiled once, not for every method.
+fn spawn(
+    py: Python<'_>,
+    future: Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>,
+) -> PyResult<Bound<'_, PyAny>> {
+    pyo3_async_runtimes::tokio::future_into_py(py, future)
 }

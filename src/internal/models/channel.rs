@@ -1,6 +1,6 @@
 //! Channels Resource.
 
-use crate::internal::macros::{api_model, attachable};
+use crate::internal::macros::{api_model, attachable, child_model};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +8,7 @@ use super::{Member, Message, Permissions, Snowflake, Timestamp, User};
 use crate::internal::macros::{flags, int_enum};
 
 /// The fields shared by every type of channel.
-#[apply(api_model)]
+#[apply(child_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChannelData {
     /// The channel's ID.
@@ -473,7 +473,7 @@ pub struct ThreadMetadata {
 }
 
 /// A user's membership of a thread.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreadMember {
     /// The ID of the thread. This is not sent with the guild create event.

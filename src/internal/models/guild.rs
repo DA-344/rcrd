@@ -1,6 +1,6 @@
 //! Guild Resource, Guild Member Object and Role Object.
 
-use crate::internal::macros::{api_model, attachable};
+use crate::internal::macros::{api_model, attachable, child_model};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
@@ -331,7 +331,7 @@ flags! {
 }
 
 /// A member of a guild.
-#[apply(api_model)]
+#[apply(child_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Member {
     /// The ID of the guild the member belongs to. This is filled in by the library when Discord
@@ -503,7 +503,7 @@ flags! {
 }
 
 /// A role in a guild.
-#[apply(api_model)]
+#[apply(child_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Role {
     /// The role's ID.

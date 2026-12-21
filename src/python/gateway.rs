@@ -18,6 +18,7 @@ use crate::internal::DiscordClient;
 use crate::internal::cache::{Cache, CacheResult, InMemoryCache};
 use crate::internal::client::EventStream;
 use crate::internal::gateway::{Event, Intents, UpdatePresence};
+use crate::internal::http::Http;
 use crate::internal::models::{
     Activity, Channel, Guild, GuildRef, Member, Message, Role, Snowflake, Status, User, VoiceState,
 };
@@ -67,6 +68,57 @@ impl PyCache {
         )
         .await
     }
+}
+
+// Gets an object from the client's cache if it is a Python object whose method is not asynchronous.
+// The native cache is used by the Rust methods.
+pub(super) fn cached_now<'py>(
+    py: Python<'py>,
+    http: Option<&Http>,
+    method: &str,
+    ids: &[Option<Snowflake>],
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let Some(ids) = ids.iter().copied().collect::<Option<Vec<_>>>() else {
+        return Ok(None);
+    };
+    let Some(cache) = http.and_then(Http::cache) else {
+        return Ok(None);
+    };
+    let cache: &dyn std::any::Any = &*cache;
+    let Some(PyCache(cache)) = cache.downcast_ref() else {
+        return Ok(None);
+    };
+    let cache = cache.bind(py);
+    Ok(call_now(cache, method, &ids).unwrap_or_else(|error| {
+        error.write_unraisable(py, Some(cache));
+        None
+    }))
+}
+
+fn call_now<'py>(
+    cache: &Bound<'py, PyAny>,
+    method: &str,
+    ids: &[Snowflake],
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let py = cache.py();
+    let Some(method) = cache.getattr_opt(method)? else {
+        return Ok(None);
+    };
+    let inspect = py.import("inspect")?;
+    let is = |check: &str, value: &Bound<'py, PyAny>| -> PyResult<bool> {
+        inspect.call_method1(check, (value,))?.is_truthy()
+    };
+    if is("iscoroutinefunction", &method)? {
+        return Ok(None);
+    }
+    let value = method.call1(PyTuple::new(py, ids.iter().map(|id| id.0))?)?;
+    if is("isawaitable", &value)? {
+        if is("iscoroutine", &value)? {
+            value.call_method0("close")?;
+        }
+        return Ok(None);
+    }
+    Ok((!value.is_none()).then_some(value))
 }
 
 impl Cache for PyCache {

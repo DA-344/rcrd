@@ -1,14 +1,14 @@
 //! Voice Resource (voice states and regions). The voice *connection*
 //! protocol lives in `internal::voice`.
 
-use crate::internal::macros::attachable;
+use crate::internal::macros::{api_model, attachable};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
 use super::{Member, Snowflake, Timestamp};
 
 /// A user's voice connection status.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceState {
     /// The ID of the guild the voice state is for. This is not sent with the guild create

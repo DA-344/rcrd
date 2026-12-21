@@ -55,6 +55,9 @@ Guide
 - :doc:`guide/cache`
 
   The objects the client stores.
+- :doc:`guide/audit-logs`
+
+  What was changed in a guild, and by whom.
 - :doc:`guide/rate-limits`
 
   How requests wait for the limits of Discord.
@@ -92,6 +95,7 @@ Reference
     guide/bundles
     guide/modules
     guide/cache
+    guide/audit-logs
     guide/rate-limits
 
 .. toctree::
@@ -107,6 +111,10 @@ Reference
     reference/messages
     reference/channels
     reference/guilds
+    reference/audit-logs
+    reference/moderation
+    reference/scheduled-events
+    reference/monetization
     reference/enums
     reference/cache
     reference/rate-limits

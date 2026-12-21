@@ -177,7 +177,8 @@ impl Http {
         Ok(crate::internal::DiscordClient { inner })
     }
 
-    /// Returns the cache that stores component data, if there is one.
+    /// Returns the cache of the attached client, if there is one. It is used to find the guild,
+    /// channel or user an object belongs to, and it stores component data.
     #[cfg(feature = "gateway")]
     pub fn cache(&self) -> Option<Arc<dyn crate::internal::cache::Cache>> {
         if self.1.is_some() {

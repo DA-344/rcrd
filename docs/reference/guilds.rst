@@ -37,7 +37,18 @@ Members and roles
 
 .. autoclass:: rcrd.RoleTags
 
-.. autoclass:: rcrd.GuildScheduledEventUser
+Soundboard and integrations
+---------------------------
+
+.. autoclass:: rcrd.SoundboardSound
+
+.. autoclass:: rcrd.Integration
+
+.. autoclass:: rcrd.IntegrationAccount
+
+.. autoclass:: rcrd.IntegrationApplication
+
+.. autoclass:: rcrd.PartialIntegration
 
 Users
 -----

@@ -19,6 +19,18 @@ Enums and flags
 
 .. autoclass:: rcrd.AttachmentFlags
 
+.. autoclass:: rcrd.AuditLogAction
+
+.. autoclass:: rcrd.AuditLogTargetType
+
+.. autoclass:: rcrd.AutoModerationActionType
+
+.. autoclass:: rcrd.AutoModerationEventType
+
+.. autoclass:: rcrd.AutoModerationKeywordPreset
+
+.. autoclass:: rcrd.AutoModerationTriggerType
+
 .. autoclass:: rcrd.BaseTheme
 
 .. autoclass:: rcrd.ButtonStyle
@@ -41,6 +53,10 @@ Enums and flags
 
 .. autoclass:: rcrd.EncryptionMode
 
+.. autoclass:: rcrd.EntitlementOwnerType
+
+.. autoclass:: rcrd.EntitlementType
+
 .. autoclass:: rcrd.EntryPointCommandHandlerType
 
 .. autoclass:: rcrd.ExplicitContentFilterLevel
@@ -50,6 +66,16 @@ Enums and flags
 .. autoclass:: rcrd.GuildInviteFlags
 
 .. autoclass:: rcrd.GuildMemberFlags
+
+.. autoclass:: rcrd.GuildScheduledEventEntityType
+
+.. autoclass:: rcrd.GuildScheduledEventPrivacyLevel
+
+.. autoclass:: rcrd.GuildScheduledEventStatus
+
+.. autoclass:: rcrd.IntegrationExpireBehavior
+
+.. autoclass:: rcrd.IntegrationType
 
 .. autoclass:: rcrd.Intents
 
@@ -91,11 +117,21 @@ Enums and flags
 
 .. autoclass:: rcrd.ReactionType
 
+.. autoclass:: rcrd.RecurrenceFrequency
+
+.. autoclass:: rcrd.RecurrenceMonth
+
+.. autoclass:: rcrd.RecurrenceWeekday
+
 .. autoclass:: rcrd.RoleFlags
 
 .. autoclass:: rcrd.SelectDefaultValueType
 
 .. autoclass:: rcrd.SeparatorSpacing
+
+.. autoclass:: rcrd.SkuFlags
+
+.. autoclass:: rcrd.SkuType
 
 .. autoclass:: rcrd.SortOrderType
 
@@ -110,6 +146,8 @@ Enums and flags
 .. autoclass:: rcrd.StickerFormatType
 
 .. autoclass:: rcrd.StickerType
+
+.. autoclass:: rcrd.SubscriptionStatus
 
 .. autoclass:: rcrd.SystemChannelFlags
 

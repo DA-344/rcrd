@@ -84,6 +84,9 @@ impl AfterAttach for super::Guild {
         for emoji in &mut self.emojis {
             emoji.guild_id = Some(self.id);
         }
+        for sticker in &mut self.stickers {
+            sticker.guild_id = Some(self.id);
+        }
     }
 }
 

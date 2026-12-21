@@ -1,6 +1,6 @@
 //! Presence and Activity objects (Gateway Events > Presence).
 
-use crate::internal::macros::attachable;
+use crate::internal::macros::{api_model, attachable};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
@@ -293,7 +293,7 @@ pub struct ClientStatus {
 }
 
 /// The status and activities of a user. The user can be partial.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Presence {
     /// The user the presence belongs to.

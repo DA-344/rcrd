@@ -27,6 +27,7 @@ const GENERATED: &[&str] = &["_rcrd.pyi", "enums.py", "_events.py", "_component_
 const MACROS: &[&str] = &[
     "api_model",
     "attachable",
+    "child_model",
     "component_model",
     "int_enum!",
     "string_enum!",

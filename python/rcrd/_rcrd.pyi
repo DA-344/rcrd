@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime
 import os
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from typing import Any, Literal, Self, overload
 
 from ._component_types import Component as Component
@@ -517,6 +517,22 @@ class ApplicationCommand:
         --------
         :class:`GuildApplicationCommandPermissions`
             The permissions of the command.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class ApplicationCommandOption:
@@ -1157,6 +1173,781 @@ class Attachment:
         --------
         :class:`File`
             The file.
+        """
+
+class AuditLog:
+    """The audit log of a guild, with the objects its entries refer to."""
+    @property
+    def entries(self) -> list[AuditLogEntry]:
+        """The entries of the audit log."""
+    @property
+    def application_commands(self) -> list[ApplicationCommand]:
+        """The application commands of the entries."""
+    @property
+    def auto_moderation_rules(self) -> list[AutoModerationRule]:
+        """The auto moderation rules of the entries."""
+    @property
+    def guild_scheduled_events(self) -> list[GuildScheduledEvent]:
+        """The scheduled events of the entries."""
+    @property
+    def integrations(self) -> list[PartialIntegration]:
+        """The integrations of the entries."""
+    @property
+    def threads(self) -> list[Channel]:
+        """The threads of the entries."""
+    @property
+    def users(self) -> list[User]:
+        """The users of the entries."""
+    @property
+    def webhooks(self) -> list[Webhook]:
+        """The webhooks of the entries."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AuditLog:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AuditLog`
+            The created object.
+        """
+
+class AuditLogChange:
+    """A change of an audit log entry, as sent by Discord."""
+    @property
+    def key(self) -> str:
+        """The name of the changed field. A few objects use other names."""
+    @property
+    def old_value(self) -> Any | None:
+        """The value before the change. This is not set if there was none."""
+    @property
+    def new_value(self) -> Any | None:
+        """The value after the change. This is not set if it was removed."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AuditLogChange:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AuditLogChange`
+            The created object.
+        """
+
+class AuditLogEntry:
+    """An action that was done in a guild."""
+    @property
+    def id(self) -> int:
+        """The entry's ID."""
+    @property
+    def guild_id(self) -> int | None:
+        """The ID of the guild. This is filled in by the library when Discord does not send it."""
+    @property
+    def user_id(self) -> int | None:
+        """The ID of the user or app that did the action."""
+    @property
+    def target_id(self) -> int | None:
+        """The ID of the object that was affected."""
+    @property
+    def action_type(self) -> AuditLogAction:
+        """The type of the action."""
+    @property
+    def changes(self) -> list[AuditLogChange]:
+        """The changes, as sent by Discord. The ``before`` and ``after`` namespaces are easier to use."""
+    @property
+    def options(self) -> AuditLogOptions | None:
+        """Additional information about some actions."""
+    @property
+    def reason(self) -> str | None:
+        """The reason for the action."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AuditLogEntry:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AuditLogEntry`
+            The created object.
+        """
+    @property
+    def before(self) -> AuditLogDiff:
+        """:class:`AuditLogDiff`: The values the changed fields had before the action. The attributes
+        depend on the action.
+        """
+    @property
+    def after(self) -> AuditLogDiff:
+        """:class:`AuditLogDiff`: The values the changed fields have after the action. The attributes
+        depend on the action.
+        """
+    @property
+    def target_type(self) -> AuditLogTargetType | None:
+        """:class:`AuditLogTargetType` | :data:`None`: The type of object that was affected, if it is
+        known.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user who did the action. This is the one sent with the audit
+        log, or else the one in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    @property
+    def target(self) -> AuditLogTarget | None:
+        """The object that was affected, such as a :class:`Role`. This is the one sent with the audit
+        log, or else the one in the cache.
+
+        This is :data:`None` if the object is not known, or if the cache is not a
+        :class:`MemoryCache`. Use :meth:`get_target` in that case.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user who did the action. This is the one sent with the audit log, or else the one
+        in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The user, or :data:`None` if they are not cached.
+        """
+    async def get_target(self) -> AuditLogTarget | None:
+        """|coro|
+
+        Returns the object that was affected. This is the one sent with the audit log, or else the
+        one in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`AuditLogTarget` | :data:`None`
+            The object, or :data:`None` if it is not known.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def member(self) -> Member | None:
+        """:class:`Member` | :data:`None`: The member of the guild, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_member` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_member(self) -> Member | None:
+        """|coro|
+
+        Returns the member of the guild, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Member` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> AuditLogEntry:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`AuditLogEntry`
+            The object that belongs to the guild.
+        """
+
+class AuditLogOptions:
+    """Additional information about an audit log entry. Which fields are set depends on the action."""
+    @property
+    def application_id(self) -> int | None:
+        """The ID of the application whose command permissions were changed."""
+    @property
+    def auto_moderation_rule_name(self) -> str | None:
+        """The name of the auto moderation rule that was triggered."""
+    @property
+    def auto_moderation_rule_trigger_type(self) -> AutoModerationTriggerType | None:
+        """The type of the trigger of the auto moderation rule."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the channel in which the action happened."""
+    @property
+    def count(self) -> int | None:
+        """The number of objects that were affected."""
+    @property
+    def delete_member_days(self) -> int | None:
+        """The number of days after which inactive members were removed."""
+    @property
+    def id(self) -> int | None:
+        """The ID of the role or member of the permission overwrite."""
+    @property
+    def members_removed(self) -> int | None:
+        """The number of members that were removed."""
+    @property
+    def message_id(self) -> int | None:
+        """The ID of the message."""
+    @property
+    def role_name(self) -> str | None:
+        """The name of the role of the permission overwrite."""
+    @property
+    def kind(self) -> OverwriteType | None:
+        """Whether the permission overwrite is for a role or a member."""
+    @property
+    def integration_type(self) -> IntegrationType | None:
+        """The type of the integration that did the action."""
+    @property
+    def status(self) -> str | None:
+        """The new status of the voice channel."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AuditLogOptions:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AuditLogOptions`
+            The created object.
+        """
+
+class AutoModerationAction:
+    """An action that is taken when an auto moderation rule is triggered."""
+    @property
+    def kind(self) -> AutoModerationActionType:
+        """The type of the action."""
+    @property
+    def metadata(self) -> AutoModerationActionMetadata:
+        """The settings of the action. Which fields are used depends on the type of the action."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AutoModerationAction:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AutoModerationAction`
+            The created object.
+        """
+    @staticmethod
+    def block_message(custom_message: str | None = None) -> AutoModerationAction:
+        """Creates an action that blocks the message.
+
+        Parameters
+        -----------
+        custom_message: :class:`str` | :data:`None`
+            The explanation shown to the author, up to 150 characters.
+
+        Returns
+        --------
+        :class:`AutoModerationAction`
+            The action.
+        """
+    @staticmethod
+    def send_alert(channel_id: SnowflakeLike) -> AutoModerationAction:
+        """Creates an action that sends the content to a channel.
+
+        Parameters
+        -----------
+        channel_id: :class:`SnowflakeLike`
+            The ID of the channel.
+
+        Returns
+        --------
+        :class:`AutoModerationAction`
+            The action.
+        """
+    @staticmethod
+    def timeout(duration_seconds: int) -> AutoModerationAction:
+        """Creates an action that times out the member.
+
+        Parameters
+        -----------
+        duration_seconds: :class:`int`
+            The duration of the timeout in seconds, up to 2419200 (4 weeks).
+
+        Returns
+        --------
+        :class:`AutoModerationAction`
+            The action.
+        """
+    @staticmethod
+    def block_member_interaction() -> AutoModerationAction:
+        """Creates an action that prevents the member from interacting with the guild.
+
+        Returns
+        --------
+        :class:`AutoModerationAction`
+            The action.
+        """
+
+class AutoModerationActionExecution:
+    """An action that was taken because an auto moderation rule was triggered."""
+    @property
+    def guild_id(self) -> int:
+        """The ID of the guild."""
+    @property
+    def action(self) -> AutoModerationAction:
+        """The action that was taken."""
+    @property
+    def rule_id(self) -> int:
+        """The ID of the rule that was triggered."""
+    @property
+    def rule_trigger_type(self) -> AutoModerationTriggerType:
+        """The type of the trigger of the rule."""
+    @property
+    def user_id(self) -> int:
+        """The ID of the user whose content triggered the rule."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the channel the content was sent in."""
+    @property
+    def message_id(self) -> int | None:
+        """The ID of the message, if it was not blocked and the content is from a message."""
+    @property
+    def alert_system_message_id(self) -> int | None:
+        """The ID of the alert sent by the rule, if the action sends one."""
+    @property
+    def content(self) -> str:
+        """The content that triggered the rule. This is empty if the message content intent is not
+        enabled.
+        """
+    @property
+    def matched_keyword(self) -> str | None:
+        """The keyword or regular expression that was matched."""
+    @property
+    def matched_content(self) -> str | None:
+        """The part of the content that was matched. This is empty if the message content intent is
+        not enabled.
+        """
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AutoModerationActionExecution:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AutoModerationActionExecution`
+            The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def member(self) -> Member | None:
+        """:class:`Member` | :data:`None`: The member of the guild, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_member` in that case.
+        """
+    @property
+    def message(self) -> Message | None:
+        """:class:`Message` | :data:`None`: The message the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_message` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_member(self) -> Member | None:
+        """|coro|
+
+        Returns the member of the guild, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Member` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_message(self) -> Message | None:
+        """|coro|
+
+        Returns the message the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Message` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+
+class AutoModerationActionMetadata:
+    """The settings of an auto moderation action."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the channel alerts are sent to."""
+    @property
+    def duration_seconds(self) -> int | None:
+        """The duration of the timeout, in seconds."""
+    @property
+    def custom_message(self) -> str | None:
+        """The explanation shown to members whose message is blocked."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AutoModerationActionMetadata:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AutoModerationActionMetadata`
+            The created object.
+        """
+
+class AutoModerationRule:
+    """A rule that checks the content of a guild and acts on what it matches."""
+    @property
+    def id(self) -> int:
+        """The rule's ID."""
+    @property
+    def guild_id(self) -> int:
+        """The ID of the guild the rule belongs to."""
+    @property
+    def name(self) -> str:
+        """The rule's name."""
+    @property
+    def creator_id(self) -> int:
+        """The ID of the user who created the rule."""
+    @property
+    def event_type(self) -> AutoModerationEventType:
+        """What the rule checks."""
+    @property
+    def trigger_type(self) -> AutoModerationTriggerType:
+        """The type of content that triggers the rule."""
+    @property
+    def trigger_metadata(self) -> AutoModerationTriggerMetadata:
+        """The settings of the trigger. Which fields are used depends on the type of the trigger."""
+    @property
+    def actions(self) -> list[AutoModerationAction]:
+        """The actions that are taken when the rule is triggered."""
+    @property
+    def enabled(self) -> bool:
+        """Whether the rule is enabled."""
+    @property
+    def exempt_roles(self) -> list[int]:
+        """The IDs of the roles that are not affected by the rule."""
+    @property
+    def exempt_channels(self) -> list[int]:
+        """The IDs of the channels that are not affected by the rule."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AutoModerationRule:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AutoModerationRule`
+            The created object.
+        """
+    async def refresh(self) -> AutoModerationRule:
+        """|coro|
+
+        Fetches the rule again.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the rule failed.
+
+        Returns
+        --------
+        :class:`AutoModerationRule`
+            The rule with up-to-date data.
+        """
+    async def edit(self, *, name: str | None = None, event_type: AutoModerationEventType | int | None = None, trigger_metadata: AutoModerationTriggerMetadata | Mapping[str, Any] | None = None, actions: Sequence[AutoModerationAction | Mapping[str, Any]] | None = None, enabled: bool | None = None, exempt_roles: Sequence[SnowflakeLike] | None = None, exempt_channels: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> AutoModerationRule:
+        """|coro|
+
+        Edits the rule.
+
+        Only the given parameters are changed. The type of the trigger can not be changed.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The new name.
+        event_type: :class:`AutoModerationEventType` | :class:`int` | :data:`None`
+            What the rule checks.
+        trigger_metadata: :class:`AutoModerationTriggerMetadata` | Mapping[:class:`str`, Any] | :data:`None`
+            The settings of the trigger, such as the texts that trigger the rule.
+        actions: Sequence[:class:`AutoModerationAction` | Mapping[:class:`str`, Any]] | :data:`None`
+            The actions that are taken when the rule is triggered.
+        enabled: :class:`bool` | :data:`None`
+            Whether the rule is enabled.
+        exempt_roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the roles that are not affected by the rule, up to 20.
+        exempt_channels: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the channels that are not affected by the rule, up to 50.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the rule failed.
+
+        Returns
+        --------
+        :class:`AutoModerationRule`
+            The edited rule.
+        """
+    async def delete(self, *, reason: str | None = None) -> None:
+        """|coro|
+
+        Deletes the rule.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the rule failed.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> AutoModerationRule:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`AutoModerationRule`
+            The object that belongs to the guild.
+        """
+
+class AutoModerationTriggerMetadata:
+    """The settings of the trigger of an auto moderation rule."""
+    @property
+    def keyword_filter(self) -> list[str]:
+        """The texts that trigger the rule, up to 1000. A text can start or end with ``*`` to match
+        parts of words. This is used by keyword and member profile triggers.
+        """
+    @property
+    def regex_patterns(self) -> list[str]:
+        """The regular expressions that trigger the rule, up to 10. This is used by keyword and member
+        profile triggers.
+        """
+    @property
+    def presets(self) -> list[AutoModerationKeywordPreset]:
+        """The lists of words that trigger the rule. This is used by keyword preset triggers."""
+    @property
+    def allow_list(self) -> list[str]:
+        """The texts that do not trigger the rule. This is used by keyword, keyword preset and member
+        profile triggers.
+        """
+    @property
+    def mention_total_limit(self) -> int | None:
+        """The number of unique role and user mentions that are allowed in a message, up to 50. This
+        is used by mention spam triggers.
+        """
+    @property
+    def mention_raid_protection_enabled(self) -> bool | None:
+        """Whether mention raids are detected automatically. This is used by mention spam triggers."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AutoModerationTriggerMetadata:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AutoModerationTriggerMetadata`
+            The created object.
         """
 
 class AvatarDecorationData:
@@ -2122,6 +2913,18 @@ class Channel:
         HTTPException
             Following the channel failed.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def parent(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The category of the channel, or the channel of the thread, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_parent` in that case.
+        """
     async def _connect_voice(self, *, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
         """|coro|
 
@@ -2149,6 +2952,40 @@ class Channel:
         --------
         :class:`VoiceConnection`
             The established voice connection.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_parent(self) -> Channel | None:
+        """|coro|
+
+        Returns the category of the channel, or the channel of the thread, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Channel:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Channel`
+            The object that belongs to the guild.
         """
 
 class ChannelInfo:
@@ -2182,6 +3019,22 @@ class ChannelInfo:
         --------
         :class:`ChannelInfo`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class ChannelInfoChannel:
@@ -2326,6 +3179,38 @@ class ChannelPinsUpdate:
         --------
         :class:`ChannelPinsUpdate`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class ChannelSelect(MessageComponent, ModalComponent):
@@ -3545,6 +4430,177 @@ class Emoji:
         HTTPException
             Deleting the emoji failed.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Emoji:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Emoji`
+            The object that belongs to the guild.
+        """
+
+class Entitlement:
+    """The access of a user or guild to a premium offering of the app."""
+    @property
+    def id(self) -> int:
+        """The entitlement's ID."""
+    @property
+    def sku_id(self) -> int:
+        """The ID of the SKU the entitlement gives access to."""
+    @property
+    def application_id(self) -> int:
+        """The ID of the application the entitlement belongs to."""
+    @property
+    def user_id(self) -> int | None:
+        """The ID of the user who has access to the SKU."""
+    @property
+    def kind(self) -> EntitlementType:
+        """The type of the entitlement."""
+    @property
+    def deleted(self) -> bool:
+        """Whether the entitlement was deleted."""
+    @property
+    def starts_at(self) -> str | None:
+        """When the entitlement starts to be valid."""
+    @property
+    def ends_at(self) -> str | None:
+        """When the entitlement stops being valid."""
+    @property
+    def guild_id(self) -> int | None:
+        """The ID of the guild that has access to the SKU."""
+    @property
+    def consumed(self) -> bool | None:
+        """Whether the entitlement was used, for consumable items."""
+    @property
+    def subscription_id(self) -> int | None:
+        """The ID of the subscription the entitlement comes from."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Entitlement:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Entitlement`
+            The created object.
+        """
+    async def refresh(self) -> Entitlement:
+        """|coro|
+
+        Fetches the entitlement again.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the entitlement failed.
+
+        Returns
+        --------
+        :class:`Entitlement`
+            The entitlement with up-to-date data.
+        """
+    async def consume(self) -> None:
+        """|coro|
+
+        Marks the entitlement of a consumable item as used.
+
+        Raises
+        -------
+        HTTPException
+            Consuming the entitlement failed.
+        """
+    async def delete(self) -> None:
+        """|coro|
+
+        Deletes the entitlement, which must be a test entitlement.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the entitlement failed.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Entitlement:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Entitlement`
+            The object that belongs to the guild.
+        """
 
 class FileComponent(MessageComponent):
     """A component that displays an uploaded file."""
@@ -3971,6 +5027,232 @@ class Guild:
     @property
     def banner(self) -> Asset | None:
         """:class:`Asset` | :data:`None`: The guild's banner, if it has one."""
+    async def fetch_auto_moderation_rules(self) -> list[AutoModerationRule]:
+        """|coro|
+
+        Fetches the auto moderation rules of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the rules failed.
+
+        Returns
+        --------
+        list[:class:`AutoModerationRule`]
+            The guild's auto moderation rules.
+        """
+    async def fetch_auto_moderation_rule(self, rule_id: SnowflakeLike) -> AutoModerationRule:
+        """|coro|
+
+        Fetches an auto moderation rule of the guild.
+
+        Parameters
+        -----------
+        rule_id: :class:`SnowflakeLike`
+            The ID of the rule.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the rule failed.
+
+        Returns
+        --------
+        :class:`AutoModerationRule`
+            The requested rule.
+        """
+    async def create_auto_moderation_rule(self, name: str, trigger_type: AutoModerationTriggerType | int, actions: Sequence[AutoModerationAction | Mapping[str, Any]], *, event_type: AutoModerationEventType | int = ..., trigger_metadata: AutoModerationTriggerMetadata | Mapping[str, Any] | None = None, enabled: bool = True, exempt_roles: Sequence[SnowflakeLike] | None = None, exempt_channels: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> AutoModerationRule:
+        """|coro|
+
+        Creates an auto moderation rule in the guild.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name of the rule.
+        trigger_type: :class:`AutoModerationTriggerType` | :class:`int`
+            The type of content that triggers the rule.
+        actions: Sequence[:class:`AutoModerationAction` | Mapping[:class:`str`, Any]]
+            The actions that are taken when the rule is triggered.
+        event_type: :class:`AutoModerationEventType` | :class:`int`
+            What the rule checks. Defaults to the messages members send.
+        trigger_metadata: :class:`AutoModerationTriggerMetadata` | Mapping[:class:`str`, Any] | :data:`None`
+            The settings of the trigger, such as the texts that trigger the rule.
+        enabled: :class:`bool`
+            Whether the rule is enabled.
+        exempt_roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the roles that are not affected by the rule, up to 20.
+        exempt_channels: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the channels that are not affected by the rule, up to 50.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Creating the rule failed.
+
+        Returns
+        --------
+        :class:`AutoModerationRule`
+            The created rule.
+        """
+    async def fetch_integrations(self) -> list[Integration]:
+        """|coro|
+
+        Fetches the integrations of the guild. Only the first 50 are returned.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the integrations failed.
+
+        Returns
+        --------
+        list[:class:`Integration`]
+            The guild's integrations.
+        """
+    async def fetch_scheduled_events(self) -> list[GuildScheduledEvent]:
+        """|coro|
+
+        Fetches the scheduled events of the guild, including their numbers of subscribed users.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the events failed.
+
+        Returns
+        --------
+        list[:class:`GuildScheduledEvent`]
+            The guild's scheduled events.
+        """
+    async def fetch_scheduled_event(self, event_id: SnowflakeLike) -> GuildScheduledEvent:
+        """|coro|
+
+        Fetches a scheduled event of the guild, including its number of subscribed users.
+
+        Parameters
+        -----------
+        event_id: :class:`SnowflakeLike`
+            The ID of the event.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The requested event.
+        """
+    async def create_scheduled_event(self, name: str, scheduled_start_time: str | datetime.datetime, *, scheduled_end_time: str | datetime.datetime | None = None, description: str | None = None, channel_id: SnowflakeLike | None = None, location: str | None = None, entity_type: GuildScheduledEventEntityType | int | None = None, image: str | None = None, recurrence_rule: GuildScheduledEventRecurrenceRule | Mapping[str, Any] | None = None, reason: str | None = None) -> GuildScheduledEvent:
+        """|coro|
+
+        Creates a scheduled event in the guild.
+
+        The event takes place in a voice or stage channel, or at a location.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name of the event.
+        scheduled_start_time: :class:`str` | :class:`datetime.datetime`
+            When the event starts.
+        scheduled_end_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            When the event ends. This is required for events at a location.
+        description: :class:`str` | :data:`None`
+            The description of the event.
+        channel_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the voice or stage channel the event takes place in.
+        location: :class:`str` | :data:`None`
+            The place of an event that does not take place in a channel, up to 100 characters.
+        entity_type: :class:`GuildScheduledEventEntityType` | :class:`int` | :data:`None`
+            Where the event takes place. This is only required for stage channels.
+        image: :class:`str` | :data:`None`
+            The cover image, as a data URI.
+        recurrence_rule: :class:`GuildScheduledEventRecurrenceRule` | Mapping[:class:`str`, Any] | :data:`None`
+            How often the event repeats.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Creating the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The created event.
+        """
+    async def fetch_soundboard_sounds(self) -> list[SoundboardSound]:
+        """|coro|
+
+        Fetches the soundboard sounds of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the sounds failed.
+
+        Returns
+        --------
+        list[:class:`SoundboardSound`]
+            The guild's soundboard sounds.
+        """
+    async def fetch_soundboard_sound(self, sound_id: SnowflakeLike) -> SoundboardSound:
+        """|coro|
+
+        Fetches a soundboard sound of the guild.
+
+        Parameters
+        -----------
+        sound_id: :class:`SnowflakeLike`
+            The ID of the sound.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the sound failed.
+
+        Returns
+        --------
+        :class:`SoundboardSound`
+            The requested sound.
+        """
+    async def create_soundboard_sound(self, name: str, sound: str, *, volume: float | None = None, emoji_id: SnowflakeLike | None = None, emoji_name: str | None = None, reason: str | None = None) -> SoundboardSound:
+        """|coro|
+
+        Creates a soundboard sound in the guild.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name of the sound.
+        sound: :class:`str`
+            The MP3 or Ogg file, as a data URI. It can have up to 512 KB and 5.2 seconds.
+        volume: :class:`float` | :data:`None`
+            The volume of the sound, from 0 to 1.
+        emoji_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the custom emoji of the sound.
+        emoji_name: :class:`str` | :data:`None`
+            The Unicode character of the emoji of the sound.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Creating the sound failed.
+
+        Returns
+        --------
+        :class:`SoundboardSound`
+            The created sound.
+        """
     async def refresh(self) -> Guild:
         """|coro|
 
@@ -4707,6 +5989,35 @@ class Guild:
         :class:`PruneCount`
             The number of members that were removed.
         """
+    async def fetch_audit_log(self, *, user_id: SnowflakeLike | None = None, action_type: AuditLogAction | int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, limit: int | None = None) -> AuditLog:
+        """|coro|
+
+        Fetches a page of the audit log of the guild, with the newest entries first. This requires
+        the :attr:`Permissions.VIEW_AUDIT_LOG` permission.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the user who did the actions.
+        action_type: :class:`AuditLogAction` | :class:`int` | :data:`None`
+            The type of the actions.
+        before: :class:`SnowflakeLike` | :data:`None`
+            The ID the entries must come before.
+        after: :class:`SnowflakeLike` | :data:`None`
+            The ID the entries must come after. The oldest entries come first if this is given.
+        limit: :class:`int` | :data:`None`
+            The maximum number of entries to return, up to 100. Defaults to 50.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the audit log failed.
+
+        Returns
+        --------
+        :class:`AuditLog`
+            The entries, with the objects they refer to.
+        """
     async def leave_voice(self) -> None:
         """|coro|
 
@@ -4814,6 +6125,22 @@ class GuildApplicationCommandPermissions:
         :class:`GuildApplicationCommandPermissions`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class GuildCreate:
     """A guild that became available, along with data that is only sent by the gateway."""
@@ -4850,11 +6177,11 @@ class GuildCreate:
     def stage_instances(self) -> list[StageInstance]:
         """The live stages in the guild."""
     @property
-    def guild_scheduled_events(self) -> list[Any]:
-        """The scheduled events in the guild, as sent by Discord."""
+    def guild_scheduled_events(self) -> list[GuildScheduledEvent]:
+        """The scheduled events in the guild."""
     @property
-    def soundboard_sounds(self) -> list[Any]:
-        """The soundboard sounds in the guild, as sent by Discord."""
+    def soundboard_sounds(self) -> list[SoundboardSound]:
+        """The soundboard sounds in the guild."""
     def to_dict(self) -> dict[str, Any]:
         """Converts the object to a dictionary in Discord's format.
 
@@ -4912,6 +6239,22 @@ class GuildEmojisUpdate:
         :class:`GuildEmojisUpdate`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class GuildIdOnly:
     """An event that only contains the ID of a guild."""
@@ -4941,6 +6284,22 @@ class GuildIdOnly:
         --------
         :class:`GuildIdOnly`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class GuildMembersChunk:
@@ -4989,6 +6348,22 @@ class GuildMembersChunk:
         --------
         :class:`GuildMembersChunk`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class GuildPreview:
@@ -5188,6 +6563,22 @@ class GuildRole:
         :class:`GuildRole`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class GuildRoleDelete:
     """A role that was deleted."""
@@ -5219,6 +6610,433 @@ class GuildRoleDelete:
         Returns
         --------
         :class:`GuildRoleDelete`
+            The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+
+class GuildScheduledEvent:
+    """An event that is planned in a guild."""
+    @property
+    def id(self) -> int:
+        """The scheduled event's ID."""
+    @property
+    def guild_id(self) -> int:
+        """The ID of the guild the scheduled event belongs to."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the channel the event takes place in. External events do not have one."""
+    @property
+    def creator_id(self) -> int | None:
+        """The ID of the user who created the event. This is not set for events created before 25
+        October 2021.
+        """
+    @property
+    def name(self) -> str:
+        """The event's name."""
+    @property
+    def description(self) -> str | None:
+        """The event's description."""
+    @property
+    def scheduled_start_time(self) -> str:
+        """When the event starts."""
+    @property
+    def scheduled_end_time(self) -> str | None:
+        """When the event ends. This is always set for external events."""
+    @property
+    def privacy_level(self) -> GuildScheduledEventPrivacyLevel:
+        """The event's privacy level."""
+    @property
+    def status(self) -> GuildScheduledEventStatus:
+        """The event's status."""
+    @property
+    def entity_type(self) -> GuildScheduledEventEntityType:
+        """Where the event takes place."""
+    @property
+    def entity_id(self) -> int | None:
+        """The ID of the entity of the event, such as a stage."""
+    @property
+    def entity_metadata(self) -> GuildScheduledEventEntityMetadata | None:
+        """Additional data about where the event takes place."""
+    @property
+    def creator(self) -> User | None:
+        """The user who created the event."""
+    @property
+    def user_count(self) -> int | None:
+        """The number of users subscribed to the event. This is only sent when it is requested."""
+    @property
+    def recurrence_rule(self) -> GuildScheduledEventRecurrenceRule | None:
+        """How often the event repeats."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildScheduledEvent:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The created object.
+        """
+    @property
+    def image(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The event's cover image, if it has one."""
+    @property
+    def url(self) -> str:
+        """:class:`str`: The URL of the event."""
+    @property
+    def location(self) -> str | None:
+        """:class:`str` | :data:`None`: The place of an event that does not take place in a channel."""
+    async def refresh(self) -> GuildScheduledEvent:
+        """|coro|
+
+        Fetches the event again, including its number of subscribed users.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The event with up-to-date data.
+        """
+    async def edit(self, *, name: str | None = None, scheduled_start_time: str | datetime.datetime | None = None, scheduled_end_time: str | datetime.datetime | None = None, description: str | None = None, channel_id: SnowflakeLike | None = None, location: str | None = None, entity_type: GuildScheduledEventEntityType | int | None = None, status: GuildScheduledEventStatus | int | None = None, image: str | None = None, recurrence_rule: GuildScheduledEventRecurrenceRule | Mapping[str, Any] | None = None, reason: str | None = None) -> GuildScheduledEvent:
+        """|coro|
+
+        Edits the event.
+
+        Only the given parameters are changed. Giving a location moves the event out of its channel,
+        which also requires an end.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The new name.
+        scheduled_start_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            When the event starts.
+        scheduled_end_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            When the event ends. This is required for events at a location.
+        description: :class:`str` | :data:`None`
+            The description of the event.
+        channel_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the voice or stage channel the event takes place in.
+        location: :class:`str` | :data:`None`
+            The place of an event that does not take place in a channel, up to 100 characters.
+        entity_type: :class:`GuildScheduledEventEntityType` | :class:`int` | :data:`None`
+            Where the event takes place.
+        status: :class:`GuildScheduledEventStatus` | :class:`int` | :data:`None`
+            The new status.
+        image: :class:`str` | :data:`None`
+            The cover image, as a data URI.
+        recurrence_rule: :class:`GuildScheduledEventRecurrenceRule` | Mapping[:class:`str`, Any] | :data:`None`
+            How often the event repeats.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The edited event.
+        """
+    async def start(self, *, reason: str | None = None) -> GuildScheduledEvent:
+        """|coro|
+
+        Starts the event.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Starting the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The edited event.
+        """
+    async def end(self, *, reason: str | None = None) -> GuildScheduledEvent:
+        """|coro|
+
+        Ends the event, which must have started.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Ending the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The edited event.
+        """
+    async def cancel(self, *, reason: str | None = None) -> GuildScheduledEvent:
+        """|coro|
+
+        Cancels the event, which must not have started.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Cancelling the event failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The edited event.
+        """
+    async def delete(self) -> None:
+        """|coro|
+
+        Deletes the event.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the event failed.
+        """
+    async def fetch_users(self, *, limit: int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, with_member: bool | None = None) -> list[GuildScheduledEventSubscriber]:
+        """|coro|
+
+        Fetches the users who are subscribed to the event, ordered by their ID.
+
+        Parameters
+        -----------
+        limit: :class:`int` | :data:`None`
+            The maximum number of users to return, up to 100.
+        before: :class:`SnowflakeLike` | :data:`None`
+            The ID the users must come before.
+        after: :class:`SnowflakeLike` | :data:`None`
+            The ID the users must come after.
+        with_member: :class:`bool` | :data:`None`
+            Whether to include the members of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the users failed.
+
+        Returns
+        --------
+        list[:class:`GuildScheduledEventSubscriber`]
+            The subscribed users.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> GuildScheduledEvent:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`GuildScheduledEvent`
+            The object that belongs to the guild.
+        """
+
+class GuildScheduledEventEntityMetadata:
+    """Additional data about where a scheduled event takes place."""
+    @property
+    def location(self) -> str | None:
+        """The place of an external event, up to 100 characters."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildScheduledEventEntityMetadata:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventEntityMetadata`
+            The created object.
+        """
+
+class GuildScheduledEventRecurrenceRule:
+    """How often a scheduled event repeats. Discord only accepts some combinations of the fields."""
+    @property
+    def start(self) -> str:
+        """When the first event starts."""
+    @property
+    def end(self) -> str | None:
+        """When the event stops repeating. This can not be set by apps."""
+    @property
+    def frequency(self) -> RecurrenceFrequency:
+        """The unit of the interval."""
+    @property
+    def interval(self) -> int:
+        """The number of units between two events. A weekly event with an interval of 2 takes place
+        every other week.
+        """
+    @property
+    def by_weekday(self) -> list[RecurrenceWeekday] | None:
+        """The days of the week the event takes place on."""
+    @property
+    def by_n_weekday(self) -> list[RecurrenceNWeekday] | None:
+        """The days in specific weeks of the month the event takes place on."""
+    @property
+    def by_month(self) -> list[RecurrenceMonth] | None:
+        """The months the event takes place in."""
+    @property
+    def by_month_day(self) -> list[int] | None:
+        """The days of the month the event takes place on."""
+    @property
+    def by_year_day(self) -> list[int] | None:
+        """The days of the year the event takes place on, from 1 to 364. This can not be set by apps."""
+    @property
+    def count(self) -> int | None:
+        """The number of times the event takes place. This can not be set by apps."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildScheduledEventRecurrenceRule:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventRecurrenceRule`
+            The created object.
+        """
+
+class GuildScheduledEventSubscriber:
+    """A user who is subscribed to a scheduled event, as returned when fetching them."""
+    @property
+    def guild_scheduled_event_id(self) -> int:
+        """The ID of the scheduled event."""
+    @property
+    def user(self) -> User:
+        """The user."""
+    @property
+    def member(self) -> Member | None:
+        """The member of the guild, if it was requested and the user is still in the guild."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildScheduledEventSubscriber:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventSubscriber`
             The created object.
         """
 
@@ -5257,6 +7075,54 @@ class GuildScheduledEventUser:
         :class:`GuildScheduledEventUser`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def member(self) -> Member | None:
+        """:class:`Member` | :data:`None`: The member of the guild, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_member` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_member(self) -> Member | None:
+        """|coro|
+
+        Returns the member of the guild, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Member` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class GuildSoundboardSoundDelete:
     """A soundboard sound that was deleted."""
@@ -5289,6 +7155,22 @@ class GuildSoundboardSoundDelete:
         --------
         :class:`GuildSoundboardSoundDelete`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class GuildStickersUpdate:
@@ -5323,6 +7205,22 @@ class GuildStickersUpdate:
         :class:`GuildStickersUpdate`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class GuildUser:
     """A user affected by a guild event, such as a ban or a member leaving."""
@@ -5355,6 +7253,22 @@ class GuildUser:
         --------
         :class:`GuildUser`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class IncidentsData:
@@ -5396,6 +7310,206 @@ class IncidentsData:
             The created object.
         """
 
+class Integration:
+    """A connection of a guild to an app or to a service such as Twitch."""
+    @property
+    def id(self) -> int:
+        """The integration's ID."""
+    @property
+    def guild_id(self) -> int | None:
+        """The ID of the guild the integration belongs to. This is filled in by the library when
+        Discord does not send it.
+        """
+    @property
+    def name(self) -> str:
+        """The integration's name."""
+    @property
+    def kind(self) -> IntegrationType:
+        """The type of the integration."""
+    @property
+    def enabled(self) -> bool:
+        """Whether the integration is enabled."""
+    @property
+    def syncing(self) -> bool | None:
+        """Whether the integration is syncing. This is not set for apps."""
+    @property
+    def role_id(self) -> int | None:
+        """The ID of the role given to subscribers. This is not set for apps."""
+    @property
+    def enable_emoticons(self) -> bool | None:
+        """Whether emojis are synced, which is only possible for Twitch. This is not set for apps."""
+    @property
+    def expire_behavior(self) -> IntegrationExpireBehavior | None:
+        """What happens to members whose subscription expires. This is not set for apps."""
+    @property
+    def expire_grace_period(self) -> int | None:
+        """The number of days before a subscription expires. This is not set for apps."""
+    @property
+    def user(self) -> User | None:
+        """The user who added the integration. This is not sent by the gateway."""
+    @property
+    def account(self) -> IntegrationAccount:
+        """The account of the integration."""
+    @property
+    def synced_at(self) -> str | None:
+        """When the integration was last synced. This is not set for apps."""
+    @property
+    def subscriber_count(self) -> int | None:
+        """The number of subscribers. This is not set for apps."""
+    @property
+    def revoked(self) -> bool | None:
+        """Whether the integration was revoked. This is not set for apps."""
+    @property
+    def application(self) -> IntegrationApplication | None:
+        """The application of the integration, if it is an app."""
+    @property
+    def scopes(self) -> list[str]:
+        """The OAuth2 scopes the application was authorised for."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Integration:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Integration`
+            The created object.
+        """
+    async def delete(self, *, reason: str | None = None) -> None:
+        """|coro|
+
+        Removes the integration from the guild, along with its webhooks and its bot.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Removing the integration failed.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Integration:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Integration`
+            The object that belongs to the guild.
+        """
+
+class IntegrationAccount:
+    """The account of an integration."""
+    @property
+    def id(self) -> str:
+        """The account's ID, which is not always a Discord ID."""
+    @property
+    def name(self) -> str:
+        """The account's name."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> IntegrationAccount:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`IntegrationAccount`
+            The created object.
+        """
+
+class IntegrationApplication:
+    """The application of an integration."""
+    @property
+    def id(self) -> int:
+        """The application's ID."""
+    @property
+    def name(self) -> str:
+        """The application's name."""
+    @property
+    def description(self) -> str:
+        """The application's description."""
+    @property
+    def bot(self) -> User | None:
+        """The bot of the application."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> IntegrationApplication:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`IntegrationApplication`
+            The created object.
+        """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The application's icon, if it has one."""
+
 class IntegrationDelete:
     """An integration that was deleted."""
     @property
@@ -5430,6 +7544,22 @@ class IntegrationDelete:
         --------
         :class:`IntegrationDelete`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class Interaction:
@@ -5490,7 +7620,7 @@ class Interaction:
     def guild_locale(self) -> str | None:
         """The guild's preferred locale."""
     @property
-    def entitlements(self) -> list[Any]:
+    def entitlements(self) -> list[Entitlement]:
         """The entitlements of the invoking user, for apps with premium features."""
     @property
     def authorizing_integration_owners(self) -> dict[str, int]:
@@ -5902,6 +8032,26 @@ class Interaction:
         HTTPException
             Deleting the message failed.
         """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class InteractionCallback:
     """The interaction information returned after responding."""
@@ -6115,7 +8265,7 @@ class Invite:
     def expires_at(self) -> str | None:
         """When the invite expires."""
     @property
-    def guild_scheduled_event(self) -> Any | None:
+    def guild_scheduled_event(self) -> GuildScheduledEvent | None:
         """The scheduled event the invite is for."""
     @property
     def flags(self) -> GuildInviteFlags | None:
@@ -6231,6 +8381,38 @@ class InviteCreate:
         :class:`InviteCreate`
             The created object.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class InviteDelete:
     """An invite that was deleted."""
@@ -6266,6 +8448,38 @@ class InviteDelete:
         --------
         :class:`InviteDelete`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class Label(ModalComponent):
@@ -6935,6 +9149,36 @@ class Member:
         :class:`Member`
             The edited member.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Member:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Member`
+            The object that belongs to the guild.
+        """
 
 class MentionableSelect(MessageComponent, ModalComponent):
     """A select menu with the users and roles of the guild."""
@@ -7591,6 +9835,38 @@ class Message:
         :class:`Message`
             The message with up-to-date data.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class MessageActivity:
     """The activity attached to a message."""
@@ -7693,6 +9969,38 @@ class MessageDelete:
         :class:`MessageDelete`
             The created object.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class MessageDeleteBulk:
     """Multiple messages that were deleted at once."""
@@ -7728,6 +10036,38 @@ class MessageDeleteBulk:
         --------
         :class:`MessageDeleteBulk`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class MessagePin:
@@ -7804,6 +10144,86 @@ class MessagePollVote:
         :class:`MessagePollVote`
             The created object.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def member(self) -> Member | None:
+        """:class:`Member` | :data:`None`: The member of the guild, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_member` in that case.
+        """
+    @property
+    def message(self) -> Message | None:
+        """:class:`Message` | :data:`None`: The message the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_message` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_member(self) -> Member | None:
+        """|coro|
+
+        Returns the member of the guild, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Member` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_message(self) -> Message | None:
+        """|coro|
+
+        Returns the message the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Message` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class MessageReaction:
     """A reaction that was added to or removed from a message."""
@@ -7863,6 +10283,70 @@ class MessageReaction:
         :class:`MessageReaction`
             The created object.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def message(self) -> Message | None:
+        """:class:`Message` | :data:`None`: The message the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_message` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_message(self) -> Message | None:
+        """|coro|
+
+        Returns the message the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Message` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class MessageReactionRemoveAll:
     """A message whose reactions were all removed."""
@@ -7898,6 +10382,54 @@ class MessageReactionRemoveAll:
         --------
         :class:`MessageReactionRemoveAll`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def message(self) -> Message | None:
+        """:class:`Message` | :data:`None`: The message the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_message` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_message(self) -> Message | None:
+        """|coro|
+
+        Returns the message the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Message` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class MessageReactionRemoveEmoji:
@@ -7937,6 +10469,54 @@ class MessageReactionRemoveEmoji:
         --------
         :class:`MessageReactionRemoveEmoji`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def message(self) -> Message | None:
+        """:class:`Message` | :data:`None`: The message the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_message` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_message(self) -> Message | None:
+        """|coro|
+
+        Returns the message the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Message` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class MessageReference:
@@ -8357,6 +10937,81 @@ class PartialGuild:
             The guild is not attached to a connected client.
         """
 
+class PartialIntegration:
+    """An integration in an audit log, with only some of its fields."""
+    @property
+    def id(self) -> int:
+        """The integration's ID."""
+    @property
+    def name(self) -> str:
+        """The integration's name."""
+    @property
+    def kind(self) -> IntegrationType:
+        """The type of the integration."""
+    @property
+    def account(self) -> IntegrationAccount:
+        """The account of the integration."""
+    @property
+    def application_id(self) -> int | None:
+        """The ID of the application of the integration, if it is an app."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> PartialIntegration:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`PartialIntegration`
+            The created object.
+        """
+
+class PartialRole:
+    """A role in the changes of an audit log entry."""
+    @property
+    def id(self) -> int:
+        """The role's ID."""
+    @property
+    def name(self) -> str:
+        """The role's name."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> PartialRole:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`PartialRole`
+            The created object.
+        """
+
 class PartialUser:
     """A user of which only the ID is guaranteed to be set."""
     @property
@@ -8499,6 +11154,22 @@ class Presence:
         --------
         :class:`Presence`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class PruneCount:
@@ -8749,6 +11420,39 @@ class Ready:
             The created object.
         """
 
+class RecurrenceNWeekday:
+    """A day in a specific week of the month."""
+    @property
+    def n(self) -> int:
+        """The week of the month, from 1 to 5."""
+    @property
+    def day(self) -> RecurrenceWeekday:
+        """The day of the week."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> RecurrenceNWeekday:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`RecurrenceNWeekday`
+            The created object.
+        """
+
 class ResolvedData:
     """The entities referenced by an interaction, mapped by their IDs."""
     @property
@@ -8947,6 +11651,36 @@ class Role:
         -------
         HTTPException
             Deleting the role failed.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Role:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Role`
+            The object that belongs to the guild.
         """
 
 class RoleColors:
@@ -9448,11 +12182,300 @@ class SharedClientTheme:
             The created object.
         """
 
+class Sku:
+    """A premium offering of an app."""
+    @property
+    def id(self) -> int:
+        """The SKU's ID."""
+    @property
+    def kind(self) -> SkuType:
+        """The type of the SKU."""
+    @property
+    def application_id(self) -> int:
+        """The ID of the application the SKU belongs to."""
+    @property
+    def name(self) -> str:
+        """The name shown to users."""
+    @property
+    def slug(self) -> str:
+        """The part of the URL made from the name."""
+    @property
+    def flags(self) -> SkuFlags:
+        """The SKU's flags."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Sku:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Sku`
+            The created object.
+        """
+    async def create_test_entitlement(self, owner_id: SnowflakeLike) -> Entitlement:
+        """|coro|
+
+        Creates an entitlement that is used to test the SKU.
+
+        Parameters
+        -----------
+        owner_id: :class:`SnowflakeLike`
+            The ID of the owner. This is a guild for guild subscriptions, and a user for everything
+            else.
+
+        Raises
+        -------
+        HTTPException
+            Creating the entitlement failed.
+
+        Returns
+        --------
+        :class:`Entitlement`
+            The created entitlement.
+        """
+    async def fetch_subscriptions(self, user_id: SnowflakeLike, *, limit: int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None) -> list[Subscription]:
+        """|coro|
+
+        Fetches the subscriptions of a user that contain the SKU.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+        limit: :class:`int` | :data:`None`
+            The maximum number of subscriptions to return, up to 100.
+        before: :class:`SnowflakeLike` | :data:`None`
+            The ID the subscriptions must come before.
+        after: :class:`SnowflakeLike` | :data:`None`
+            The ID the subscriptions must come after.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the subscriptions failed.
+
+        Returns
+        --------
+        list[:class:`Subscription`]
+            The user's subscriptions.
+        """
+    async def fetch_subscription(self, subscription_id: SnowflakeLike) -> Subscription:
+        """|coro|
+
+        Fetches a subscription that contains the SKU.
+
+        Parameters
+        -----------
+        subscription_id: :class:`SnowflakeLike`
+            The ID of the subscription.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the subscription failed.
+
+        Returns
+        --------
+        :class:`Subscription`
+            The requested subscription.
+        """
+
+class SoundboardSound:
+    """A sound that can be played in voice channels."""
+    @property
+    def id(self) -> int:
+        """The sound's ID."""
+    @property
+    def name(self) -> str:
+        """The sound's name."""
+    @property
+    def volume(self) -> float:
+        """The volume of the sound, from 0 to 1."""
+    @property
+    def emoji_id(self) -> int | None:
+        """The ID of the custom emoji of the sound."""
+    @property
+    def emoji_name(self) -> str | None:
+        """The Unicode character of the emoji of the sound."""
+    @property
+    def guild_id(self) -> int | None:
+        """The ID of the guild the sound belongs to. Default sounds do not have one."""
+    @property
+    def available(self) -> bool:
+        """Whether the sound can be used. This can be false when the guild loses boosts."""
+    @property
+    def user(self) -> User | None:
+        """The user who created the sound."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> SoundboardSound:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`SoundboardSound`
+            The created object.
+        """
+    @property
+    def url(self) -> str:
+        """:class:`str`: The URL of the audio file, which is an MP3 or Ogg file."""
+    @property
+    def is_default(self) -> bool:
+        """:class:`bool`: Whether the sound can be used in every guild."""
+    async def refresh(self) -> SoundboardSound:
+        """|coro|
+
+        Fetches the sound again. Default sounds can not be fetched.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the sound failed.
+
+        Returns
+        --------
+        :class:`SoundboardSound`
+            The sound with up-to-date data.
+        """
+    async def read(self) -> bytes:
+        """|coro|
+
+        Downloads the sound.
+
+        Raises
+        -------
+        HTTPException
+            Downloading the sound failed.
+
+        Returns
+        --------
+        :class:`bytes`
+            The contents of the audio file.
+        """
+    async def play(self, channel_id: SnowflakeLike) -> None:
+        """|coro|
+
+        Plays the sound in a voice channel the client is connected to.
+
+        Parameters
+        -----------
+        channel_id: :class:`SnowflakeLike`
+            The ID of the voice channel.
+
+        Raises
+        -------
+        HTTPException
+            Playing the sound failed.
+        """
+    async def edit(self, *, name: str | None = None, volume: float | None = None, emoji_id: SnowflakeLike | None = None, emoji_name: str | None = None, reason: str | None = None) -> SoundboardSound:
+        """|coro|
+
+        Edits the sound.
+
+        Only the given parameters are changed.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The new name.
+        volume: :class:`float` | :data:`None`
+            The volume of the sound, from 0 to 1.
+        emoji_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the custom emoji of the sound.
+        emoji_name: :class:`str` | :data:`None`
+            The Unicode character of the emoji of the sound.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the sound failed.
+
+        Returns
+        --------
+        :class:`SoundboardSound`
+            The edited sound.
+        """
+    async def delete(self, *, reason: str | None = None) -> None:
+        """|coro|
+
+        Deletes the sound.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the sound failed.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> SoundboardSound:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`SoundboardSound`
+            The object that belongs to the guild.
+        """
+
 class SoundboardSounds:
     """The soundboard sounds of a guild."""
     @property
-    def soundboard_sounds(self) -> list[Any]:
-        """The sounds, as sent by Discord."""
+    def soundboard_sounds(self) -> list[SoundboardSound]:
+        """The sounds."""
     @property
     def guild_id(self) -> int:
         """The ID of the guild."""
@@ -9479,6 +12502,22 @@ class SoundboardSounds:
         --------
         :class:`SoundboardSounds`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class StageInstance:
@@ -9568,6 +12607,38 @@ class StageInstance:
         HTTPException
             Ending the stage failed.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class Sticker:
     """A sticker that can be sent in messages."""
@@ -9631,6 +12702,36 @@ class Sticker:
     @property
     def image(self) -> Asset:
         """:class:`Asset`: The image of the sticker."""
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Sticker:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Sticker`
+            The object that belongs to the guild.
+        """
 
 class StickerItem:
     """The minimal information needed to display a sticker."""
@@ -9762,6 +12863,81 @@ class StringSelect(MessageComponent, ModalComponent):
             The data to cache for the component when its message is sent, or a function that
             returns it. The function can be a coroutine function. The data can be read with
             :meth:`get_cached_data`.
+        """
+
+class Subscription:
+    """A subscription of a user to at least one SKU."""
+    @property
+    def id(self) -> int:
+        """The subscription's ID."""
+    @property
+    def user_id(self) -> int:
+        """The ID of the subscribed user."""
+    @property
+    def sku_ids(self) -> list[int]:
+        """The IDs of the SKUs the user is subscribed to."""
+    @property
+    def entitlement_ids(self) -> list[int]:
+        """The IDs of the entitlements given by the subscription."""
+    @property
+    def renewal_sku_ids(self) -> list[int] | None:
+        """The IDs of the SKUs the user will be subscribed to when the subscription is renewed."""
+    @property
+    def current_period_start(self) -> str:
+        """When the current period started."""
+    @property
+    def current_period_end(self) -> str:
+        """When the current period ends."""
+    @property
+    def status(self) -> SubscriptionStatus:
+        """The status of the subscription. Entitlements should be used to check whether a user has
+        access.
+        """
+    @property
+    def canceled_at(self) -> str | None:
+        """When the subscription was cancelled."""
+    @property
+    def country(self) -> str | None:
+        """The ISO 3166-1 code of the country of the payment method. This requires an OAuth2 scope."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Subscription:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Subscription`
+            The created object.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class TextDisplay(MessageComponent, ModalComponent):
@@ -9924,6 +13100,38 @@ class ThreadDelete:
         :class:`ThreadDelete`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def parent(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The category of the channel, or the channel of the thread, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_parent` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_parent(self) -> Channel | None:
+        """|coro|
+
+        Returns the category of the channel, or the channel of the thread, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class ThreadList:
     """A list of threads."""
@@ -10001,6 +13209,22 @@ class ThreadListSync:
         :class:`ThreadListSync`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class ThreadMember:
     """A user's membership of a thread."""
@@ -10049,6 +13273,38 @@ class ThreadMember:
         :class:`ThreadMember`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class ThreadMembersUpdate:
     """Members that were added to or removed from a thread."""
@@ -10090,6 +13346,22 @@ class ThreadMembersUpdate:
         --------
         :class:`ThreadMembersUpdate`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class ThreadMetadata:
@@ -10242,6 +13514,54 @@ class TypingStart:
         --------
         :class:`TypingStart`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class UnavailableGuild:
@@ -10759,6 +14079,70 @@ class VoiceChannelEffectSend:
         :class:`VoiceChannelEffectSend`
             The created object.
         """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def member(self) -> Member | None:
+        """:class:`Member` | :data:`None`: The member of the guild, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_member` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_member(self) -> Member | None:
+        """|coro|
+
+        Returns the member of the guild, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Member` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class VoiceChannelRef:
     """A reference to a voice or stage channel that only holds its ID."""
@@ -10791,6 +14175,12 @@ class VoiceChannelRef:
         --------
         :class:`VoiceChannelRef`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
         """
     async def connect(self, *, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
         """|coro|
@@ -10835,6 +14225,16 @@ class VoiceChannelRef:
         :class:`Channel`
             The requested channel.
         """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class VoiceChannelStartTimeUpdate:
     """A change to the start time of a voice channel's session."""
@@ -10871,6 +14271,22 @@ class VoiceChannelStartTimeUpdate:
         :class:`VoiceChannelStartTimeUpdate`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class VoiceChannelStatusUpdate:
     """A change to the status of a voice channel."""
@@ -10906,6 +14322,22 @@ class VoiceChannelStatusUpdate:
         --------
         :class:`VoiceChannelStatusUpdate`
             The created object.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class VoiceRegion:
@@ -10987,6 +14419,22 @@ class VoiceServerUpdate:
         :class:`VoiceServerUpdate`
             The created object.
         """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
 
 class VoiceState:
     """A user's voice connection status."""
@@ -11056,6 +14504,54 @@ class VoiceState:
         --------
         :class:`VoiceState`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    @property
+    def user(self) -> User | None:
+        """:class:`User` | :data:`None`: The user of the object, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_user` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_user(self) -> User | None:
+        """|coro|
+
+        Returns the user of the object, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`User` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class Webhook:
@@ -11373,6 +14869,52 @@ class Webhook:
     @property
     def avatar(self) -> Asset | None:
         """:class:`Asset` | :data:`None`: The webhook's avatar, if it has one."""
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    def with_guild(self, guild: Guild) -> Webhook:
+        """Returns the object with another guild, which is then returned by ``guild`` and
+        ``get_guild``.
+
+        Parameters
+        -----------
+        guild: :class:`Guild`
+            The guild the object belongs to.
+
+        Returns
+        --------
+        :class:`Webhook`
+            The object that belongs to the guild.
+        """
 
 class WebhooksUpdate:
     """A change to the webhooks of a channel."""
@@ -11405,6 +14947,38 @@ class WebhooksUpdate:
         --------
         :class:`WebhooksUpdate`
             The created object.
+        """
+    @property
+    def channel(self) -> Channel | None:
+        """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_channel` in that case.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
+        """
+    async def get_channel(self) -> Channel | None:
+        """|coro|
+
+        Returns the channel the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Channel` | :data:`None`
+            The object, or :data:`None` if it is not cached.
+        """
+    async def get_guild(self) -> Guild | None:
+        """|coro|
+
+        Returns the guild the object belongs to, if it is cached. This does not make a request.
+
+        Returns
+        --------
+        :class:`Guild` | :data:`None`
+            The object, or :data:`None` if it is not cached.
         """
 
 class Http:
@@ -11814,6 +15388,90 @@ class Http:
         --------
         list[:class:`GuildApplicationCommandPermissions`]
             The permissions of the commands.
+        """
+    async def fetch_skus(self) -> list[Sku]:
+        """|coro|
+
+        Fetches the SKUs of the application.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the SKUs failed.
+
+        Returns
+        --------
+        list[:class:`Sku`]
+            The application's SKUs.
+        """
+    async def fetch_entitlement(self, entitlement_id: SnowflakeLike) -> Entitlement:
+        """|coro|
+
+        Fetches an entitlement of the application.
+
+        Parameters
+        -----------
+        entitlement_id: :class:`SnowflakeLike`
+            The ID of the entitlement.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the entitlement failed.
+
+        Returns
+        --------
+        :class:`Entitlement`
+            The requested entitlement.
+        """
+    async def fetch_entitlements(self, *, user_id: SnowflakeLike | None = None, guild_id: SnowflakeLike | None = None, sku_ids: Sequence[SnowflakeLike] | None = None, limit: int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, exclude_ended: bool | None = None, exclude_deleted: bool | None = None) -> list[Entitlement]:
+        """|coro|
+
+        Fetches the entitlements of the application.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the user the entitlements belong to.
+        guild_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the guild the entitlements belong to.
+        sku_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the SKUs of the entitlements.
+        limit: :class:`int` | :data:`None`
+            The maximum number of entitlements to return, up to 100.
+        before: :class:`SnowflakeLike` | :data:`None`
+            The ID the entitlements must come before.
+        after: :class:`SnowflakeLike` | :data:`None`
+            The ID the entitlements must come after.
+        exclude_ended: :class:`bool` | :data:`None`
+            Whether to leave out entitlements that have ended. They are included by default.
+        exclude_deleted: :class:`bool` | :data:`None`
+            Whether to leave out entitlements that were deleted. They are left out by default.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the entitlements failed.
+
+        Returns
+        --------
+        list[:class:`Entitlement`]
+            The application's entitlements.
+        """
+    async def fetch_default_soundboard_sounds(self) -> list[SoundboardSound]:
+        """|coro|
+
+        Fetches the soundboard sounds that everyone can use.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the sounds failed.
+
+        Returns
+        --------
+        list[:class:`SoundboardSound`]
+            The default sounds.
         """
 
 class File:
@@ -12487,6 +16145,40 @@ class VoiceConnection:
         -------
         GatewayException
             Sending the request failed.
+        """
+
+type AuditLogTarget = Guild | Channel | Member | User | Role | Webhook | Emoji | Sticker | PartialIntegration | GuildScheduledEvent | ApplicationCommand | AutoModerationRule
+"""An object that can be affected by an action of an audit log."""
+
+class AuditLogDiff:
+    """The values of the fields that were changed by an action, either before or after it.
+
+    Which attributes exist and their types depend on the action, and they have the names the fields
+    have on the object that was changed. For example, ``entry.after.permissions`` are the new
+    :class:`Permissions` of a role that was updated, and ``entry.before.icon`` is the previous
+    :class:`Asset` of a guild that was updated.
+
+    An attribute exists on both sides, and is :data:`None` on the side where it has no value. For
+    lists that are changed item by item, such as the ``roles`` of a member, ``before`` has the items
+    that were removed and ``after`` the ones that were added.
+
+    :exc:`AttributeError` is raised for fields that were not changed. Use ``"name" in diff`` or
+    :func:`getattr` with a default to check for them. Iterating returns the names and values.
+    """
+    def __getattr__(self, name: str) -> Any: ...
+    def __contains__(self, key: str) -> bool:
+        """Return bool(key in self)."""
+    def __len__(self) -> int:
+        """Return len(self)."""
+    def __iter__(self) -> Iterator[tuple[str, Any]]:
+        """Implement iter(self)."""
+    def to_dict(self) -> dict[str, Any]:
+        """Returns the values of the changed fields, mapped by their name.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The changed fields.
         """
 
 type CacheDataBuilder = Callable[[], Any] | Callable[[], Awaitable[Any]] | Any

@@ -1,6 +1,6 @@
 //! Emoji Resource.
 
-use crate::internal::macros::api_model;
+use crate::internal::macros::child_model;
 use macro_rules_attribute::apply;
 use std::fmt;
 
@@ -10,7 +10,7 @@ use super::{Snowflake, User};
 
 /// An emoji. Emojis of reactions can be partial, in which case only the ID and name are set.
 /// The name can be missing if a custom emoji was deleted.
-#[apply(api_model)]
+#[apply(child_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Emoji {
     /// The emoji's ID. This is not set for Unicode emojis.

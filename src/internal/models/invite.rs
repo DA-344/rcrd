@@ -1,10 +1,10 @@
 //! Invite Resource.
 
-use crate::internal::macros::attachable;
+use crate::internal::macros::{api_model, attachable};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
-use super::{Snowflake, Timestamp, User};
+use super::{GuildScheduledEvent, Snowflake, Timestamp, User};
 use crate::internal::macros::{flags, int_enum};
 
 /// An invite to a guild, group or friend list. The metadata fields are only set when Discord
@@ -36,7 +36,7 @@ pub struct Invite {
     /// When the invite expires.
     pub expires_at: Option<Timestamp>,
     /// The scheduled event the invite is for.
-    pub guild_scheduled_event: Option<serde_json::Value>,
+    pub guild_scheduled_event: Option<Box<GuildScheduledEvent>>,
     /// The invite's flags.
     pub flags: Option<GuildInviteFlags>,
     /// The partial roles given to users who accept the invite.
@@ -97,7 +97,7 @@ flags! {
 }
 
 /// An invite that was created in a channel.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InviteCreate {
     /// The ID of the channel the invite is for.

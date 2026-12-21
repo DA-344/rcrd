@@ -1,7 +1,7 @@
 //! Webhook Resource (channel webhooks; outgoing "webhook events" are not
 //! covered).
 
-use crate::internal::macros::api_model;
+use crate::internal::macros::child_model;
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,7 @@ use super::{Snowflake, User};
 use crate::internal::macros::int_enum;
 
 /// A webhook, which can post messages without a bot user.
-#[apply(api_model)]
+#[apply(child_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Webhook {
     /// The webhook's ID.

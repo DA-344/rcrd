@@ -5,6 +5,8 @@
 //!   so methods can make requests straight from the object.
 //! * [`component_model!`] (used as `#[apply(component_model)]`) is an
 //!   `api_model` for interactive components (message ID + cached data).
+//! * [`child_model!`] (used as `#[apply(child_model)]`) is an `api_model` that
+//!   remembers the guild it was fetched from.
 //! * [`attachable!`] (used as `#[apply(attachable)]`) only forwards the client
 //!   to nested models, for containers without actions of their own.
 //! * [`json_map!`] builds a `serde_json::Map` from `json!` syntax.
@@ -378,6 +380,22 @@ macro_rules! component_model {
     };
 }
 
+// `#[apply(child_model)]`: an `api_model` that belongs to a guild, and remembers the guild it was
+// fetched from.
+macro_rules! child_model {
+    ($($item:tt)*) => {
+        $crate::internal::macros::api_model! {
+            @hidden {
+                /// The guild the object was fetched from. It is never serialized.
+                #[cfg(feature = "http")]
+                #[serde(skip)]
+                pub(crate) guild: $crate::internal::models::ParentGuild,
+            }
+            $($item)*
+        }
+    };
+}
+
 macro_rules! attachable {
     (@impl $name:ident [$self:ident, $http:ident => $set:block] $($field:ident)*) => {
         #[cfg(feature = "http")]
@@ -419,5 +437,5 @@ macro_rules! attachable {
 
 #[allow(unused_imports)]
 pub(crate) use json_map;
-pub(crate) use {api_model, attachable, component_model};
+pub(crate) use {api_model, attachable, child_model, component_model};
 pub(crate) use {flags, int_enum, string_enum};

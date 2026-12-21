@@ -38,6 +38,7 @@ fn models_are_python_classes() {
             .map(|c| c.name)
             .chain(super::enums::classes().map(|c| c.name))
             .chain([
+                "AuditLogDiff",
                 "Http",
                 "File",
                 "GatewayClient",
@@ -226,7 +227,8 @@ for node in tree.body:
     for name, (kind, item) in stubbed.items():
         if kind == "property":
             continue
-        attr = cls.__dict__.get(name)
+        # The slot of a native __getattr__ has another name.
+        attr = cls.__dict__.get("__getattribute__" if name == "__getattr__" else name)
         if attr is None and name != "__init__":
             problems.append(f"{node.name}.{name}: stubbed but missing at runtime")
             continue

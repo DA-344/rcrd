@@ -111,16 +111,16 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["APPLICATION_COMMAND_PERMISSIONS_UPDATE"]) -> Callable[[Handler[GuildApplicationCommandPermissions]], Handler[GuildApplicationCommandPermissions]]:
         """A decorator that registers a listener for ``APPLICATION_COMMAND_PERMISSIONS_UPDATE``."""
     @overload
-    def listen(self, event: Literal["AUTO_MODERATION_RULE_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["AUTO_MODERATION_RULE_CREATE"]) -> Callable[[Handler[AutoModerationRule]], Handler[AutoModerationRule]]:
         """A decorator that registers a listener for ``AUTO_MODERATION_RULE_CREATE``."""
     @overload
-    def listen(self, event: Literal["AUTO_MODERATION_RULE_UPDATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["AUTO_MODERATION_RULE_UPDATE"]) -> Callable[[Handler[AutoModerationRule]], Handler[AutoModerationRule]]:
         """A decorator that registers a listener for ``AUTO_MODERATION_RULE_UPDATE``."""
     @overload
-    def listen(self, event: Literal["AUTO_MODERATION_RULE_DELETE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["AUTO_MODERATION_RULE_DELETE"]) -> Callable[[Handler[AutoModerationRule]], Handler[AutoModerationRule]]:
         """A decorator that registers a listener for ``AUTO_MODERATION_RULE_DELETE``."""
     @overload
-    def listen(self, event: Literal["AUTO_MODERATION_ACTION_EXECUTION"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["AUTO_MODERATION_ACTION_EXECUTION"]) -> Callable[[Handler[AutoModerationActionExecution]], Handler[AutoModerationActionExecution]]:
         """A decorator that registers a listener for ``AUTO_MODERATION_ACTION_EXECUTION``."""
     @overload
     def listen(self, event: Literal["CHANNEL_CREATE"]) -> Callable[[Handler[Channel]], Handler[Channel]]:
@@ -156,13 +156,13 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["THREAD_MEMBERS_UPDATE"]) -> Callable[[Handler[ThreadMembersUpdate]], Handler[ThreadMembersUpdate]]:
         """A decorator that registers a listener for ``THREAD_MEMBERS_UPDATE``."""
     @overload
-    def listen(self, event: Literal["ENTITLEMENT_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["ENTITLEMENT_CREATE"]) -> Callable[[Handler[Entitlement]], Handler[Entitlement]]:
         """A decorator that registers a listener for ``ENTITLEMENT_CREATE``."""
     @overload
-    def listen(self, event: Literal["ENTITLEMENT_UPDATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["ENTITLEMENT_UPDATE"]) -> Callable[[Handler[Entitlement]], Handler[Entitlement]]:
         """A decorator that registers a listener for ``ENTITLEMENT_UPDATE``."""
     @overload
-    def listen(self, event: Literal["ENTITLEMENT_DELETE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["ENTITLEMENT_DELETE"]) -> Callable[[Handler[Entitlement]], Handler[Entitlement]]:
         """A decorator that registers a listener for ``ENTITLEMENT_DELETE``."""
     @overload
     def listen(self, event: Literal["GUILD_CREATE"]) -> Callable[[Handler[GuildCreate]], Handler[GuildCreate]]:
@@ -177,7 +177,7 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["GUILD_DELETE"]) -> Callable[[Handler[UnavailableGuild]], Handler[UnavailableGuild]]:
         """A decorator that registers a listener for ``GUILD_DELETE``."""
     @overload
-    def listen(self, event: Literal["GUILD_AUDIT_LOG_ENTRY_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["GUILD_AUDIT_LOG_ENTRY_CREATE"]) -> Callable[[Handler[AuditLogEntry]], Handler[AuditLogEntry]]:
         """A decorator that registers a listener for ``GUILD_AUDIT_LOG_ENTRY_CREATE``."""
     @overload
     def listen(self, event: Literal["GUILD_BAN_ADD"]) -> Callable[[Handler[GuildUser]], Handler[GuildUser]]:
@@ -216,13 +216,13 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["GUILD_ROLE_DELETE"]) -> Callable[[Handler[GuildRoleDelete]], Handler[GuildRoleDelete]]:
         """A decorator that registers a listener for ``GUILD_ROLE_DELETE``."""
     @overload
-    def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_CREATE"]) -> Callable[[Handler[GuildScheduledEvent]], Handler[GuildScheduledEvent]]:
         """A decorator that registers a listener for ``GUILD_SCHEDULED_EVENT_CREATE``."""
     @overload
-    def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_UPDATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_UPDATE"]) -> Callable[[Handler[GuildScheduledEvent]], Handler[GuildScheduledEvent]]:
         """A decorator that registers a listener for ``GUILD_SCHEDULED_EVENT_UPDATE``."""
     @overload
-    def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_DELETE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_DELETE"]) -> Callable[[Handler[GuildScheduledEvent]], Handler[GuildScheduledEvent]]:
         """A decorator that registers a listener for ``GUILD_SCHEDULED_EVENT_DELETE``."""
     @overload
     def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_USER_ADD"]) -> Callable[[Handler[GuildScheduledEventUser]], Handler[GuildScheduledEventUser]]:
@@ -231,10 +231,10 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["GUILD_SCHEDULED_EVENT_USER_REMOVE"]) -> Callable[[Handler[GuildScheduledEventUser]], Handler[GuildScheduledEventUser]]:
         """A decorator that registers a listener for ``GUILD_SCHEDULED_EVENT_USER_REMOVE``."""
     @overload
-    def listen(self, event: Literal["GUILD_SOUNDBOARD_SOUND_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["GUILD_SOUNDBOARD_SOUND_CREATE"]) -> Callable[[Handler[SoundboardSound]], Handler[SoundboardSound]]:
         """A decorator that registers a listener for ``GUILD_SOUNDBOARD_SOUND_CREATE``."""
     @overload
-    def listen(self, event: Literal["GUILD_SOUNDBOARD_SOUND_UPDATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["GUILD_SOUNDBOARD_SOUND_UPDATE"]) -> Callable[[Handler[SoundboardSound]], Handler[SoundboardSound]]:
         """A decorator that registers a listener for ``GUILD_SOUNDBOARD_SOUND_UPDATE``."""
     @overload
     def listen(self, event: Literal["GUILD_SOUNDBOARD_SOUND_DELETE"]) -> Callable[[Handler[GuildSoundboardSoundDelete]], Handler[GuildSoundboardSoundDelete]]:
@@ -246,10 +246,10 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["SOUNDBOARD_SOUNDS"]) -> Callable[[Handler[SoundboardSounds]], Handler[SoundboardSounds]]:
         """A decorator that registers a listener for ``SOUNDBOARD_SOUNDS``."""
     @overload
-    def listen(self, event: Literal["INTEGRATION_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["INTEGRATION_CREATE"]) -> Callable[[Handler[Integration]], Handler[Integration]]:
         """A decorator that registers a listener for ``INTEGRATION_CREATE``."""
     @overload
-    def listen(self, event: Literal["INTEGRATION_UPDATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["INTEGRATION_UPDATE"]) -> Callable[[Handler[Integration]], Handler[Integration]]:
         """A decorator that registers a listener for ``INTEGRATION_UPDATE``."""
     @overload
     def listen(self, event: Literal["INTEGRATION_DELETE"]) -> Callable[[Handler[IntegrationDelete]], Handler[IntegrationDelete]]:
@@ -309,13 +309,13 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     def listen(self, event: Literal["STAGE_INSTANCE_DELETE"]) -> Callable[[Handler[StageInstance]], Handler[StageInstance]]:
         """A decorator that registers a listener for ``STAGE_INSTANCE_DELETE``."""
     @overload
-    def listen(self, event: Literal["SUBSCRIPTION_CREATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["SUBSCRIPTION_CREATE"]) -> Callable[[Handler[Subscription]], Handler[Subscription]]:
         """A decorator that registers a listener for ``SUBSCRIPTION_CREATE``."""
     @overload
-    def listen(self, event: Literal["SUBSCRIPTION_UPDATE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["SUBSCRIPTION_UPDATE"]) -> Callable[[Handler[Subscription]], Handler[Subscription]]:
         """A decorator that registers a listener for ``SUBSCRIPTION_UPDATE``."""
     @overload
-    def listen(self, event: Literal["SUBSCRIPTION_DELETE"]) -> Callable[[Handler[Any]], Handler[Any]]:
+    def listen(self, event: Literal["SUBSCRIPTION_DELETE"]) -> Callable[[Handler[Subscription]], Handler[Subscription]]:
         """A decorator that registers a listener for ``SUBSCRIPTION_DELETE``."""
     @overload
     def listen(self, event: Literal["TYPING_START"]) -> Callable[[Handler[TypingStart]], Handler[TypingStart]]:
@@ -384,16 +384,16 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["APPLICATION_COMMAND_PERMISSIONS_UPDATE"], *, check: Callable[[GuildApplicationCommandPermissions], bool] | None = None, timeout: float | None = None) -> GuildApplicationCommandPermissions:
         """Waits for a ``APPLICATION_COMMAND_PERMISSIONS_UPDATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["AUTO_MODERATION_RULE_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["AUTO_MODERATION_RULE_CREATE"], *, check: Callable[[AutoModerationRule], bool] | None = None, timeout: float | None = None) -> AutoModerationRule:
         """Waits for a ``AUTO_MODERATION_RULE_CREATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["AUTO_MODERATION_RULE_UPDATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["AUTO_MODERATION_RULE_UPDATE"], *, check: Callable[[AutoModerationRule], bool] | None = None, timeout: float | None = None) -> AutoModerationRule:
         """Waits for a ``AUTO_MODERATION_RULE_UPDATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["AUTO_MODERATION_RULE_DELETE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["AUTO_MODERATION_RULE_DELETE"], *, check: Callable[[AutoModerationRule], bool] | None = None, timeout: float | None = None) -> AutoModerationRule:
         """Waits for a ``AUTO_MODERATION_RULE_DELETE`` event."""
     @overload
-    async def wait_for(self, event: Literal["AUTO_MODERATION_ACTION_EXECUTION"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["AUTO_MODERATION_ACTION_EXECUTION"], *, check: Callable[[AutoModerationActionExecution], bool] | None = None, timeout: float | None = None) -> AutoModerationActionExecution:
         """Waits for a ``AUTO_MODERATION_ACTION_EXECUTION`` event."""
     @overload
     async def wait_for(self, event: Literal["CHANNEL_CREATE"], *, check: Callable[[Channel], bool] | None = None, timeout: float | None = None) -> Channel:
@@ -429,13 +429,13 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["THREAD_MEMBERS_UPDATE"], *, check: Callable[[ThreadMembersUpdate], bool] | None = None, timeout: float | None = None) -> ThreadMembersUpdate:
         """Waits for a ``THREAD_MEMBERS_UPDATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["ENTITLEMENT_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["ENTITLEMENT_CREATE"], *, check: Callable[[Entitlement], bool] | None = None, timeout: float | None = None) -> Entitlement:
         """Waits for a ``ENTITLEMENT_CREATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["ENTITLEMENT_UPDATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["ENTITLEMENT_UPDATE"], *, check: Callable[[Entitlement], bool] | None = None, timeout: float | None = None) -> Entitlement:
         """Waits for a ``ENTITLEMENT_UPDATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["ENTITLEMENT_DELETE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["ENTITLEMENT_DELETE"], *, check: Callable[[Entitlement], bool] | None = None, timeout: float | None = None) -> Entitlement:
         """Waits for a ``ENTITLEMENT_DELETE`` event."""
     @overload
     async def wait_for(self, event: Literal["GUILD_CREATE"], *, check: Callable[[GuildCreate], bool] | None = None, timeout: float | None = None) -> GuildCreate:
@@ -450,7 +450,7 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["GUILD_DELETE"], *, check: Callable[[UnavailableGuild], bool] | None = None, timeout: float | None = None) -> UnavailableGuild:
         """Waits for a ``GUILD_DELETE`` event."""
     @overload
-    async def wait_for(self, event: Literal["GUILD_AUDIT_LOG_ENTRY_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["GUILD_AUDIT_LOG_ENTRY_CREATE"], *, check: Callable[[AuditLogEntry], bool] | None = None, timeout: float | None = None) -> AuditLogEntry:
         """Waits for a ``GUILD_AUDIT_LOG_ENTRY_CREATE`` event."""
     @overload
     async def wait_for(self, event: Literal["GUILD_BAN_ADD"], *, check: Callable[[GuildUser], bool] | None = None, timeout: float | None = None) -> GuildUser:
@@ -489,13 +489,13 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["GUILD_ROLE_DELETE"], *, check: Callable[[GuildRoleDelete], bool] | None = None, timeout: float | None = None) -> GuildRoleDelete:
         """Waits for a ``GUILD_ROLE_DELETE`` event."""
     @overload
-    async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_CREATE"], *, check: Callable[[GuildScheduledEvent], bool] | None = None, timeout: float | None = None) -> GuildScheduledEvent:
         """Waits for a ``GUILD_SCHEDULED_EVENT_CREATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_UPDATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_UPDATE"], *, check: Callable[[GuildScheduledEvent], bool] | None = None, timeout: float | None = None) -> GuildScheduledEvent:
         """Waits for a ``GUILD_SCHEDULED_EVENT_UPDATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_DELETE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_DELETE"], *, check: Callable[[GuildScheduledEvent], bool] | None = None, timeout: float | None = None) -> GuildScheduledEvent:
         """Waits for a ``GUILD_SCHEDULED_EVENT_DELETE`` event."""
     @overload
     async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_USER_ADD"], *, check: Callable[[GuildScheduledEventUser], bool] | None = None, timeout: float | None = None) -> GuildScheduledEventUser:
@@ -504,10 +504,10 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["GUILD_SCHEDULED_EVENT_USER_REMOVE"], *, check: Callable[[GuildScheduledEventUser], bool] | None = None, timeout: float | None = None) -> GuildScheduledEventUser:
         """Waits for a ``GUILD_SCHEDULED_EVENT_USER_REMOVE`` event."""
     @overload
-    async def wait_for(self, event: Literal["GUILD_SOUNDBOARD_SOUND_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["GUILD_SOUNDBOARD_SOUND_CREATE"], *, check: Callable[[SoundboardSound], bool] | None = None, timeout: float | None = None) -> SoundboardSound:
         """Waits for a ``GUILD_SOUNDBOARD_SOUND_CREATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["GUILD_SOUNDBOARD_SOUND_UPDATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["GUILD_SOUNDBOARD_SOUND_UPDATE"], *, check: Callable[[SoundboardSound], bool] | None = None, timeout: float | None = None) -> SoundboardSound:
         """Waits for a ``GUILD_SOUNDBOARD_SOUND_UPDATE`` event."""
     @overload
     async def wait_for(self, event: Literal["GUILD_SOUNDBOARD_SOUND_DELETE"], *, check: Callable[[GuildSoundboardSoundDelete], bool] | None = None, timeout: float | None = None) -> GuildSoundboardSoundDelete:
@@ -519,10 +519,10 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["SOUNDBOARD_SOUNDS"], *, check: Callable[[SoundboardSounds], bool] | None = None, timeout: float | None = None) -> SoundboardSounds:
         """Waits for a ``SOUNDBOARD_SOUNDS`` event."""
     @overload
-    async def wait_for(self, event: Literal["INTEGRATION_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["INTEGRATION_CREATE"], *, check: Callable[[Integration], bool] | None = None, timeout: float | None = None) -> Integration:
         """Waits for a ``INTEGRATION_CREATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["INTEGRATION_UPDATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["INTEGRATION_UPDATE"], *, check: Callable[[Integration], bool] | None = None, timeout: float | None = None) -> Integration:
         """Waits for a ``INTEGRATION_UPDATE`` event."""
     @overload
     async def wait_for(self, event: Literal["INTEGRATION_DELETE"], *, check: Callable[[IntegrationDelete], bool] | None = None, timeout: float | None = None) -> IntegrationDelete:
@@ -582,13 +582,13 @@ class _Listeners(Generic[InteractionT]):  # noqa: UP046
     async def wait_for(self, event: Literal["STAGE_INSTANCE_DELETE"], *, check: Callable[[StageInstance], bool] | None = None, timeout: float | None = None) -> StageInstance:
         """Waits for a ``STAGE_INSTANCE_DELETE`` event."""
     @overload
-    async def wait_for(self, event: Literal["SUBSCRIPTION_CREATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["SUBSCRIPTION_CREATE"], *, check: Callable[[Subscription], bool] | None = None, timeout: float | None = None) -> Subscription:
         """Waits for a ``SUBSCRIPTION_CREATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["SUBSCRIPTION_UPDATE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["SUBSCRIPTION_UPDATE"], *, check: Callable[[Subscription], bool] | None = None, timeout: float | None = None) -> Subscription:
         """Waits for a ``SUBSCRIPTION_UPDATE`` event."""
     @overload
-    async def wait_for(self, event: Literal["SUBSCRIPTION_DELETE"], *, check: Callable[[Any], bool] | None = None, timeout: float | None = None) -> Any:
+    async def wait_for(self, event: Literal["SUBSCRIPTION_DELETE"], *, check: Callable[[Subscription], bool] | None = None, timeout: float | None = None) -> Subscription:
         """Waits for a ``SUBSCRIPTION_DELETE`` event."""
     @overload
     async def wait_for(self, event: Literal["TYPING_START"], *, check: Callable[[TypingStart], bool] | None = None, timeout: float | None = None) -> TypingStart:
