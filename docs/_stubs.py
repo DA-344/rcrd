@@ -7,6 +7,8 @@ be compiled.
 
 import ast
 import sys
+import tomllib
+from importlib import metadata
 from importlib.abc import MetaPathFinder
 from importlib.machinery import ModuleSpec, SourceFileLoader
 from importlib.util import spec_from_file_location
@@ -54,6 +56,18 @@ class _StubFinder(MetaPathFinder):
         )
 
 
+def _use_cargo_version() -> None:
+    """Makes the version available although the package is not installed."""
+    cargo = tomllib.loads((PACKAGE.parent / "Cargo.toml").read_text(encoding="utf-8"))
+    installed = metadata.version
+
+    def version(name: str) -> str:
+        return cargo["package"]["version"] if name == "rcrd" else installed(name)
+
+    metadata.version = version
+
+
 def install() -> None:
+    _use_cargo_version()
     sys.path.insert(0, str(PACKAGE))
     sys.meta_path.insert(0, _StubFinder())

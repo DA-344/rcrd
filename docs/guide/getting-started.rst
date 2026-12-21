@@ -10,7 +10,7 @@ Python 3.12 or higher is required. A virtual environment is recommended.
 
 .. code-block:: sh
 
-    python -m pip install git+https://github.com/DA-344/rcrd
+    python -m pip install rcrd
 
 Creating the bot
 ----------------

@@ -4,8 +4,17 @@ build-backend = "maturin"
 
 [project]
 name = "rcrd"
+description = "A Discord API wrapper for Python, built in Rust."
+readme = "README.rst"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "DA-344" }]
+keywords = ["discord", "discord-api", "bot", "async"]
 requires-python = ">=3.12"
 classifiers = [
+    "Framework :: AsyncIO",
+    "Topic :: Communications :: Chat",
+    "Typing :: Typed",
     "Programming Language :: Rust",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.12",
@@ -17,6 +26,11 @@ classifiers = [
 ]
 dynamic = ["version"]
 dependencies = ["typing_extensions>=4.12"]
+
+[project.urls]
+Repository = "https://github.com/DA-344/rcrd"
+Issues = "https://github.com/DA-344/rcrd/issues"
+Changelog = "https://github.com/DA-344/rcrd/blob/master/CHANGELOG.rst"
 
 [dependency-groups]
 docs = ["furo>=2025.12.19", "sphinx>=9.2", "sphinx-copybutton>=0.5.2"]

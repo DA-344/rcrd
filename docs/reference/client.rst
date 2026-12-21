@@ -28,3 +28,21 @@ Connection
 .. autoclass:: rcrd.GatewayClient
 
 .. autoclass:: rcrd.Http
+
+Version
+-------
+
+.. py:data:: __version__
+   :type: str
+
+   The version of the library, such as ``"0.1.0"``.
+
+.. py:data:: version_info
+
+   The version as a named tuple with the fields ``major``, ``minor``, ``micro``, ``releaselevel``
+   and ``serial``, like :data:`sys.version_info`. Use it to compare versions:
+
+   .. code-block:: python3
+
+       if rcrd.version_info >= (0, 2):
+           ...

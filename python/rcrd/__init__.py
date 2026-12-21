@@ -14,6 +14,7 @@ from ._rcrd import (
     RateLimitExceeded,
     VoiceChannelRef,
 )
+from ._version import __version__, version_info
 from .bundles import Bundle
 from .cache import BaseCache, Cache
 from .channels import (
@@ -127,6 +128,7 @@ __all__ = (
     "UnknownChannel",
     "VoiceChannel",
     "VoiceChannelRef",
+    "__version__",
     "after_invoke",
     "before_invoke",
     "check",
@@ -141,4 +143,5 @@ __all__ = (
     "listen",
     "modal_listener",
     "prefix_command",
+    "version_info",
 )

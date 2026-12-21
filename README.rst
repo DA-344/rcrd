@@ -26,10 +26,13 @@ Installing
 .. code:: sh
 
     # Linux/macOS
-    python3 -m pip install git+https://github.com/DA-344/rcrd
+    python3 -m pip install rcrd
 
     # Windows
-    py -3 -m pip install git+https://github.com/DA-344/rcrd
+    py -3 -m pip install rcrd
+
+To use the development version, install ``git+https://github.com/DA-344/rcrd`` instead. This builds the
+library, which requires `Rust <https://rustup.rs>`_.
 
 
 Quick Example

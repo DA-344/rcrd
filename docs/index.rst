@@ -8,7 +8,7 @@ A library for the Discord API, written in Rust and used from Python 3.12 or high
 .. rst-class:: actions
 
 - :doc:`Get started <guide/getting-started>`
-- `Examples <https://github.com/DA-344/rcrd/tree/main/examples>`_
+- `Examples <https://github.com/DA-344/rcrd/tree/master/examples>`_
 
 .. code-block:: python3
 
@@ -120,3 +120,10 @@ Reference
     reference/rate-limits
     reference/exceptions
     reference/protocols
+
+.. toctree::
+    :caption: Project
+    :maxdepth: 1
+    :hidden:
+
+    changelog
