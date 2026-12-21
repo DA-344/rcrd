@@ -15,7 +15,7 @@ Commands
         interaction: rcrd.Interaction,
         sides: Annotated[int, commands.Option(min_value=2)] = 6,
     ) -> None:
-        """Rolls a die.
+        """Rolls a dice.
 
         Parameters
         -----------

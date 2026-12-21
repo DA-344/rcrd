@@ -28,6 +28,10 @@ suppress_warnings = ["ref.python"]
 
 html_theme = "furo"
 html_title = "rcrd"
+html_static_path = ["_static"]
+html_css_files = ["rcrd.css"]
+pygments_style = "friendly"
+pygments_dark_style = "github-dark"
 
 intersphinx_mapping = {"python": ("https://docs.python.org/3", None)}
 extlinks = {
@@ -42,6 +46,7 @@ autodoc_preserve_defaults = True
 maximum_signature_line_length = 88
 python_use_unqualified_type_names = True
 add_module_names = False
+toc_object_entries_show_parents = "hide"
 
 napoleon_google_docstring = False
 napoleon_numpy_docstring = True

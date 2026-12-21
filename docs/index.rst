@@ -1,7 +1,14 @@
 rcrd
 ====
 
+.. rst-class:: lead
+
 A library for the Discord API, written in Rust and used from Python 3.12 or higher.
+
+.. rst-class:: actions
+
+- :doc:`Get started <guide/getting-started>`
+- `Examples <https://github.com/DA-344/rcrd/tree/main/examples>`_
 
 .. code-block:: python3
 
@@ -16,12 +23,64 @@ A library for the Discord API, written in Rust and used from Python 3.12 or high
 
     client.run("token")
 
-Start with :doc:`guide/getting-started`. Complete bots are in the
-`examples <https://github.com/DA-344/rcrd/tree/main/examples>`_ directory.
+Guide
+-----
+
+.. rst-class:: cards
+
+- :doc:`guide/commands`
+
+  Slash commands, their options and context menus.
+- :doc:`guide/prefix-commands`
+
+  Commands that are used by sending a message.
+- :doc:`guide/components`
+
+  Listeners for the components of a message.
+- :doc:`guide/modals`
+
+  Forms, and what the user submitted.
+- :doc:`guide/errors`
+
+  Handle the exceptions of commands and hooks.
+- :doc:`guide/hooks`
+
+  Decide who can use a command, and run code around it.
+- :doc:`guide/bundles`
+
+  Keep related commands and listeners in a class.
+- :doc:`guide/modules`
+
+  Split a bot into files that can be loaded.
+- :doc:`guide/cache`
+
+  The objects the client stores.
+- :doc:`guide/rate-limits`
+
+  How requests wait for the limits of Discord.
+
+Reference
+---------
+
+.. rst-class:: cards
+
+- :doc:`reference/client`
+
+  The client, bundles and the connection.
+- :doc:`reference/commands`
+
+  Commands, groups, the tree and contexts.
+- :doc:`reference/events`
+
+  Every event and the type of its data.
+- :doc:`reference/interactions`
+
+  Interactions and their responses.
 
 .. toctree::
     :caption: Guide
     :maxdepth: 1
+    :hidden:
 
     guide/getting-started
     guide/commands
@@ -38,6 +97,7 @@ Start with :doc:`guide/getting-started`. Complete bots are in the
 .. toctree::
     :caption: Reference
     :maxdepth: 1
+    :hidden:
 
     reference/client
     reference/events
