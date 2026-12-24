@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from .._typing import Bindable, CoroutineFunction, check_callback, maybe_await
-from .errors import CheckFailed
+from .errors import CheckFailed, UsageError
 
 if TYPE_CHECKING:
     from .._rcrd import Interaction
@@ -54,6 +54,10 @@ def check(func: HookCallback) -> Hook:
     The function or coroutine function receives the :class:`Context`. The command is only called
     if it returns a true value, otherwise :exc:`CheckFailed` is raised. It can raise
     :exc:`UsageError` to describe the reason.
+
+    Checks are also called before values are suggested for an option, each time the user types. No
+    values are suggested if they do not pass. A check that counts how often a command is used can
+    look at the ``kind`` of :attr:`Context.interaction`.
 
     The check applies to every command of a client if it is added with :meth:`Client.add`, and to
     every command of a :class:`Bundle` if it is defined inside one.
@@ -196,22 +200,37 @@ class HookHolder:
         return func
 
 
+def _command_hooks(command: CommandNode, tree: CommandTree | None) -> list[Hook]:
+    return [
+        *(tree._hooks if tree is not None else ()),
+        *(command.bundle._hooks if command.bundle is not None else ()),
+        *(hook for node in reversed(command.parents) for hook in node._hooks),
+        *command._hooks,
+    ]
+
+
+async def _run_checks(hooks: list[Hook], context: Context) -> None:
+    for hook in hooks:
+        if hook.kind == "check" and not await maybe_await(hook.callback(context)):
+            raise CheckFailed("You cannot use this command.")
+
+
+async def passes_checks(context: Context, tree: CommandTree | None) -> bool:
+    try:
+        await _run_checks(_command_hooks(context.command, tree), context)
+    except UsageError:
+        return False
+    return True
+
+
 async def run_command(
     context: Context,
     tree: CommandTree | None,
     arguments: Callable[[], Mapping[str, Any] | Awaitable[Mapping[str, Any]]],
     call: Callable[[Mapping[str, Any]], Awaitable[Any]],
 ) -> None:
-    command = context.command
-    hooks = [
-        *(tree._hooks if tree is not None else ()),
-        *(command.bundle._hooks if command.bundle is not None else ()),
-        *(hook for node in reversed(command.parents) for hook in node._hooks),
-        *command._hooks,
-    ]
-    for hook in hooks:
-        if hook.kind == "check" and not await maybe_await(hook.callback(context)):
-            raise CheckFailed("You cannot use this command.")
+    hooks = _command_hooks(context.command, tree)
+    await _run_checks(hooks, context)
     context.arguments = await maybe_await(arguments())
     try:
         for hook in hooks:

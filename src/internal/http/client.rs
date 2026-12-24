@@ -37,11 +37,19 @@ impl std::ops::Deref for Http {
     }
 }
 
+static DETACHED: OnceLock<Http> = OnceLock::new();
+
+enum Token {
+    Missing,
+    Invalid,
+    Valid(HeaderValue),
+}
+
 /// The state shared by every clone of an HTTP client.
 #[doc(hidden)]
 pub struct HttpInner {
     client: reqwest::Client,
-    token: Option<HeaderValue>,
+    token: Token,
     base_url: String,
     rate_limiter: Arc<dyn RateLimiter>,
     max_retries: u32,
@@ -75,7 +83,7 @@ impl Http {
         /// Per-request timeout.
         #[builder(default = Duration::from_secs(30))]
         timeout: Duration,
-        /// How many times a request is retried after a 429 or a 5xx.
+        /// How many times a request is sent again after it fails. See [`Request::retry`].
         #[builder(default = 3)]
         max_retries: u32,
         /// The ID of the application. It is fetched when needed if it is not set.
@@ -91,7 +99,7 @@ impl Http {
         }
         let inner = Arc::new(HttpInner {
             client: reqwest::Client::new(),
-            token: token.as_deref().map(normalize_token),
+            token: token.as_deref().map_or(Token::Missing, normalize_token),
             base_url: base_url
                 .unwrap_or_else(|| format!("https://discord.com/api/v{api_version}"))
                 .trim_end_matches('/')
@@ -120,7 +128,28 @@ impl Http {
 
     /// Whether the client has a token.
     pub fn has_token(&self) -> bool {
-        self.token.is_some()
+        !matches!(self.token, Token::Missing)
+    }
+
+    /// Checks that the token can be sent. It does not check whether Discord accepts it.
+    pub fn check_token(&self) -> Result<()> {
+        match self.token {
+            Token::Invalid => Err(Error::InvalidToken),
+            _ => Ok(()),
+        }
+    }
+
+    /// A client that is never stored in the objects it is attached to. It is used to fill in the
+    /// IDs that Discord leaves out in objects that were not fetched with a client.
+    #[cfg(feature = "python")]
+    pub(crate) fn detached() -> &'static Self {
+        DETACHED.get_or_init(Self::without_token)
+    }
+
+    pub(crate) fn attached(&self) -> Option<Self> {
+        let detached = DETACHED.get();
+        let is_detached = detached.is_some_and(|http| Arc::ptr_eq(&self.0, &http.0));
+        (!is_detached).then(|| self.clone())
     }
 
     /// Returns the rate limiter.
@@ -239,10 +268,44 @@ impl Http {
         Ok(value)
     }
 
+    // Discord answers with the status 202 until the messages have been indexed.
+    pub(crate) async fn search<T: DeserializeOwned + Attach>(&self, request: Request) -> Result<T> {
+        #[derive(serde::Deserialize)]
+        struct NotReady {
+            code: u64,
+            message: String,
+            retry_after: f64,
+        }
+
+        let mut attempt = 0;
+        loop {
+            let body = self.request_bytes(request.clone()).await?;
+            let Ok(error) = serde_json::from_slice::<NotReady>(&body) else {
+                let mut value: T = serde_json::from_slice(&body)?;
+                value.attach(self);
+                return Ok(value);
+            };
+            if attempt >= self.max_retries {
+                return Err(Error::Api(ApiError {
+                    status: StatusCode::ACCEPTED.as_u16(),
+                    code: error.code,
+                    message: error.message,
+                    errors: None,
+                }));
+            }
+            attempt += 1;
+            let wait = seconds(error.retry_after).unwrap_or_default();
+            tokio::time::sleep(wait.max(backoff(attempt))).await;
+        }
+    }
+
     /// Makes a request and returns the raw body of the response.
     pub async fn request_bytes(&self, request: Request) -> Result<Vec<u8>> {
-        if request.authenticated && self.token.is_none() {
-            return Err(Error::MissingToken);
+        if request.authenticated {
+            if !self.has_token() {
+                return Err(Error::MissingToken);
+            }
+            self.check_token()?;
         }
 
         let mut info = self.rate_limit_request(&request);
@@ -260,8 +323,10 @@ impl Http {
             let response = self.build(&request)?.send().await;
             let response = match response {
                 Ok(response) => response,
+                // Discord cannot have received the request if the connection failed.
                 Err(err)
-                    if (err.is_timeout() || err.is_connect()) && attempt < self.max_retries =>
+                    if (err.is_connect() || (request.retry && err.is_request()))
+                        && attempt < self.max_retries =>
                 {
                     drop(pending);
                     attempt += 1;
@@ -297,7 +362,7 @@ impl Http {
             }
             pending.answered(&limits).await;
 
-            if status.is_server_error() && attempt < self.max_retries {
+            if status.is_server_error() && request.retry && attempt < self.max_retries {
                 attempt += 1;
                 tokio::time::sleep(backoff(attempt)).await;
                 continue;
@@ -379,7 +444,7 @@ impl Http {
         let mut headers = HeaderMap::new();
         headers.insert(USER_AGENT, user_agent());
         if request.authenticated
-            && let Some(token) = &self.token
+            && let Token::Valid(token) = &self.token
         {
             headers.insert(AUTHORIZATION, token.clone());
         }
@@ -389,6 +454,9 @@ impl Http {
             headers.insert("X-Audit-Log-Reason", value);
         }
         builder = builder.headers(headers);
+        for (name, value) in &request.headers {
+            builder = builder.header(*name, value);
+        }
 
         if !request.query.is_empty() {
             builder = builder.query(&request.query);
@@ -457,16 +525,20 @@ struct RateLimitBody {
     global: bool,
 }
 
-fn normalize_token(token: &str) -> HeaderValue {
+fn normalize_token(token: &str) -> Token {
     let token = token.trim();
     let value = if token.starts_with("Bot ") || token.starts_with("Bearer ") {
         token.to_owned()
     } else {
         format!("Bot {token}")
     };
-    let mut header = HeaderValue::from_str(&value).unwrap_or_else(|_| HeaderValue::from_static(""));
-    header.set_sensitive(true);
-    header
+    match HeaderValue::from_str(&value) {
+        Ok(mut header) => {
+            header.set_sensitive(true);
+            Token::Valid(header)
+        }
+        Err(_) => Token::Invalid,
+    }
 }
 
 fn user_agent() -> HeaderValue {
@@ -487,12 +559,74 @@ mod tests {
 
     #[test]
     fn token_prefix() {
-        assert_eq!(normalize_token("abc").to_str().unwrap(), "Bot abc");
-        assert_eq!(
-            normalize_token("Bearer xyz").to_str().unwrap(),
-            "Bearer xyz"
-        );
-        assert!(normalize_token("abc").is_sensitive());
+        for (token, expected) in [("abc", "Bot abc"), (" Bearer xyz\n", "Bearer xyz")] {
+            let Token::Valid(header) = normalize_token(token) else {
+                panic!("{token:?} is valid");
+            };
+            assert_eq!(header.to_str().unwrap(), expected);
+            assert!(header.is_sensitive());
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_tokens_are_reported_without_showing_them() {
+        let http = Http::builder().token("secret\ntoken".into()).build();
+        assert!(http.has_token());
+        let error = http.get_current_user().await.unwrap_err();
+        assert!(matches!(error, Error::InvalidToken));
+        assert!(!format!("{error} {error:?} {http:?}").contains("secret"));
+    }
+
+    // Answers each connection with the next response, or closes it if there is none.
+    async fn send(request: Request, responses: &[Option<&str>]) -> (Result<Vec<u8>>, Vec<String>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let http = Http::builder()
+            .token("test".into())
+            .base_url(format!("http://{}", listener.local_addr().unwrap()))
+            .build();
+        let mut received = Vec::new();
+        let server = async {
+            for response in responses {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0; 8192];
+                let size = stream.read(&mut buffer).await.unwrap();
+                received.push(String::from_utf8_lossy(&buffer[..size]).into_owned());
+                if let Some(response) = response {
+                    stream.write_all(response.as_bytes()).await.unwrap();
+                }
+            }
+            std::future::pending::<()>().await;
+        };
+        let result = tokio::select! {
+            result = http.request_bytes(request) => result,
+            () = server => unreachable!(),
+        };
+        (result, received)
+    }
+
+    const OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
+    const UNAVAILABLE: &str =
+        "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const LIMITED: &str = "HTTP/1.1 429 Too Many Requests\r\nretry-after: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+
+    #[tokio::test]
+    async fn requests_that_create_something_are_only_sent_again_if_it_is_safe() {
+        for failure in [Some(UNAVAILABLE), None] {
+            let (result, received) = send(Request::get("/a"), &[failure, Some(OK)]).await;
+            assert_eq!((result.unwrap(), received.len()), (b"{}".to_vec(), 2));
+
+            let (result, received) = send(Request::post("/a"), &[failure]).await;
+            assert_eq!((result.is_err(), received.len()), (true, 1));
+
+            let request = Request::post("/a").retry(true);
+            let (result, received) = send(request, &[failure, Some(OK)]).await;
+            assert_eq!((result.is_ok(), received.len()), (true, 2));
+        }
+        // Discord did not do anything if the request was rate limited.
+        let (result, received) = send(Request::post("/a"), &[Some(LIMITED), Some(OK)]).await;
+        assert_eq!((result.is_ok(), received.len()), (true, 2));
     }
 
     #[tokio::test]

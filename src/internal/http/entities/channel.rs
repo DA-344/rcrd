@@ -6,16 +6,37 @@ use serde_json::Value;
 use super::message::new_message;
 use crate::internal::error::{Error, Result};
 use crate::internal::http::{
-    CreateChannelInvite, CreateWebhook, FileUpload, GetChannelMessages, ModifyChannel,
-    OverwriteRequest, StartForumThread, StartThread,
+    CreateChannelInvite, CreateStageInstance, CreateWebhook, FileUpload, GetChannelMessages,
+    ModifyChannel, OverwriteRequest, SearchThreads, StartForumThread, StartThread,
 };
 use crate::internal::models::{
-    AllowedMentions, Channel, ChannelData, ChannelFlags, ChannelPins, ChannelType, Embed, Invite,
-    InviteTargetType, Message, MessageFlags, MessageReference, OverwriteType, Permissions,
-    Snowflake, ThreadMember, VideoQualityMode, Webhook,
+    AllowedMentions, Channel, ChannelData, ChannelFlags, ChannelPins, ChannelType, DefaultReaction,
+    Embed, ForumLayoutType, ForumTag, ForumTagSetting, Invite, InviteTargetType, Message,
+    MessageFlags, MessageReference, OverwriteType, Permissions, Snowflake, SortOrderType,
+    StageInstance, StagePrivacyLevel, ThreadList, ThreadMember, ThreadSearch, VideoQualityMode,
+    Webhook,
 };
 
 impl ChannelData {
+    /// Adds a user to the group direct message with their access token.
+    pub async fn add_recipient(
+        &self,
+        user_id: Snowflake,
+        access_token: &str,
+        nick: Option<&str>,
+    ) -> Result<()> {
+        self.http()?
+            .add_group_dm_recipient(self.id, user_id, access_token, nick)
+            .await
+    }
+
+    /// Removes a user from the group direct message.
+    pub async fn remove_recipient(&self, user_id: Snowflake) -> Result<()> {
+        self.http()?
+            .remove_group_dm_recipient(self.id, user_id)
+            .await
+    }
+
     /// Creates a post in the forum or media channel.
     pub async fn create_post(&self, params: &StartForumThread) -> Result<Channel> {
         if !matches!(self.kind, ChannelType::GuildForum | ChannelType::GuildMedia) {
@@ -50,6 +71,64 @@ impl ChannelData {
     /// Fetches the active invites of the channel.
     pub async fn invites(&self) -> Result<Vec<Invite>> {
         self.http()?.get_channel_invites(self.id).await
+    }
+
+    /// Fetches the permissions of a role in the channel, including the channel's overwrites.
+    pub async fn role_permissions(&self, role_id: Snowflake) -> Result<Permissions> {
+        self.http()?
+            .get_channel_role_permissions(self.id, role_id)
+            .await
+    }
+
+    /// Fetches a member of the thread.
+    pub async fn fetch_thread_member(&self, user_id: Snowflake) -> Result<ThreadMember> {
+        self.http()?.get_thread_member(self.id, user_id, true).await
+    }
+
+    /// Fetches the archived public threads of the channel, starting with the last archived one.
+    /// ``before`` is the ISO 8601 timestamp the threads must have been archived before.
+    pub async fn public_archived_threads(
+        &self,
+        before: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<ThreadList> {
+        self.http()?
+            .list_public_archived_threads(self.id, before, limit)
+            .await
+    }
+
+    /// Fetches the archived private threads of the channel, starting with the last archived one.
+    /// ``before`` is the ISO 8601 timestamp the threads must have been archived before.
+    pub async fn private_archived_threads(
+        &self,
+        before: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<ThreadList> {
+        self.http()?
+            .list_private_archived_threads(self.id, before, limit)
+            .await
+    }
+
+    /// Fetches the archived private threads of the channel that the client has joined, with the
+    /// highest IDs first.
+    pub async fn joined_private_archived_threads(
+        &self,
+        before: Option<Snowflake>,
+        limit: Option<u32>,
+    ) -> Result<ThreadList> {
+        self.http()?
+            .list_joined_private_archived_threads(self.id, before, limit)
+            .await
+    }
+
+    /// Searches the threads of the channel.
+    pub async fn search_threads(&self, params: &SearchThreads) -> Result<ThreadSearch> {
+        self.http()?.search_threads(self.id, params).await
+    }
+
+    /// Fetches the stage of the stage channel.
+    pub async fn stage_instance(&self) -> Result<StageInstance> {
+        self.http()?.get_stage_instance(self.id).await
     }
 
     /// Fetches the permissions of a member in the channel, including the channel's overwrites.
@@ -166,16 +245,16 @@ impl ChannelData {
     pub async fn edit(
         &self,
         #[builder(into)] name: Option<String>,
-        #[builder(into)] topic: Option<String>,
-        position: Option<i64>,
-        nsfw: Option<bool>,
-        rate_limit_per_user: Option<u32>,
-        bitrate: Option<u32>,
-        user_limit: Option<u32>,
-        parent_id: Option<Snowflake>,
-        #[builder(into)] rtc_region: Option<String>,
-        video_quality_mode: Option<VideoQualityMode>,
-        permission_overwrites: Option<Vec<OverwriteRequest>>,
+        #[builder(into)] topic: Option<Option<String>>,
+        position: Option<Option<i64>>,
+        nsfw: Option<Option<bool>>,
+        rate_limit_per_user: Option<Option<u32>>,
+        bitrate: Option<Option<u32>>,
+        user_limit: Option<Option<u32>>,
+        parent_id: Option<Option<Snowflake>>,
+        #[builder(into)] rtc_region: Option<Option<String>>,
+        video_quality_mode: Option<Option<VideoQualityMode>>,
+        permission_overwrites: Option<Option<Vec<OverwriteRequest>>>,
         flags: Option<ChannelFlags>,
         /// The type of the channel.
         kind: Option<ChannelType>,
@@ -184,31 +263,67 @@ impl ChannelData {
         invitable: Option<bool>,
         auto_archive_duration: Option<u32>,
         applied_tags: Option<Vec<Snowflake>>,
+        available_tags: Option<Vec<ForumTag>>,
+        default_reaction_emoji: Option<Option<DefaultReaction>>,
+        default_sort_order: Option<Option<SortOrderType>>,
+        default_forum_layout: Option<ForumLayoutType>,
+        default_tag_setting: Option<ForumTagSetting>,
+        default_thread_rate_limit_per_user: Option<u32>,
+        default_auto_archive_duration: Option<Option<u32>>,
         #[builder(into)] reason: Option<String>,
     ) -> Result<Channel> {
         let params = ModifyChannel {
             name,
             kind,
-            position: position.map(Some),
-            topic: topic.map(Some),
-            nsfw: nsfw.map(Some),
-            rate_limit_per_user: rate_limit_per_user.map(Some),
-            bitrate: bitrate.map(Some),
-            user_limit: user_limit.map(Some),
-            permission_overwrites: permission_overwrites.map(Some),
-            parent_id: parent_id.map(Some),
-            rtc_region: rtc_region.map(Some),
-            video_quality_mode: video_quality_mode.map(Some),
+            position,
+            topic,
+            nsfw,
+            rate_limit_per_user,
+            bitrate,
+            user_limit,
+            permission_overwrites,
+            parent_id,
+            rtc_region,
+            video_quality_mode,
             flags,
             archived,
             locked,
             invitable,
             auto_archive_duration,
             applied_tags,
+            available_tags,
+            default_reaction_emoji,
+            default_sort_order,
+            default_forum_layout,
+            default_tag_setting,
+            default_thread_rate_limit_per_user,
+            default_auto_archive_duration,
             reason,
             ..Default::default()
         };
         self.http()?.modify_channel(self.id, &params).await
+    }
+
+    /// Starts a stage in the stage channel.
+    #[builder(derive(IntoFuture(Box)))]
+    pub async fn create_stage_instance(
+        &self,
+        #[builder(start_fn, into)] topic: String,
+        privacy_level: Option<StagePrivacyLevel>,
+        /// Whether to notify everyone in the guild.
+        send_start_notification: Option<bool>,
+        guild_scheduled_event_id: Option<Snowflake>,
+        #[builder(into)] reason: Option<String>,
+    ) -> Result<StageInstance> {
+        let params = CreateStageInstance {
+            channel_id: self.id,
+            topic,
+            privacy_level,
+            send_start_notification,
+            guild_scheduled_event_id,
+            reason,
+        };
+        self.http()?.create_stage_instance(&params).await
     }
 
     /// Deletes the channel, or closes it if it is a direct message.
@@ -279,6 +394,10 @@ impl ChannelData {
         target_type: Option<InviteTargetType>,
         target_user_id: Option<Snowflake>,
         target_application_id: Option<Snowflake>,
+        /// The IDs of the users who can accept the invite.
+        target_user_ids: Option<Vec<Snowflake>>,
+        /// The IDs of the roles given to users who accept the invite.
+        role_ids: Option<Vec<Snowflake>>,
         #[builder(into)] reason: Option<String>,
     ) -> Result<Invite> {
         let params = CreateChannelInvite {
@@ -289,8 +408,9 @@ impl ChannelData {
             target_type,
             target_user_id,
             target_application_id,
+            target_user_ids,
+            role_ids,
             reason,
-            ..Default::default()
         };
         self.http()?.create_channel_invite(self.id, &params).await
     }

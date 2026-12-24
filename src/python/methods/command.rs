@@ -8,7 +8,7 @@ use crate::internal::models::{
     ApplicationCommand, ApplicationCommandOption, CommandTarget, CommandValue, Interaction,
     Permissions, Snowflake,
 };
-use crate::python::convert::{Json, ToPy, awaitable, json};
+use crate::python::convert::{Json, Maybe, ToPy, awaitable, json};
 use crate::python::stubs::stubs;
 
 impl ToPy for CommandValue {
@@ -87,18 +87,19 @@ impl ApplicationCommand {
     /// Edits the command.
     ///
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
-    /// description: :class:`str` | :data:`None`
+    /// description: :class:`str`
     ///     The new description.
-    /// options: Sequence[:class:`ApplicationCommandOption` | Mapping[:class:`str`, Any]] | :data:`None`
+    /// options: Sequence[:class:`ApplicationCommandOption` | Mapping[:class:`str`, Any]]
     ///     The new options. This replaces every existing option.
     /// default_member_permissions: :class:`Permissions` | :class:`int` | :data:`None`
     ///     The permissions a member needs to use the command.
-    /// nsfw: :class:`bool` | :data:`None`
+    /// nsfw: :class:`bool`
     ///     Whether the command can only be used in age-restricted channels.
     ///
     /// Raises
@@ -110,23 +111,23 @@ impl ApplicationCommand {
     /// --------
     /// :class:`ApplicationCommand`
     ///     The updated command.
-    #[pyo3(name = "edit", signature = (*, name = None, description = None, options = None, default_member_permissions = None, nsfw = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), description = Maybe(None), options = Maybe(None), default_member_permissions = Maybe(None), nsfw = Maybe(None)))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        description: Option<String>,
-        options: Option<Json<Vec<ApplicationCommandOption>>>,
-        default_member_permissions: Option<Permissions>,
-        nsfw: Option<bool>,
+        name: Maybe<String>,
+        description: Maybe<String>,
+        options: Maybe<Json<Vec<ApplicationCommandOption>>>,
+        default_member_permissions: Maybe<Option<Permissions>>,
+        nsfw: Maybe<bool>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let command = self.clone();
         let params = EditApplicationCommand {
-            name,
-            description,
-            options: json(options),
-            default_member_permissions: default_member_permissions.map(Some),
-            nsfw,
+            name: name.0,
+            description: description.0,
+            options: json(options.0),
+            default_member_permissions: default_member_permissions.0,
+            nsfw: nsfw.0,
             ..Default::default()
         };
         awaitable(py, async move { command.edit(&params).await })
@@ -193,11 +194,11 @@ stubs! {
     async def edit(
         self,
         *,
-        name: str | None = None,
-        description: str | None = None,
-        options: Sequence[ApplicationCommandOption | Mapping[str, Any]] | None = None,
-        default_member_permissions: Permissions | int | None = None,
-        nsfw: bool | None = None,
+        name: str | Unset = UNSET,
+        description: str | Unset = UNSET,
+        options: Sequence[ApplicationCommandOption | Mapping[str, Any]] | Unset = UNSET,
+        default_member_permissions: Permissions | int | None | Unset = UNSET,
+        nsfw: bool | Unset = UNSET,
     ) -> ApplicationCommand: ...
     async def delete(self) -> None: ...
     async def fetch_permissions(self, guild_id: SnowflakeLike) -> GuildApplicationCommandPermissions: ...

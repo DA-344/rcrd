@@ -186,9 +186,8 @@ macro_rules! model_hook {
                 http: ::core::option::Option<$crate::python::http::PyHttp>,
             ) -> ::pyo3::PyResult<Self> {
                 let mut value: Self = $crate::python::convert::from_py(data)?;
-                if let Some(http) = http {
-                    $crate::internal::models::Attach::attach(&mut value, &http.0);
-                }
+                let http = http.as_ref().map_or($crate::internal::http::Http::detached(), |http| &http.0);
+                $crate::internal::models::Attach::attach(&mut value, http);
                 Ok(value)
             }
         }

@@ -5,6 +5,8 @@ Enums and flags
 
 .. autoclass:: rcrd.ActivityFlags
 
+.. autoclass:: rcrd.ActivityLocationKind
+
 .. autoclass:: rcrd.ActivityType
 
 .. autoclass:: rcrd.AllowedMentionType
@@ -59,11 +61,19 @@ Enums and flags
 
 .. autoclass:: rcrd.EntryPointCommandHandlerType
 
+.. autoclass:: rcrd.EventWebhooksStatus
+
 .. autoclass:: rcrd.ExplicitContentFilterLevel
 
 .. autoclass:: rcrd.ForumLayoutType
 
+.. autoclass:: rcrd.ForumTagSetting
+
 .. autoclass:: rcrd.GuildInviteFlags
+
+.. autoclass:: rcrd.GuildJoinRequestFieldType
+
+.. autoclass:: rcrd.GuildJoinRequestStatus
 
 .. autoclass:: rcrd.GuildMemberFlags
 
@@ -72,6 +82,8 @@ Enums and flags
 .. autoclass:: rcrd.GuildScheduledEventPrivacyLevel
 
 .. autoclass:: rcrd.GuildScheduledEventStatus
+
+.. autoclass:: rcrd.GuildWidgetStyle
 
 .. autoclass:: rcrd.IntegrationExpireBehavior
 
@@ -86,6 +98,8 @@ Enums and flags
 .. autoclass:: rcrd.InteractionType
 
 .. autoclass:: rcrd.InviteTargetType
+
+.. autoclass:: rcrd.InviteTargetUsersJobStatus
 
 .. autoclass:: rcrd.InviteType
 
@@ -103,7 +117,13 @@ Enums and flags
 
 .. autoclass:: rcrd.MfaLevel
 
+.. autoclass:: rcrd.NewMemberActionType
+
 .. autoclass:: rcrd.NsfwLevel
+
+.. autoclass:: rcrd.OnboardingMode
+
+.. autoclass:: rcrd.OnboardingPromptType
 
 .. autoclass:: rcrd.OpCode
 
@@ -122,6 +142,8 @@ Enums and flags
 .. autoclass:: rcrd.RecurrenceMonth
 
 .. autoclass:: rcrd.RecurrenceWeekday
+
+.. autoclass:: rcrd.RoleConnectionMetadataType
 
 .. autoclass:: rcrd.RoleFlags
 
@@ -150,6 +172,8 @@ Enums and flags
 .. autoclass:: rcrd.SubscriptionStatus
 
 .. autoclass:: rcrd.SystemChannelFlags
+
+.. autoclass:: rcrd.TeamMembershipState
 
 .. autoclass:: rcrd.TextInputStyle
 

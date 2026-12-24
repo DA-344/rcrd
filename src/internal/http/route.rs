@@ -88,20 +88,27 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     /// The body of the request.
     pub body: Body,
+    /// Headers that are not set by the client itself.
+    pub headers: Vec<(&'static str, String)>,
     /// The reason that shows up on the audit log.
     pub reason: Option<String>,
     /// Whether the request is sent with the client's token.
     pub authenticated: bool,
+    /// Whether the request can be sent again if Discord might have received it, which is the case
+    /// after a timeout or a server error. Every method except POST is retried by default.
+    pub retry: bool,
 }
 
 impl Request {
     /// Creates a request to the given path.
     pub fn new(method: Method, path: impl Into<String>) -> Self {
         Self {
+            retry: method != Method::POST,
             method,
             path: path.into(),
             query: Vec::new(),
             body: Body::Empty,
+            headers: Vec::new(),
             reason: None,
             authenticated: true,
         }
@@ -171,9 +178,22 @@ impl Request {
         Ok(self)
     }
 
+    /// Adds a header, whose name must be in lowercase.
+    pub fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.headers.push((name, value.into()));
+        self
+    }
+
     /// Sets the reason that shows up on the audit log.
     pub fn reason(mut self, reason: Option<impl Into<String>>) -> Self {
         self.reason = reason.map(Into::into);
+        self
+    }
+
+    /// Sets whether the request can be sent again if Discord might have received it. Requests that
+    /// create something should not be, as it could be created twice.
+    pub fn retry(mut self, retry: bool) -> Self {
+        self.retry = retry;
         self
     }
 
@@ -221,6 +241,10 @@ pub(crate) fn bucket_key(method: &Method, path: &str) -> (String, String) {
             route.push_str("{id}");
         } else if previous == "reactions" {
             route.push_str("{emoji}");
+        } else if matches!(previous, "invites" | "templates") {
+            route.push_str("{code}");
+        } else if previous == "activity-instances" {
+            route.push_str("{instance}");
         } else {
             route.push_str(segment);
         }
@@ -272,5 +296,9 @@ mod tests {
             )
         );
         assert_eq!(bucket_key(&Method::GET, "/users/@me").1, "");
+        assert_eq!(
+            bucket_key(&Method::GET, "/invites/abc").0,
+            "GET /invites/{code}"
+        );
     }
 }

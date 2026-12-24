@@ -20,6 +20,8 @@ Messages
 
 .. autoclass:: rcrd.MessagePollVote
 
+.. autoclass:: rcrd.MessageSearch
+
 .. autoclass:: rcrd.ChannelMention
 
 .. autoclass:: rcrd.RoleSubscriptionData
@@ -71,6 +73,8 @@ Emojis, stickers and reactions
 .. autoclass:: rcrd.Sticker
 
 .. autoclass:: rcrd.StickerItem
+
+.. autoclass:: rcrd.StickerPack
 
 Webhooks
 --------

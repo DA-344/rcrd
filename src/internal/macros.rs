@@ -360,7 +360,7 @@ macro_rules! api_model {
             }
         }
 
-        $crate::internal::macros::attachable!(@impl $name [self, http => { self.http = Some(http.clone()); }] $($field)*);
+        $crate::internal::macros::attachable!(@impl $name [self, http => { self.http = http.attached(); }] $($field)*);
     };
 }
 

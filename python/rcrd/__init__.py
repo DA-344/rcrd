@@ -7,10 +7,13 @@ from . import commands
 from ._rcrd import *  # noqa: F403
 from ._rcrd import (
     ClientException,
+    ConnectionFailed,
     DiscordException,
+    Forbidden,
     GatewayException,
     GuildRef,
     HTTPException,
+    NotFound,
     RateLimitExceeded,
     VoiceChannelRef,
 )
@@ -75,6 +78,7 @@ from .protocols import (
     SnowflakeLike,
 )
 from .ratelimits import BaseRateLimiter, RateLimiter
+from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
 
 __all__ = (
     "AnnouncementChannel",
@@ -85,17 +89,20 @@ __all__ = (
     "Cache",
     "CategoryChannel",
     "Channel",
+    "ChannelPosition",
     "Client",
     "ClientException",
     "Component",
     "ComponentContainer",
     "ComponentLike",
     "Connectable",
+    "ConnectionFailed",
     "Context",
     "DMChannel",
     "DirectoryChannel",
     "DiscordException",
     "EventListener",
+    "Forbidden",
     "ForumChannel",
     "GatewayException",
     "Group",
@@ -104,6 +111,7 @@ __all__ = (
     "GuildRef",
     "HTTPException",
     "Hashable",
+    "InteractionGuild",
     "InteractiveComponent",
     "MediaChannel",
     "Mentionable",
@@ -113,6 +121,7 @@ __all__ = (
     "Messageable",
     "ModalComponent",
     "ModalComponentLike",
+    "NotFound",
     "Postable",
     "PrivateChannel",
     "PrivateThread",
@@ -120,6 +129,7 @@ __all__ = (
     "RateLimitExceeded",
     "RateLimiter",
     "Refreshable",
+    "RolePosition",
     "Snowflake",
     "SnowflakeLike",
     "StageChannel",

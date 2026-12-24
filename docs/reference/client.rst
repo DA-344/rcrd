@@ -29,6 +29,16 @@ Connection
 
 .. autoclass:: rcrd.Http
 
+Missing values
+--------------
+
+.. py:data:: UNSET
+   :type: Unset
+
+   The default of parameters that are not changed if they are left out. See :ref:`changing-values`.
+
+.. autoclass:: rcrd.Unset
+
 Version
 -------
 

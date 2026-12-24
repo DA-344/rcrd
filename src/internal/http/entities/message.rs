@@ -39,6 +39,26 @@ pub(super) fn new_message(
 }
 
 impl Message {
+    /// Fetches the users who voted for an answer of the message's poll. Up to 100 can be fetched at
+    /// once.
+    pub async fn poll_voters(
+        &self,
+        answer_id: u64,
+        after: Option<Snowflake>,
+        limit: Option<u8>,
+    ) -> Result<Vec<User>> {
+        self.http()?
+            .get_answer_voters(self.channel_id, self.id, answer_id, after, limit)
+            .await
+    }
+
+    /// Ends the message's poll. The message must have been sent by the client.
+    pub async fn end_poll(&self) -> Result<Message> {
+        self.http()?.end_poll(self.channel_id, self.id).await
+    }
+}
+
+impl Message {
     /// Fetches the channel the message was sent in.
     pub async fn fetch_channel(&self) -> Result<Channel> {
         self.http()?.get_channel(self.channel_id).await
@@ -146,7 +166,7 @@ impl Message {
     #[builder(derive(IntoFuture(Box)))]
     pub async fn edit(
         &self,
-        #[builder(into)] content: Option<String>,
+        #[builder(into)] content: Option<Option<String>>,
         embeds: Option<Vec<Embed>>,
         components: Option<Vec<crate::internal::models::Component>>,
         /// The attachments to keep on the message. Every attachment is kept if this is not set.
@@ -156,7 +176,7 @@ impl Message {
         allowed_mentions: Option<AllowedMentions>,
     ) -> Result<Message> {
         let params = EditMessage {
-            content: content.map(Some),
+            content,
             embeds,
             components,
             attachments,

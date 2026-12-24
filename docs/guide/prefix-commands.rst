@@ -65,6 +65,18 @@ A command can only have one of them, because nothing is left for a second one. F
 the text, so ``*files: rcrd.Attachment, text: str`` is possible. ``*args`` is not available in duets,
 because slash commands do not support it.
 
+Groups
+------
+
+Groups can have aliases too. They only work with a prefix, for every command in the group:
+
+.. code-block:: python3
+
+    config = client.create_group("config", "Changes the settings.", aliases=["cfg"])
+
+    @config.duet()
+    async def language(ctx: rcrd.Context, name: str) -> None: ...  # !cfg language English
+
 Settings
 --------
 

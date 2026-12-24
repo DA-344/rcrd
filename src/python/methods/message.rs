@@ -6,7 +6,7 @@ use super::EmojiArg;
 use crate::internal::models::{
     AllowedMentions, AttachmentRequest, Embed, Message, MessageFlags, ReactionType, Snowflake,
 };
-use crate::python::convert::{Json, awaitable, json};
+use crate::python::convert::{Json, Maybe, awaitable, cleared, json, json_null};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
@@ -81,6 +81,7 @@ impl Message {
     ///
     /// Edits the message.
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
@@ -90,11 +91,11 @@ impl Message {
     ///     The new embeds.
     /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
     ///     The new components.
-    /// attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]] | :data:`None`
+    /// attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]]
     ///     The attachments to keep on the message.
     /// files: Sequence[:class:`File`] | :data:`None`
     ///     The files to add to the message.
-    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    /// flags: :class:`MessageFlags` | :class:`int`
     ///     The new flags.
     /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
     ///     The mentions that are allowed to notify users.
@@ -108,16 +109,16 @@ impl Message {
     /// --------
     /// :class:`Message`
     ///     The edited message.
-    #[pyo3(name = "edit", signature = (*, content = None, embeds = None, components = None, attachments = None, files = None, flags = None, allowed_mentions = None))]
+    #[pyo3(name = "edit", signature = (*, content = Maybe(None), embeds = Maybe(None), components = Maybe(None), attachments = Maybe(None), files = None, flags = Maybe(None), allowed_mentions = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        content: Option<String>,
-        embeds: Option<Json<Vec<Embed>>>,
-        components: Option<Vec<crate::internal::models::Component>>,
-        attachments: Option<Json<Vec<AttachmentRequest>>>,
+        content: Maybe<Option<String>>,
+        embeds: Maybe<Option<Json<Vec<Embed>>>>,
+        components: Maybe<Option<Vec<crate::internal::models::Component>>>,
+        attachments: Maybe<Json<Vec<AttachmentRequest>>>,
         files: Option<Vec<PyFile>>,
-        flags: Option<MessageFlags>,
+        flags: Maybe<MessageFlags>,
         allowed_mentions: Option<Json<AllowedMentions>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let message = self.clone();
@@ -125,12 +126,12 @@ impl Message {
         awaitable(py, async move {
             message
                 .edit()
-                .maybe_content(content)
-                .maybe_embeds(json(embeds))
-                .maybe_components(components)
-                .maybe_attachments(json(attachments))
+                .maybe_content(content.0)
+                .maybe_embeds(cleared(json_null(embeds)))
+                .maybe_components(cleared(components.0))
+                .maybe_attachments(json(attachments.0))
                 .files(files)
-                .maybe_flags(flags)
+                .maybe_flags(flags.0)
                 .maybe_allowed_mentions(json(allowed_mentions))
                 .await
         })
@@ -461,6 +462,66 @@ impl Message {
     }
 }
 
+#[pymethods]
+impl Message {
+    /// |coro|
+    ///
+    /// Fetches the users who voted for an answer of the message's poll.
+    ///
+    /// Parameters
+    /// -----------
+    /// answer_id: :class:`int`
+    ///     The ID of the answer.
+    /// after: :class:`SnowflakeLike` | :data:`None`
+    ///     Fetch users whose ID comes after this one.
+    /// limit: :class:`int` | :data:`None`
+    ///     The number of users to fetch, up to 100.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the users failed.
+    ///
+    /// Returns
+    /// --------
+    /// list[:class:`User`]
+    ///     The users who voted for the answer.
+    #[pyo3(name = "fetch_poll_voters", signature = (answer_id, *, after = None, limit = None))]
+    fn py_fetch_poll_voters<'py>(
+        &self,
+        py: Python<'py>,
+        answer_id: u64,
+        after: Option<Snowflake>,
+        limit: Option<u8>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let message = self.clone();
+
+        awaitable(py, async move {
+            message.poll_voters(answer_id, after, limit).await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Ends the message's poll immediately. The message must have been sent by the client.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Ending the poll failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message`
+    ///     The message with the poll.
+    #[pyo3(name = "end_poll")]
+    fn py_end_poll<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let message = self.clone();
+
+        awaitable(py, async move { message.end_poll().await })
+    }
+}
+
 stubs! {
     "Message" => r#"
     async def reply(
@@ -479,12 +540,12 @@ stubs! {
     async def edit(
         self,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
-        attachments: Sequence[Attachment | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
+        attachments: Sequence[Attachment | Mapping[str, Any]] | Unset = UNSET,
         files: Sequence[File] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
     ) -> Message: ...
     async def delete(self, *, reason: str | None = None) -> None: ...
@@ -500,5 +561,7 @@ stubs! {
     async def create_thread(self, name: str, *, auto_archive_duration: int | None = None, rate_limit_per_user: int | None = None, reason: str | None = None) -> Thread: ...
     async def fetch_channel(self) -> Channel: ...
     async def refresh(self) -> Message: ...
+    async def fetch_poll_voters(self, answer_id: int, *, after: SnowflakeLike | None = None, limit: int | None = None) -> list[User]: ...
+    async def end_poll(self) -> Message: ...
 "#
 }

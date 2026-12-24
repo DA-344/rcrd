@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 use crate::internal::models::{Permissions, Role, RoleColors};
-use crate::python::convert::{Json, awaitable, json};
+use crate::python::convert::{Json, Maybe, awaitable, json};
 use crate::python::stubs::stubs;
 
 #[pymethods]
@@ -18,18 +18,19 @@ impl Role {
     ///
     /// Edits the role.
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
-    /// permissions: :class:`Permissions` | :class:`int` | :data:`None`
+    /// permissions: :class:`Permissions` | :class:`int`
     ///     The new permissions.
-    /// colors: :class:`RoleColors` | Mapping[:class:`str`, Any] | :data:`None`
+    /// colors: :class:`RoleColors` | Mapping[:class:`str`, Any]
     ///     The new colours.
-    /// hoist: :class:`bool` | :data:`None`
+    /// hoist: :class:`bool`
     ///     Whether the role is displayed separately in the member list.
-    /// mentionable: :class:`bool` | :data:`None`
+    /// mentionable: :class:`bool`
     ///     Whether the role can be mentioned by anyone.
     /// icon: :class:`str` | :data:`None`
     ///     The new icon, as a data URI.
@@ -47,29 +48,29 @@ impl Role {
     /// --------
     /// :class:`Role`
     ///     The edited role.
-    #[pyo3(name = "edit", signature = (*, name = None, permissions = None, colors = None, hoist = None, mentionable = None, icon = None, unicode_emoji = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), permissions = Maybe(None), colors = Maybe(None), hoist = Maybe(None), mentionable = Maybe(None), icon = Maybe(None), unicode_emoji = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        permissions: Option<Permissions>,
-        colors: Option<Json<RoleColors>>,
-        hoist: Option<bool>,
-        mentionable: Option<bool>,
-        icon: Option<String>,
-        unicode_emoji: Option<String>,
+        name: Maybe<String>,
+        permissions: Maybe<Permissions>,
+        colors: Maybe<Json<RoleColors>>,
+        hoist: Maybe<bool>,
+        mentionable: Maybe<bool>,
+        icon: Maybe<Option<String>>,
+        unicode_emoji: Maybe<Option<String>>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let role = self.clone();
         awaitable(py, async move {
             role.edit()
-                .maybe_name(name)
-                .maybe_permissions(permissions)
-                .maybe_colors(json(colors))
-                .maybe_hoist(hoist)
-                .maybe_mentionable(mentionable)
-                .maybe_icon(icon)
-                .maybe_unicode_emoji(unicode_emoji)
+                .maybe_name(name.0)
+                .maybe_permissions(permissions.0)
+                .maybe_colors(json(colors.0))
+                .maybe_hoist(hoist.0)
+                .maybe_mentionable(mentionable.0)
+                .maybe_icon(icon.0)
+                .maybe_unicode_emoji(unicode_emoji.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -139,13 +140,13 @@ stubs! {
     async def edit(
         self,
         *,
-        name: str | None = None,
-        permissions: Permissions | int | None = None,
-        colors: RoleColors | Mapping[str, Any] | None = None,
-        hoist: bool | None = None,
-        mentionable: bool | None = None,
-        icon: str | None = None,
-        unicode_emoji: str | None = None,
+        name: str | Unset = UNSET,
+        permissions: Permissions | int | Unset = UNSET,
+        colors: RoleColors | Mapping[str, Any] | Unset = UNSET,
+        hoist: bool | Unset = UNSET,
+        mentionable: bool | Unset = UNSET,
+        icon: str | None | Unset = UNSET,
+        unicode_emoji: str | None | Unset = UNSET,
         reason: str | None = None,
     ) -> Role: ...
     async def move_to(self, position: int, *, reason: str | None = None) -> list[Role]: ...

@@ -29,6 +29,8 @@ mod emoji;
 mod guild;
 mod integration;
 mod interaction;
+mod invite;
+mod join_request;
 mod member;
 mod message;
 mod monetization;
@@ -38,6 +40,8 @@ mod role;
 mod scheduled_event;
 mod soundboard;
 mod stage;
+mod sticker;
+mod template;
 mod user;
 mod webhook;
 

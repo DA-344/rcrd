@@ -103,22 +103,22 @@ impl Member {
     #[builder(derive(IntoFuture(Box)))]
     pub async fn edit(
         &self,
-        #[builder(into)] nick: Option<String>,
+        #[builder(into)] nick: Option<Option<String>>,
         /// The IDs of the member's new roles.
         roles: Option<Vec<Snowflake>>,
         mute: Option<bool>,
         deaf: Option<bool>,
         /// The ID of the voice channel to move the member to.
-        channel_id: Option<Snowflake>,
+        channel_id: Option<Option<Snowflake>>,
         flags: Option<GuildMemberFlags>,
         #[builder(into)] reason: Option<String>,
     ) -> Result<Member> {
         self.modify(ModifyGuildMember {
-            nick: nick.map(Some),
+            nick,
             roles,
             mute,
             deaf,
-            channel_id: channel_id.map(Some),
+            channel_id,
             flags,
             reason,
             ..Default::default()

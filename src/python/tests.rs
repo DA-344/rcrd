@@ -1,7 +1,7 @@
 //! Tests of the Python bindings.
 
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyType};
 
 use crate::internal::http::Http;
 use crate::internal::models::Message;
@@ -48,6 +48,9 @@ fn models_are_python_classes() {
             .chain([
                 "DiscordException",
                 "HTTPException",
+                "NotFound",
+                "Forbidden",
+                "ConnectionFailed",
                 "RateLimitExceeded",
                 "GatewayException",
                 "ClientException",
@@ -151,6 +154,21 @@ fn errors_map_to_exceptions() {
         let err: PyErr = crate::internal::Error::NoClient.into();
         assert!(err.is_instance(py, &module.getattr("ClientException").unwrap()));
         assert!(err.is_instance(py, &module.getattr("DiscordException").unwrap()));
+        let err: PyErr = crate::internal::Error::InvalidToken.into();
+        assert!(err.is_instance_of::<pyo3::exceptions::PyValueError>(py));
+        for name in [
+            "NotFound",
+            "Forbidden",
+            "ConnectionFailed",
+            "RateLimitExceeded",
+        ] {
+            let class = module.getattr(name).unwrap();
+            let base = module.getattr("HTTPException").unwrap();
+            assert!(class.cast::<PyType>().unwrap().is_subclass(&base).unwrap());
+            for field in ["status", "code", "message", "errors"] {
+                assert!(class.hasattr(field).unwrap(), "{name}.{field}");
+            }
+        }
     });
 }
 

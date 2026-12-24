@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 use crate::internal::models::{Guild, Snowflake, SoundboardSound};
-use crate::python::convert::{Bytes, awaitable};
+use crate::python::convert::{Bytes, Maybe, awaitable};
 use crate::python::stubs::stubs;
 
 #[pymethods]
@@ -186,10 +186,11 @@ impl SoundboardSound {
     /// Edits the sound.
     ///
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
     /// volume: :class:`float` | :data:`None`
     ///     The volume of the sound, from 0 to 1.
@@ -209,24 +210,24 @@ impl SoundboardSound {
     /// --------
     /// :class:`SoundboardSound`
     ///     The edited sound.
-    #[pyo3(name = "edit", signature = (*, name = None, volume = None, emoji_id = None, emoji_name = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), volume = Maybe(None), emoji_id = Maybe(None), emoji_name = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        volume: Option<f64>,
-        emoji_id: Option<Snowflake>,
-        emoji_name: Option<String>,
+        name: Maybe<String>,
+        volume: Maybe<Option<f64>>,
+        emoji_id: Maybe<Option<Snowflake>>,
+        emoji_name: Maybe<Option<String>>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let object = self.clone();
         awaitable(py, async move {
             object
                 .edit()
-                .maybe_name(name)
-                .maybe_volume(volume)
-                .maybe_emoji_id(emoji_id)
-                .maybe_emoji_name(emoji_name)
+                .maybe_name(name.0)
+                .maybe_volume(volume.0)
+                .maybe_emoji_id(emoji_id.0)
+                .maybe_emoji_name(emoji_name.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -273,7 +274,7 @@ stubs! {
     async def refresh(self) -> SoundboardSound: ...
     async def read(self) -> bytes: ...
     async def play(self, channel_id: SnowflakeLike) -> None: ...
-    async def edit(self, *, name: str | None = None, volume: float | None = None, emoji_id: SnowflakeLike | None = None, emoji_name: str | None = None, reason: str | None = None) -> SoundboardSound: ...
+    async def edit(self, *, name: str | Unset = UNSET, volume: float | None | Unset = UNSET, emoji_id: SnowflakeLike | None | Unset = UNSET, emoji_name: str | None | Unset = UNSET, reason: str | None = None) -> SoundboardSound: ...
     async def delete(self, *, reason: str | None = None) -> None: ...
 "#,
 }

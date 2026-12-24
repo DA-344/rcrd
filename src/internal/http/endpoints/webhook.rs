@@ -17,6 +17,7 @@
 //! ```
 
 use serde::Serialize;
+use serde_json::Value;
 
 use super::is_none;
 use super::message::attachments_for;
@@ -386,5 +387,45 @@ impl Http {
         .query_opt("thread_id", thread_id)
         .unauthenticated();
         self.request(request).await
+    }
+
+    /// Sends a message to a webhook with data in the format of Slack.
+    ///
+    /// `POST /webhooks/{webhook.id}/{webhook.token}/slack`
+    pub async fn execute_slack_webhook(
+        &self,
+        webhook_id: Snowflake,
+        token: &str,
+        data: &Value,
+        thread_id: Option<Snowflake>,
+    ) -> Result<()> {
+        let request = Request::post(format!("/webhooks/{webhook_id}/{token}/slack"))
+            .query("wait", true)
+            .query_opt("thread_id", thread_id)
+            .json(data)?
+            .unauthenticated(); // The response is the text "ok".
+        self.request_bytes(request).await?;
+        Ok(())
+    }
+
+    /// Sends a message to a webhook with an event of GitHub.
+    ///
+    /// `POST /webhooks/{webhook.id}/{webhook.token}/github`
+    pub async fn execute_github_webhook(
+        &self,
+        webhook_id: Snowflake,
+        token: &str,
+        event: &str,
+        data: &Value,
+        thread_id: Option<Snowflake>,
+    ) -> Result<()> {
+        let request = Request::post(format!("/webhooks/{webhook_id}/{token}/github"))
+            .query("wait", true)
+            .query_opt("thread_id", thread_id)
+            .header("x-github-event", event)
+            .json(data)?
+            .unauthenticated();
+        self.request_bytes(request).await?;
+        Ok(())
     }
 }

@@ -18,13 +18,14 @@ from .core import (
     ContextMenu,
     ErrorCallback,
     Group,
+    GroupOptions,
     _created,
     _snowflake,
     command,
     context_menu,
 )
 from .errors import UnknownCommand, UnsyncedCommand
-from .hooks import Hook, HookHolder, handle_error
+from .hooks import Hook, HookHolder, handle_error, passes_checks
 from .prefixed import Duet, PrefixCommand, split_word
 
 if TYPE_CHECKING:
@@ -328,7 +329,10 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
                 if isinstance(item, (PrefixCommand, Duet)):
                     if name in (item.name, *item.aliases):
                         return item, rest, group
-            groups = [c for c in candidates if isinstance(c, Group) and c.name == name]
+            named = [c for c in candidates if isinstance(c, Group)]
+            groups = [c for c in named if c.name == name] or [
+                c for c in named if name in c.aliases
+            ]
             if name:
                 path.append(name)
             if not groups:
@@ -437,7 +441,7 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
         description: str = "...",
         *,
         cls: None = None,
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> Group: ...
     @overload
     def group[G: Group](
@@ -446,7 +450,7 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
         description: str = "...",
         *,
         cls: Callable[..., G],
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> G: ...
     def group(
         self,
@@ -454,7 +458,7 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
         description: str = "...",
         *,
         cls: Callable[..., Group] | None = None,
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> Group:
         """Creates a group and adds it to the tree.
 
@@ -466,8 +470,8 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
             The group's description.
         cls: Callable[..., :class:`Group`] | :data:`None`
             The class of the group. Defaults to :attr:`group_cls`.
-        **options: Unpack[CommandOptions]
-            The other parameters of :class:`BaseCommand`, such as ``guilds``.
+        **options: Unpack[GroupOptions]
+            The other parameters of :class:`BaseCommand`, such as ``guilds``, and ``aliases``.
 
         Returns
         --------
@@ -578,7 +582,7 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
         """|coro|
 
         Calls the command an interaction belongs to, or responds with the values suggested for
-        its option.
+        its option. Nothing is suggested to users who do not pass the checks of the command.
 
         Exceptions are passed to the error handler of the command, of its groups, of its bundle or
         of the tree. They are raised if there is none.
@@ -606,9 +610,9 @@ class CommandTree(HookHolder, Generic[ClientT]):  # noqa: UP046
             if interaction.kind != InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE:
                 await command._invoke(context, self)
             elif isinstance(command, Command):
-                await interaction.autocomplete(
-                    [choice.to_dict() for choice in await command.suggest(interaction)]
-                )
+                allowed = await passes_checks(context, self)
+                choices = await command.suggest(interaction) if allowed else []
+                await interaction.autocomplete([choice.to_dict() for choice in choices])
         except Exception as error:
             target = context if command._uses_context else interaction
             await handle_error(target, error, command, self)

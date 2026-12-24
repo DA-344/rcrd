@@ -5,7 +5,7 @@ use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
 use super::{Member, Message, Permissions, Snowflake, Timestamp, User};
-use crate::internal::macros::{flags, int_enum};
+use crate::internal::macros::{flags, int_enum, string_enum};
 
 /// The fields shared by every type of channel.
 #[apply(child_model)]
@@ -96,6 +96,8 @@ pub struct ChannelData {
     pub default_sort_order: Option<SortOrderType>,
     /// The default layout of posts in the forum channel.
     pub default_forum_layout: Option<ForumLayoutType>,
+    /// Which posts are shown when tags are selected in the forum or media channel.
+    pub default_tag_setting: Option<ForumTagSetting>,
     /// Whether the thread was just created. This is only sent with the thread create event.
     pub newly_created: Option<bool>,
     /// The first message of a thread created in a forum or media channel.
@@ -386,6 +388,16 @@ int_enum! {
     }
 }
 
+string_enum! {
+    /// Which posts of a forum or media channel are shown when tags are selected.
+    pub enum ForumTagSetting {
+        /// The posts have every selected tag.
+        MatchAll = "match_all",
+        /// The posts have at least one of the selected tags.
+        MatchSome = "match_some",
+    }
+}
+
 int_enum! {
     /// The order in which the posts of a forum or media channel are sorted.
     pub enum SortOrderType: u8 {
@@ -529,6 +541,26 @@ pub struct FollowedChannel {
     pub channel_id: Snowflake,
     /// The ID of the webhook created in the target channel.
     pub webhook_id: Snowflake,
+}
+
+/// The threads that match a search.
+#[apply(attachable)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThreadSearch {
+    /// The threads that were found.
+    pub threads: Vec<Channel>,
+    /// The current user's membership of each thread they have joined.
+    #[serde(default)]
+    pub members: Vec<ThreadMember>,
+    /// The first message of each thread.
+    #[serde(default)]
+    pub first_messages: Vec<Message>,
+    /// Whether there are more threads that could be returned.
+    #[serde(default)]
+    pub has_more: bool,
+    /// The number of threads that match the search.
+    #[serde(default)]
+    pub total_results: u64,
 }
 
 /// A list of threads.

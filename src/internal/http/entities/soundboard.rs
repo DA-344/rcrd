@@ -38,16 +38,16 @@ impl SoundboardSound {
     pub async fn edit(
         &self,
         #[builder(into)] name: Option<String>,
-        volume: Option<f64>,
-        emoji_id: Option<Snowflake>,
-        #[builder(into)] emoji_name: Option<String>,
+        volume: Option<Option<f64>>,
+        emoji_id: Option<Option<Snowflake>>,
+        #[builder(into)] emoji_name: Option<Option<String>>,
         #[builder(into)] reason: Option<String>,
     ) -> Result<SoundboardSound> {
         let params = ModifySoundboardSound {
             name,
-            volume: volume.map(Some),
-            emoji_id: emoji_id.map(Some),
-            emoji_name: emoji_name.map(Some),
+            volume,
+            emoji_id,
+            emoji_name,
             reason,
         };
         self.http()?

@@ -8,9 +8,9 @@ use crate::internal::http::{FileUpload, Http, Request};
 use crate::internal::macros::json_map;
 use crate::internal::models::{
     AllowedMentions, AttachmentRequest, Channel, ChannelFlags, ChannelType, DefaultReaction, Embed,
-    FollowedChannel, ForumLayoutType, ForumTag, Invite, InviteTargetType, MessageFlags,
-    OverwriteType, Permissions, PermissionsResponse, Snowflake, SortOrderType, ThreadList,
-    ThreadMember, VideoQualityMode,
+    FollowedChannel, ForumLayoutType, ForumTag, ForumTagSetting, Invite, InviteTargetType,
+    MessageFlags, OverwriteType, Permissions, PermissionsResponse, Snowflake, SortOrderType,
+    ThreadList, ThreadMember, ThreadSearch, VideoQualityMode,
 };
 
 /// The parameters used to edit a channel. Which parameters can be used depends on the type of
@@ -78,6 +78,9 @@ pub struct ModifyChannel {
     /// The default layout of posts.
     #[serde(skip_serializing_if = "is_none")]
     pub default_forum_layout: Option<ForumLayoutType>,
+    /// Which posts are shown when tags are selected.
+    #[serde(skip_serializing_if = "is_none")]
+    pub default_tag_setting: Option<ForumTagSetting>,
     /// Whether the thread is archived.
     #[serde(skip_serializing_if = "is_none")]
     pub archived: Option<bool>,
@@ -96,6 +99,32 @@ pub struct ModifyChannel {
     /// The reason that shows up on the audit log.
     #[serde(skip)]
     pub reason: Option<String>,
+}
+
+/// The parameters used to search the threads of a channel.
+#[derive(Debug, Clone, Default)]
+pub struct SearchThreads {
+    /// The text to search for in the names.
+    pub name: Option<String>,
+    /// The IDs of the tags the threads must have.
+    pub tags: Vec<Snowflake>,
+    /// Whether the threads must have every tag, ``match_all``, or only one, ``match_some``.
+    pub tag_setting: Option<String>,
+    /// Whether the threads are archived.
+    pub archived: Option<bool>,
+    /// Only return threads whose ID comes after this one.
+    pub min_id: Option<Snowflake>,
+    /// Only return threads whose ID comes before this one.
+    pub max_id: Option<Snowflake>,
+    /// What the threads are sorted by: ``relevance``, ``creation_time``, ``last_message_time`` or
+    /// ``archive_time``.
+    pub sort_by: Option<String>,
+    /// The order of the threads, ``asc`` or ``desc``.
+    pub sort_order: Option<String>,
+    /// The number of threads to return, up to 25.
+    pub limit: Option<u8>,
+    /// The number of threads to skip, up to 9975.
+    pub offset: Option<u16>,
 }
 
 /// The parameters used to create an invite.
@@ -350,7 +379,7 @@ impl Http {
     ///
     /// `POST /channels/{channel.id}/typing` (lasts 10 seconds).
     pub async fn trigger_typing_indicator(&self, channel_id: Snowflake) -> Result<()> {
-        self.request(Request::post(format!("/channels/{channel_id}/typing")))
+        self.request(Request::post(format!("/channels/{channel_id}/typing")).retry(true))
             .await
     }
 
@@ -536,6 +565,43 @@ impl Http {
         self.request(request).await
     }
 
+    /// Searches the threads of a channel.
+    ///
+    /// `GET /channels/{channel.id}/threads/search`
+    pub async fn search_threads(
+        &self,
+        channel_id: Snowflake,
+        params: &SearchThreads,
+    ) -> Result<ThreadSearch> {
+        let mut request = Request::get(format!("/channels/{channel_id}/threads/search"))
+            .query_opt("name", params.name.as_deref())
+            .query_opt("tag_setting", params.tag_setting.as_deref())
+            .query_opt("archived", params.archived)
+            .query_opt("min_id", params.min_id)
+            .query_opt("max_id", params.max_id)
+            .query_opt("sort_by", params.sort_by.as_deref())
+            .query_opt("sort_order", params.sort_order.as_deref())
+            .query_opt("limit", params.limit)
+            .query_opt("offset", params.offset);
+        for tag in &params.tags {
+            request = request.query("tag", tag);
+        }
+        self.search(request).await
+    }
+
+    /// Fetches the permissions of a role in a channel, including the channel's overwrites.
+    ///
+    /// `GET /channels/{channel.id}/permissions/role/{role.id}`
+    pub async fn get_channel_role_permissions(
+        &self,
+        channel_id: Snowflake,
+        role_id: Snowflake,
+    ) -> Result<Permissions> {
+        let path = format!("/channels/{channel_id}/permissions/role/{role_id}");
+        let response: PermissionsResponse = self.request(Request::get(path)).await?;
+        Ok(response.permissions)
+    }
+
     /// Fetches the archived private threads of a channel that the client has joined.
     ///
     /// `GET /channels/{channel.id}/users/@me/threads/archived/private`
@@ -551,5 +617,39 @@ impl Http {
         .query_opt("before", before)
         .query_opt("limit", limit);
         self.request(request).await
+    }
+
+    /// Adds a user to a group direct message with their access token, which needs the scope ``gdm.join``.
+    ///
+    /// `PUT /channels/{channel.id}/recipients/{user.id}`
+    pub async fn add_group_dm_recipient(
+        &self,
+        channel_id: Snowflake,
+        user_id: Snowflake,
+        access_token: &str,
+        nick: Option<&str>,
+    ) -> Result<()> {
+        let mut body = json_map!({ "access_token": access_token });
+        if let Some(nick) = nick {
+            body.insert("nick".into(), nick.into());
+        } // The response can be the channel.
+        let request =
+            Request::put(format!("/channels/{channel_id}/recipients/{user_id}")).json(&body)?;
+        self.request_bytes(request).await?;
+        Ok(())
+    }
+
+    /// Removes a user from a group direct message.
+    ///
+    /// `DELETE /channels/{channel.id}/recipients/{user.id}`
+    pub async fn remove_group_dm_recipient(
+        &self,
+        channel_id: Snowflake,
+        user_id: Snowflake,
+    ) -> Result<()> {
+        self.request(Request::delete(format!(
+            "/channels/{channel_id}/recipients/{user_id}"
+        )))
+        .await
     }
 }

@@ -15,7 +15,8 @@ The default :class:`MemoryRateLimiter` prevents three limits:
   401, 403 or 429 in 10 minutes. The client raises :exc:`RateLimitExceeded` shortly before that.
 
 Requests can still be rate limited sometimes, for example if another program uses the same token. They
-are sent again after the time requested by Discord.
+are sent again after the time requested by Discord. :doc:`requests` explains what happens after other
+errors.
 
 Settings
 --------

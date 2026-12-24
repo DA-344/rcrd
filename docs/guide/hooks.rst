@@ -46,5 +46,9 @@ If a check does not return a true value, :exc:`~commands.CheckFailed` is raised 
 called. A check that returns nothing therefore always fails. Checks can raise
 :exc:`~commands.UsageError` to give a reason.
 
+The checks also decide who receives the values suggested by :meth:`~commands.Command.autocomplete`.
+If one of them fails, nothing is suggested, and no error handler is called unless the exception is
+not a :exc:`~commands.UsageError`.
+
 The ``after_invoke`` hooks are also called if the command or a ``before_invoke`` hook raised an
 exception, which is then in :attr:`Context.error`.

@@ -7,6 +7,8 @@ Interactions
 
 .. autoclass:: rcrd.InteractionData
 
+.. autoclass:: rcrd.InteractionGuild
+
 .. autoclass:: rcrd.ResolvedData
 
 .. autoclass:: rcrd.InteractionCallback

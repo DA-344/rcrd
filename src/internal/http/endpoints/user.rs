@@ -99,8 +99,12 @@ impl Http {
     /// `POST /users/@me/channels`: opens (or returns the existing) DM.
     pub async fn create_dm(&self, recipient_id: Snowflake) -> Result<Channel> {
         let body = crate::internal::macros::json_map!({ "recipient_id": recipient_id });
-        self.request(Request::post("/users/@me/channels").json(&body)?)
-            .await
+        self.request(
+            Request::post("/users/@me/channels")
+                .json(&body)?
+                .retry(true),
+        )
+        .await
     }
 
     /// Fetches the accounts connected to the current user.

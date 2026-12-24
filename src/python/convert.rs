@@ -220,7 +220,7 @@ impl<'py> ser::Serializer for PySerializer<'py> {
     type Ok = Bound<'py, PyAny>;
     type Error = SerError;
     type SerializeSeq = Seq<'py>;
-    type SerializeTuple = Seq<'py>;
+    type SerializeTuple = Tuple<'py>;
     type SerializeTupleStruct = Seq<'py>;
     type SerializeTupleVariant = Variant<Seq<'py>>;
     type SerializeMap = Map<'py>;
@@ -327,8 +327,8 @@ impl<'py> ser::Serializer for PySerializer<'py> {
             items: Vec::with_capacity(len.unwrap_or(0)),
         })
     }
-    fn serialize_tuple(self, len: usize) -> Result<Seq<'py>, SerError> {
-        self.serialize_seq(Some(len))
+    fn serialize_tuple(self, len: usize) -> Result<Tuple<'py>, SerError> {
+        self.serialize_seq(Some(len)).map(Tuple)
     }
     fn serialize_tuple_struct(self, _name: &'static str, len: usize) -> Result<Seq<'py>, SerError> {
         self.serialize_seq(Some(len))
@@ -396,14 +396,17 @@ impl<'py> ser::SerializeSeq for Seq<'py> {
     }
 }
 
-impl<'py> ser::SerializeTuple for Seq<'py> {
+/// An array whose size is fixed, such as ``[u32; 2]``.
+pub struct Tuple<'py>(Seq<'py>);
+
+impl<'py> ser::SerializeTuple for Tuple<'py> {
     type Ok = Bound<'py, PyAny>;
     type Error = SerError;
     fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), SerError> {
-        self.push(value)
+        self.0.push(value)
     }
     fn end(self) -> SerResult<'py> {
-        self.finish()
+        Ok(PyTuple::new(self.0.ser.py, self.0.items)?.into_any())
     }
 }
 
@@ -521,6 +524,9 @@ pub fn py_to_json(value: &Bound<'_, PyAny>) -> PyResult<Value> {
     if let Ok(dict) = value.cast::<PyDict>() {
         let mut map = serde_json::Map::new();
         for (key, item) in dict.iter() {
+            if item.is_instance_of::<Unset>() {
+                continue;
+            }
             map.insert(key.str()?.to_str()?.to_owned(), py_to_json(&item)?);
         }
         return Ok(Value::Object(map));
@@ -609,6 +615,55 @@ impl<'a, 'py, T: serde::de::DeserializeOwned> FromPyObject<'a, 'py> for Json<T> 
 
 pub fn json<T>(value: Option<Json<T>>) -> Option<T> {
     value.map(|Json(value)| value)
+}
+
+/// The value of a parameter that is left out, which is ``rcrd.UNSET`` in Python.
+#[pyclass(frozen, module = "rcrd", name = "Unset")]
+pub struct Unset;
+
+#[pymethods]
+impl Unset {
+    fn __repr__(&self) -> &'static str {
+        "UNSET"
+    }
+
+    fn __bool__(&self) -> bool {
+        false
+    }
+
+    // Copies and pickles are the same object.
+    fn __reduce__(&self) -> &'static str {
+        "UNSET"
+    }
+}
+
+/// An argument that is `None` if it was left out. `Maybe<Option<T>>` can also be set to `None` in
+/// Python, which removes a value.
+pub struct Maybe<T>(pub Option<T>);
+
+impl<'a, 'py, T> FromPyObject<'a, 'py> for Maybe<T>
+where
+    T: FromPyObject<'a, 'py>,
+{
+    type Error = PyErr;
+
+    fn extract(obj: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        if obj.is_instance_of::<Unset>() {
+            return Ok(Self(None));
+        }
+        obj.extract()
+            .map(|value| Self(Some(value)))
+            .map_err(Into::into)
+    }
+}
+
+pub fn json_null<T>(value: Maybe<Option<Json<T>>>) -> Option<Option<T>> {
+    value.0.map(json)
+}
+
+/// Replaces `None` with an empty value, for lists that are removed that way.
+pub fn cleared<T: Default>(value: Option<Option<T>>) -> Option<T> {
+    value.map(Option::unwrap_or_default)
 }
 
 pub fn awaitable<'py, T, F>(py: Python<'py>, future: F) -> PyResult<Bound<'py, PyAny>>

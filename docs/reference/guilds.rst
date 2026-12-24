@@ -26,6 +26,46 @@ Guilds
 
 .. autoclass:: rcrd.Invite
 
+.. autoclass:: rcrd.InviteTargetUsersJob
+
+.. autoclass:: rcrd.VanityInvite
+
+.. autoclass:: rcrd.GuildTemplate
+
+.. autoclass:: rcrd.GuildWidget
+
+.. autoclass:: rcrd.GuildWidgetActivity
+
+.. autoclass:: rcrd.GuildWidgetChannel
+
+.. autoclass:: rcrd.GuildWidgetMember
+
+.. autoclass:: rcrd.GuildWidgetSettings
+
+.. autoclass:: rcrd.GuildJoinRequest
+
+.. autoclass:: rcrd.GuildJoinRequestAnswer
+
+.. autoclass:: rcrd.GuildJoinRequests
+
+.. autoclass:: rcrd.NewMemberWelcome
+
+.. autoclass:: rcrd.NewMemberWelcomeMessage
+
+.. autoclass:: rcrd.NewMemberAction
+
+.. autoclass:: rcrd.NewMemberResourceChannel
+
+.. autoclass:: rcrd.WelcomeScreen
+
+.. autoclass:: rcrd.WelcomeScreenChannel
+
+.. autoclass:: rcrd.Onboarding
+
+.. autoclass:: rcrd.OnboardingPrompt
+
+.. autoclass:: rcrd.OnboardingPromptOption
+
 Members and roles
 -----------------
 
@@ -36,6 +76,8 @@ Members and roles
 .. autoclass:: rcrd.RoleColors
 
 .. autoclass:: rcrd.RoleTags
+
+.. autoclass:: rcrd.RolePosition
 
 Soundboard and integrations
 ---------------------------
@@ -72,6 +114,29 @@ Users
 .. autoclass:: rcrd.ApplicationIdentityProfileData
 
 .. autoclass:: rcrd.ApplicationPrimaryProfile
+
+Applications
+------------
+
+.. autoclass:: rcrd.Application
+
+.. autoclass:: rcrd.InstallParams
+
+.. autoclass:: rcrd.ActivityInstance
+
+.. autoclass:: rcrd.ActivityLocation
+
+.. autoclass:: rcrd.AuthorizationInfo
+
+.. autoclass:: rcrd.OpenIdUser
+
+.. autoclass:: rcrd.RoleConnection
+
+.. autoclass:: rcrd.RoleConnectionMetadata
+
+.. autoclass:: rcrd.Team
+
+.. autoclass:: rcrd.TeamMember
 
 Activities
 ----------

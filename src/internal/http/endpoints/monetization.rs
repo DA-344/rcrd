@@ -148,4 +148,23 @@ impl Http {
         )))
         .await
     }
+
+    /// Fetches the entitlements of the user for an application. This needs an access token with the scope ``applications.entitlements``.
+    ///
+    /// `GET /users/@me/applications/{application.id}/entitlements`
+    pub async fn list_current_user_entitlements(
+        &self,
+        application_id: Snowflake,
+        sku_ids: &[Snowflake],
+        exclude_consumed: Option<bool>,
+    ) -> Result<Vec<Entitlement>> {
+        let mut request = Request::get(format!(
+            "/users/@me/applications/{application_id}/entitlements"
+        ))
+        .query_opt("exclude_consumed", exclude_consumed);
+        for id in sku_ids {
+            request = request.query("sku_ids", id);
+        }
+        self.request(request).await
+    }
 }

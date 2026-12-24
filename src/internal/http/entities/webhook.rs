@@ -2,6 +2,8 @@
 
 use bon::bon;
 
+use serde_json::Value;
+
 use crate::internal::error::{Error, Result};
 use crate::internal::http::{EditWebhookMessage, ExecuteWebhook, FileUpload, Http, ModifyWebhook};
 use crate::internal::models::{
@@ -19,6 +21,25 @@ impl Http {
 }
 
 impl Webhook {
+    /// Sends a message with data in the format of Slack.
+    pub async fn send_slack(&self, data: &Value, thread_id: Option<Snowflake>) -> Result<()> {
+        self.http()?
+            .execute_slack_webhook(self.id, self.token()?, data, thread_id)
+            .await
+    }
+
+    /// Sends a message with an event of GitHub, such as ``push``.
+    pub async fn send_github(
+        &self,
+        event: &str,
+        data: &Value,
+        thread_id: Option<Snowflake>,
+    ) -> Result<()> {
+        self.http()?
+            .execute_github_webhook(self.id, self.token()?, event, data, thread_id)
+            .await
+    }
+
     fn token(&self) -> Result<&str> {
         self.token.as_deref().ok_or(Error::MissingField("token"))
     }
@@ -86,14 +107,14 @@ impl Webhook {
         #[builder(into)] name: Option<String>,
         /// The new avatar, as a data URI.
         #[builder(into)]
-        avatar: Option<String>,
+        avatar: Option<Option<String>>,
         channel_id: Option<Snowflake>,
         #[builder(into)] reason: Option<String>,
     ) -> Result<Webhook> {
         let http = self.http()?;
         let params = ModifyWebhook {
             name,
-            avatar: avatar.map(Some),
+            avatar,
             channel_id,
             reason,
         };
@@ -121,7 +142,7 @@ impl Webhook {
     pub async fn edit_message(
         &self,
         #[builder(start_fn)] message_id: Snowflake,
-        #[builder(into)] content: Option<String>,
+        #[builder(into)] content: Option<Option<String>>,
         embeds: Option<Vec<Embed>>,
         components: Option<Vec<crate::internal::models::Component>>,
         attachments: Option<Vec<AttachmentRequest>>,
@@ -131,7 +152,7 @@ impl Webhook {
         thread_id: Option<Snowflake>,
     ) -> Result<Message> {
         let params = EditWebhookMessage {
-            content: content.map(Some),
+            content,
             embeds,
             flags,
             allowed_mentions,

@@ -196,6 +196,12 @@ def _compile(template: str | re.Pattern[str]) -> re.Pattern[str]:
     return re.compile(f"^{regex}$")
 
 
+def _example(template: str | re.Pattern[str]) -> str | None:
+    if isinstance(template, re.Pattern):
+        return None
+    return re.sub(r"\{[A-Za-z_][A-Za-z0-9_]*\}", "0", template)
+
+
 def _converter(annotation: Any) -> Callable[[str], Any]:
     annotation = resolve_alias(annotation)
     if annotation in (inspect.Parameter.empty, str, Any):
@@ -236,6 +242,13 @@ class _Listener(Bindable):
     _error_handler: ListenerErrorCallback | None = field(
         default=None, init=False, repr=False
     )
+    _example: str | None = field(default=None, init=False, repr=False)
+
+    def _is_shadowed_by(self, other: _Listener) -> bool:
+        # Only the first listener that matches a custom ID is called.
+        return self._example is not None and bool(
+            other.pattern.fullmatch(self._example)
+        )
 
     async def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """Calls the callback, so that the decorated function can still be used."""
@@ -371,7 +384,16 @@ class ComponentListener(_Listener):
             raise TypeError(
                 f"{name}: the custom_id groups do not match the callback signature ({error})"
             ) from error
-        return cls(callback, pattern, converters, types, takes_component)
+        listener = cls(callback, pattern, converters, types, takes_component)
+        listener._example = _example(template)
+        return listener
+
+    def _is_shadowed_by(self, other: _Listener) -> bool:
+        return (
+            isinstance(other, ComponentListener)
+            and not self.component_types.isdisjoint(other.component_types)
+            and super()._is_shadowed_by(other)
+        )
 
     @property
     def component_types(self) -> frozenset[ComponentType]:

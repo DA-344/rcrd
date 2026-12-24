@@ -1,6 +1,6 @@
 [package]
 name = "rcrd"
-version = "0.2.0-alpha"
+version = "0.1.1-alpha"
 edition = "2024"
 homepage = "https://github.com/DA-344/rcrd"
 
@@ -14,7 +14,15 @@ default = ["http", "gateway", "voice", "python"]
 http = ["dep:reqwest", "dep:bon", "dep:tokio"]
 gateway = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:flate2"]
 voice = ["gateway", "dep:aes-gcm", "dep:chacha20poly1305", "dep:davey"]
+# One wheel for every version of CPython since 3.12. PyO3 ignores this for PyPy and free-threaded
+# builds, which do not support it.
+abi3 = ["python", "pyo3/abi3-py312"]
 python = ["http", "gateway", "dep:pyo3", "dep:pyo3-async-runtimes", "dep:inventory"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
 
 [dependencies]
 # `multiple-pymethods`: generated and hand-written #[pymethods] blocks coexist.

@@ -178,12 +178,16 @@ pub struct PartialGuild {
 }
 
 /// A guild that is offline or has not been loaded yet.
+///
+/// This is also the data of ``GUILD_DELETE``, which is not only sent when the bot is removed from a
+/// guild. It is sent during outages too, and ``unavailable`` is true in that case.
 #[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnavailableGuild {
     /// The guild's ID.
     pub id: Snowflake,
-    /// Whether the guild is unavailable.
+    /// Whether the guild is unavailable because of an outage. In ``GUILD_DELETE``, this is false if
+    /// the bot was removed from the guild.
     #[serde(default)]
     pub unavailable: bool,
 }

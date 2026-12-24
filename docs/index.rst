@@ -61,6 +61,9 @@ Guide
 - :doc:`guide/rate-limits`
 
   How requests wait for the limits of Discord.
+- :doc:`guide/requests`
+
+  Failed requests, and routes without a method.
 
 Reference
 ---------
@@ -97,6 +100,7 @@ Reference
     guide/cache
     guide/audit-logs
     guide/rate-limits
+    guide/requests
 
 .. toctree::
     :caption: Reference

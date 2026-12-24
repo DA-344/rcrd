@@ -45,6 +45,8 @@ Threads
 
 .. autoclass:: rcrd.ThreadList
 
+.. autoclass:: rcrd.ThreadSearch
+
 .. autoclass:: rcrd.ForumTag
 
 .. autoclass:: rcrd.DefaultReaction
@@ -83,5 +85,7 @@ Other
 .. autoclass:: rcrd.ChannelInfoChannel
 
 .. autoclass:: rcrd.PermissionOverwrite
+
+.. autoclass:: rcrd.ChannelPosition
 
 .. autoclass:: rcrd.PermissionsResponse

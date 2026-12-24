@@ -8,8 +8,9 @@ use crate::internal::http::entities::InGuild;
 use crate::internal::http::{Http, Request};
 use crate::internal::models::{
     GuildScheduledEvent, GuildScheduledEventEntityMetadata, GuildScheduledEventEntityType,
-    GuildScheduledEventPrivacyLevel, GuildScheduledEventRecurrenceRule, GuildScheduledEventStatus,
-    GuildScheduledEventSubscriber, Snowflake, Timestamp,
+    GuildScheduledEventException, GuildScheduledEventPrivacyLevel,
+    GuildScheduledEventRecurrenceRule, GuildScheduledEventStatus, GuildScheduledEventSubscriber,
+    GuildScheduledEventUserCounts, Snowflake, Timestamp,
 };
 
 /// The parameters used to create a scheduled event.
@@ -66,7 +67,7 @@ pub struct ModifyGuildScheduledEvent {
     pub scheduled_start_time: Option<Timestamp>,
     /// When the event ends.
     #[serde(skip_serializing_if = "is_none")]
-    pub scheduled_end_time: Option<Timestamp>,
+    pub scheduled_end_time: Option<Option<Timestamp>>,
     /// The description of the event.
     #[serde(skip_serializing_if = "is_none")]
     pub description: Option<Option<String>>,
@@ -78,7 +79,7 @@ pub struct ModifyGuildScheduledEvent {
     pub status: Option<GuildScheduledEventStatus>,
     /// The cover image, as a data URI.
     #[serde(skip_serializing_if = "is_none")]
-    pub image: Option<String>,
+    pub image: Option<Option<String>>,
     /// How often the event repeats.
     #[serde(skip_serializing_if = "is_none")]
     pub recurrence_rule: Option<Option<GuildScheduledEventRecurrenceRule>>,
@@ -98,6 +99,36 @@ pub struct GetGuildScheduledEventUsers {
     pub before: Option<Snowflake>,
     /// The ID users must come after.
     pub after: Option<Snowflake>,
+}
+
+/// The parameters used to change or cancel one date of a repeating event.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct CreateGuildScheduledEventException {
+    /// When the event would start on this date.
+    pub original_scheduled_start_time: Timestamp,
+    /// The new start.
+    #[serde(skip_serializing_if = "is_none")]
+    pub scheduled_start_time: Option<Timestamp>,
+    /// The new end.
+    #[serde(skip_serializing_if = "is_none")]
+    pub scheduled_end_time: Option<Timestamp>,
+    /// Whether the event does not take place on this date.
+    #[serde(skip_serializing_if = "is_none")]
+    pub is_canceled: Option<bool>,
+}
+
+/// The parameters used to edit an exception of a repeating event.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ModifyGuildScheduledEventException {
+    /// The new start. ``Some(None)`` uses the original one.
+    #[serde(skip_serializing_if = "is_none")]
+    pub scheduled_start_time: Option<Option<Timestamp>>,
+    /// The new end. ``Some(None)`` uses the original one.
+    #[serde(skip_serializing_if = "is_none")]
+    pub scheduled_end_time: Option<Option<Timestamp>>,
+    /// Whether the event does not take place on this date.
+    #[serde(skip_serializing_if = "is_none")]
+    pub is_canceled: Option<bool>,
 }
 
 impl Http {
@@ -190,5 +221,86 @@ impl Http {
         self.request(request)
             .await
             .map(|value| InGuild::in_guild(value, guild_id))
+    }
+
+    /// Changes or cancels one date of a repeating event.
+    ///
+    /// `POST /guilds/{guild.id}/scheduled-events/{guild_scheduled_event.id}/exceptions`
+    pub async fn create_guild_scheduled_event_exception(
+        &self,
+        guild_id: Snowflake,
+        event_id: Snowflake,
+        params: &CreateGuildScheduledEventException,
+    ) -> Result<GuildScheduledEventException> {
+        let path = format!("/guilds/{guild_id}/scheduled-events/{event_id}/exceptions");
+        self.request(Request::post(path).json(params)?).await
+    }
+
+    /// Edits an exception of a repeating event.
+    ///
+    /// `PATCH /guilds/{guild.id}/scheduled-events/{guild_scheduled_event.id}/exceptions/{exception.id}`
+    pub async fn modify_guild_scheduled_event_exception(
+        &self,
+        guild_id: Snowflake,
+        event_id: Snowflake,
+        exception_id: Snowflake,
+        params: &ModifyGuildScheduledEventException,
+    ) -> Result<GuildScheduledEventException> {
+        let path =
+            format!("/guilds/{guild_id}/scheduled-events/{event_id}/exceptions/{exception_id}");
+        self.request(Request::patch(path).json(params)?).await
+    }
+
+    /// Deletes an exception of a repeating event, so that its date is not changed anymore.
+    ///
+    /// `DELETE /guilds/{guild.id}/scheduled-events/{guild_scheduled_event.id}/exceptions/{exception.id}`
+    pub async fn delete_guild_scheduled_event_exception(
+        &self,
+        guild_id: Snowflake,
+        event_id: Snowflake,
+        exception_id: Snowflake,
+    ) -> Result<()> {
+        let path =
+            format!("/guilds/{guild_id}/scheduled-events/{event_id}/exceptions/{exception_id}");
+        self.request(Request::delete(path)).await
+    }
+
+    /// Fetches the users subscribed to an exception of a repeating event, ordered by their ID.
+    ///
+    /// `GET /guilds/{guild.id}/scheduled-events/{guild_scheduled_event.id}/{exception.id}/users`
+    pub async fn get_guild_scheduled_event_exception_users(
+        &self,
+        guild_id: Snowflake,
+        event_id: Snowflake,
+        exception_id: Snowflake,
+        params: &GetGuildScheduledEventUsers,
+    ) -> Result<Vec<GuildScheduledEventSubscriber>> {
+        let request = Request::get(format!(
+            "/guilds/{guild_id}/scheduled-events/{event_id}/{exception_id}/users"
+        ))
+        .query_opt("limit", params.limit)
+        .query_opt("with_member", params.with_member)
+        .query_opt("before", params.before)
+        .query_opt("after", params.after);
+        let users: Option<Vec<GuildScheduledEventSubscriber>> = self.request(request).await?;
+        Ok(users.unwrap_or_default().in_guild(guild_id))
+    }
+
+    /// Counts the users subscribed to a scheduled event, and to some of its exceptions.
+    ///
+    /// `GET /guilds/{guild.id}/scheduled-events/{guild_scheduled_event.id}/users/counts`
+    pub async fn count_guild_scheduled_event_users(
+        &self,
+        guild_id: Snowflake,
+        event_id: Snowflake,
+        exception_ids: &[Snowflake],
+    ) -> Result<GuildScheduledEventUserCounts> {
+        let mut request = Request::get(format!(
+            "/guilds/{guild_id}/scheduled-events/{event_id}/users/counts"
+        ));
+        for id in exception_ids {
+            request = request.query("guild_scheduled_event_exception_ids", id);
+        }
+        self.request(request).await
     }
 }

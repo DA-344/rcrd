@@ -167,7 +167,7 @@ impl Interaction {
     ) -> Result<Option<Message>> {
         let message = InteractionMessage {
             content: (!content.is_empty()).then_some(content),
-            embeds,
+            embeds: (!embeds.is_empty()).then_some(embeds),
             components,
             allowed_mentions,
             flags: with_ephemeral(flags, ephemeral),
@@ -218,7 +218,7 @@ impl Interaction {
     #[builder(derive(IntoFuture(Box)))]
     pub async fn update(
         &self,
-        #[builder(into)] content: Option<String>,
+        #[builder(into)] content: Option<Option<String>>,
         embeds: Option<Vec<Embed>>,
         #[builder(default)] files: Vec<FileUpload>,
         components: Option<Vec<Component>>,
@@ -226,8 +226,9 @@ impl Interaction {
         flags: Option<MessageFlags>,
     ) -> Result<Option<Message>> {
         let message = InteractionMessage {
-            content,
-            embeds: embeds.unwrap_or_default(),
+            // Discord removes the content if it is empty.
+            content: content.map(Option::unwrap_or_default),
+            embeds,
             components,
             allowed_mentions,
             flags,
@@ -266,12 +267,12 @@ impl Interaction {
             .await
     }
 
-    /// Edits the original response to the interaction. This also sends the response of a deferred
-    /// interaction.
+    /// Edits a follow-up message of the interaction.
     #[builder(derive(IntoFuture(Box)))]
-    pub async fn edit_original_response(
+    pub async fn edit_followup(
         &self,
-        #[builder(into)] content: Option<String>,
+        #[builder(start_fn)] message_id: Snowflake,
+        #[builder(into)] content: Option<Option<String>>,
         embeds: Option<Vec<Embed>>,
         #[builder(default)] files: Vec<FileUpload>,
         components: Option<Vec<Component>>,
@@ -279,7 +280,33 @@ impl Interaction {
         flags: Option<MessageFlags>,
     ) -> Result<Message> {
         let params = EditWebhookMessage {
-            content: content.map(Some),
+            content,
+            embeds,
+            flags,
+            allowed_mentions,
+            components,
+            attachments: None,
+            files,
+        };
+        self.http()?
+            .edit_followup_message(self.application_id, &self.token, message_id, &params)
+            .await
+    }
+
+    /// Edits the original response to the interaction. This also sends the response of a deferred
+    /// interaction.
+    #[builder(derive(IntoFuture(Box)))]
+    pub async fn edit_original_response(
+        &self,
+        #[builder(into)] content: Option<Option<String>>,
+        embeds: Option<Vec<Embed>>,
+        #[builder(default)] files: Vec<FileUpload>,
+        components: Option<Vec<Component>>,
+        allowed_mentions: Option<AllowedMentions>,
+        flags: Option<MessageFlags>,
+    ) -> Result<Message> {
+        let params = EditWebhookMessage {
+            content,
             embeds,
             flags,
             allowed_mentions,

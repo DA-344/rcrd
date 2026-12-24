@@ -6,10 +6,12 @@ use serde::Serialize;
 use super::is_none;
 use crate::internal::error::Result;
 use crate::internal::http::{Http, Request};
+use crate::internal::macros::json_map;
 use crate::internal::models::{
-    ApplicationCommand, ApplicationCommandOption, ApplicationCommandType,
-    ApplicationIntegrationType, CommandDefinition, GuildApplicationCommandPermissions,
-    InteractionContextType, Localizations, Permissions, Snowflake,
+    ApplicationCommand, ApplicationCommandOption, ApplicationCommandPermission,
+    ApplicationCommandType, ApplicationIntegrationType, CommandDefinition,
+    GuildApplicationCommandPermissions, InteractionContextType, Localizations, Permissions,
+    Snowflake,
 };
 
 /// The parameters used to edit a command. Fields that are not set are not changed.
@@ -90,7 +92,9 @@ impl Http {
         guild_id: Option<Snowflake>,
     ) -> Result<ApplicationCommand> {
         let path = self.commands_path(guild_id).await?;
-        self.request(Request::post(path).json(command)?).await
+        // A command with the same name is replaced, so sending it twice is safe.
+        self.request(Request::post(path).json(command)?.retry(true))
+            .await
     }
 
     /// Edits a command.
@@ -179,5 +183,23 @@ impl Http {
         let path = self.commands_path(Some(guild_id)).await?;
         self.request(Request::get(format!("{path}/{command_id}/permissions")))
             .await
+    }
+
+    /// Replaces the permissions of a command in a guild. This needs an access token with the scope
+    /// ``applications.commands.permissions.update``.
+    ///
+    /// `PUT /applications/{application.id}/guilds/{guild.id}/commands/{command.id}/permissions`
+    pub async fn edit_application_command_permissions(
+        &self,
+        application_id: Snowflake,
+        guild_id: Snowflake,
+        command_id: Snowflake,
+        permissions: &[ApplicationCommandPermission],
+    ) -> Result<GuildApplicationCommandPermissions> {
+        let path = format!(
+            "/applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions"
+        );
+        let body = json_map!({ "permissions": permissions });
+        self.request(Request::put(path).json(&body)?).await
     }
 }

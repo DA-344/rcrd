@@ -23,8 +23,8 @@ impl Role {
         colors: Option<RoleColors>,
         hoist: Option<bool>,
         mentionable: Option<bool>,
-        #[builder(into)] icon: Option<String>,
-        #[builder(into)] unicode_emoji: Option<String>,
+        #[builder(into)] icon: Option<Option<String>>,
+        #[builder(into)] unicode_emoji: Option<Option<String>>,
         #[builder(into)] reason: Option<String>,
     ) -> Result<Role> {
         let params = RoleParams {
@@ -32,8 +32,8 @@ impl Role {
             permissions,
             colors,
             hoist,
-            icon: icon.map(Some),
-            unicode_emoji: unicode_emoji.map(Some),
+            icon,
+            unicode_emoji,
             mentionable,
             reason,
         };

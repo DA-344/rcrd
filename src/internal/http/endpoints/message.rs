@@ -7,7 +7,7 @@ use crate::internal::error::Result;
 use crate::internal::http::{FileUpload, Http, Request};
 use crate::internal::macros::json_map;
 use crate::internal::models::{
-    AllowedMentions, AttachmentRequest, ChannelPins, Embed, Message, MessageFlags,
+    AllowedMentions, Attach, AttachmentRequest, ChannelPins, Embed, Message, MessageFlags,
     MessageReference, Nonce, ReactionEmoji, ReactionType, SharedClientTheme, Snowflake, User,
 };
 
@@ -161,6 +161,16 @@ pub(crate) fn attachments_for(
         .collect()
 }
 
+fn random_nonce() -> Nonce {
+    use std::hash::BuildHasher;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    let hash = std::hash::RandomState::new().hash_one(count);
+    Nonce::Str(format!("{hash:016x}"))
+}
+
 impl Http {
     /// Fetches the message history of a channel.
     ///
@@ -192,7 +202,8 @@ impl Http {
         .await
     }
 
-    /// Sends a message to a channel.
+    /// Sends a message to a channel. A nonce is added if there is none, so that the message is not
+    /// sent twice if the request has to be sent again.
     ///
     /// `POST /channels/{channel.id}/messages`
     pub async fn create_message(
@@ -202,12 +213,52 @@ impl Http {
     ) -> Result<Message> {
         let mut body = params.clone();
         body.attachments = attachments_for(&params.attachments, &params.files);
+        if body.nonce.is_none() {
+            body.nonce = Some(random_nonce());
+            body.enforce_nonce = Some(true);
+        }
         let data = self.build_component_data(&params.components).await?;
         let request = Request::post(format!("/channels/{channel_id}/messages"))
-            .json_with_files(&body, params.files.clone())?;
+            .json_with_files(&body, params.files.clone())?
+            .retry(body.enforce_nonce == Some(true));
         let message: Message = self.request(request).await?;
         self.store_component_data(data, message.id).await;
         Ok(message)
+    }
+
+    /// Fetches the users who voted for an answer of a poll.
+    ///
+    /// `GET /channels/{channel.id}/polls/{message.id}/answers/{answer_id}`
+    pub async fn get_answer_voters(
+        &self,
+        channel_id: Snowflake,
+        message_id: Snowflake,
+        answer_id: u64,
+        after: Option<Snowflake>,
+        limit: Option<u8>,
+    ) -> Result<Vec<User>> {
+        #[derive(serde::Deserialize)]
+        struct Voters {
+            users: Vec<User>,
+        }
+        impl Attach for Voters {
+            fn attach(&mut self, http: &Http) {
+                self.users.attach(http);
+            }
+        }
+        let path = format!("/channels/{channel_id}/polls/{message_id}/answers/{answer_id}");
+        let request = Request::get(path)
+            .query_opt("after", after)
+            .query_opt("limit", limit);
+        Ok(self.request::<Voters>(request).await?.users)
+    }
+
+    /// Ends a poll of the current user.
+    ///
+    /// `POST /channels/{channel.id}/polls/{message.id}/expire`
+    pub async fn end_poll(&self, channel_id: Snowflake, message_id: Snowflake) -> Result<Message> {
+        let path = format!("/channels/{channel_id}/polls/{message_id}/expire");
+        self.request(Request::post(path)).await
     }
 
     /// Sends a message that only has text to a channel.

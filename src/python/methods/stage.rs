@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 use crate::internal::models::{StageInstance, StagePrivacyLevel};
-use crate::python::convert::awaitable;
+use crate::python::convert::{Maybe, awaitable};
 use crate::python::stubs::stubs;
 
 #[pymethods]
@@ -15,9 +15,9 @@ impl StageInstance {
     ///
     /// Parameters
     /// -----------
-    /// topic: :class:`str` | :data:`None`
+    /// topic: :class:`str`
     ///     The new topic.
-    /// privacy_level: :class:`StagePrivacyLevel` | :class:`int` | :data:`None`
+    /// privacy_level: :class:`StagePrivacyLevel` | :class:`int`
     ///     The new privacy level.
     /// reason: :class:`str` | :data:`None`
     ///     The reason for doing this action. Shows up on the audit log.
@@ -31,20 +31,20 @@ impl StageInstance {
     /// --------
     /// :class:`StageInstance`
     ///     The edited stage.
-    #[pyo3(name = "edit", signature = (*, topic = None, privacy_level = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, topic = Maybe(None), privacy_level = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        topic: Option<String>,
-        privacy_level: Option<StagePrivacyLevel>,
+        topic: Maybe<String>,
+        privacy_level: Maybe<StagePrivacyLevel>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let stage = self.clone();
         awaitable(py, async move {
             stage
                 .edit()
-                .maybe_topic(topic)
-                .maybe_privacy_level(privacy_level)
+                .maybe_topic(topic.0)
+                .maybe_privacy_level(privacy_level.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -76,7 +76,7 @@ impl StageInstance {
 
 stubs! {
     "StageInstance" => r#"
-    async def edit(self, *, topic: str | None = None, privacy_level: StagePrivacyLevel | int | None = None, reason: str | None = None) -> StageInstance: ...
+    async def edit(self, *, topic: str | Unset = UNSET, privacy_level: StagePrivacyLevel | int | Unset = UNSET, reason: str | None = None) -> StageInstance: ...
     async def delete(self, *, reason: str | None = None) -> None: ...
 "#
 }

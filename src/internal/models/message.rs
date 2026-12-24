@@ -961,6 +961,32 @@ pub struct MessagePin {
     pub message: Message,
 }
 
+/// The messages of a guild that match a search.
+#[apply(attachable)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageSearch {
+    /// The messages that were found. Each one is in a list of its own.
+    pub messages: Vec<Vec<Message>>,
+    /// The threads of the messages.
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub threads: Vec<super::Channel>,
+    /// The current user's membership of each thread they have joined.
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub members: Vec<super::ThreadMember>,
+    /// The number of messages that match the search.
+    #[serde(default)]
+    pub total_results: u64,
+    /// Whether Discord is still indexing old messages, so that some can be missing.
+    #[serde(default)]
+    pub doing_deep_historical_index: bool,
+}
+
+pub(super) fn null_as_default<'de, D: serde::Deserializer<'de>, T: Default + Deserialize<'de>>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    Option::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
 /// A list of pinned messages.
 #[apply(attachable)]
 #[derive(Debug, Clone, Serialize, Deserialize)]

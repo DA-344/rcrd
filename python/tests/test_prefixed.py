@@ -408,6 +408,38 @@ class PrefixTests(unittest.IsolatedAsyncioTestCase):
             [error.startswith("UnknownCommand") for _, error in errors], [True, True]
         )
 
+    async def test_group_aliases(self):
+        used = []
+        config = self.client.create_group("config", aliases=["cfg"])
+        roles = config.group("roles", aliases=["r"])
+
+        @roles.duet(name="list")
+        async def show(ctx):
+            used.append(ctx.command.qualified_name)
+
+        self.assertEqual((config.aliases, roles.aliases), (("cfg",), ("r",)))
+        self.assertNotIn("aliases", config.to_dict())
+        for text in "!config roles list", "!cfg r list", "!cfg roles list":
+            await self.send(text)
+        self.assertEqual(used, ["config roles list"] * 3)
+
+        # A name comes before the alias of another group.
+        other = self.client.create_group("cfg")
+
+        @other.duet(name="list")
+        async def show_other(ctx):
+            used.append(ctx.command.qualified_name)
+
+        await self.send("!cfg list")
+        self.assertEqual(used[3:], ["cfg list"])
+
+        class Settings(commands.Group, name="settings", aliases=["set"]):
+            """Settings."""
+
+        self.assertEqual(Settings().aliases, ("set",))
+        with self.assertRaises(TypeError):
+            self.client.create_group("text", aliases="abc")
+
     async def test_duet_restrictions(self):
         granted = rcrd.Permissions(0)
 

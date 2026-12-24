@@ -73,6 +73,8 @@ pub enum Error {
     Io(std::io::Error),
     /// The request requires a token, but the client does not have one.
     MissingToken,
+    /// The token has characters that cannot be sent, such as a line break.
+    InvalidToken,
     /// The operation took too long.
     Timeout(&'static str),
     /// The connection has already been closed.
@@ -114,6 +116,8 @@ impl fmt::Display for Error {
             Self::Voice(msg) => write!(f, "voice error: {msg}"),
             Self::Io(err) => write!(f, "io error: {err}"),
             Self::MissingToken => f.write_str("no token provided"),
+            // The token must never be part of the message.
+            Self::InvalidToken => f.write_str("the token has invalid characters"),
             Self::Timeout(what) => write!(f, "timed out waiting for {what}"),
             Self::Closed => f.write_str("the connection task has stopped"),
             Self::NoClient => {

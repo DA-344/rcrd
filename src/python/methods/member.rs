@@ -7,7 +7,7 @@ use crate::internal::models::{
     AllowedMentions, Asset, AvatarDecorationData, Collectibles, Embed, GuildMemberFlags, Member,
     MessageFlags, Snowflake,
 };
-use crate::python::convert::{Json, ToPy, awaitable, json};
+use crate::python::convert::{Json, Maybe, ToPy, awaitable, json};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
@@ -345,20 +345,21 @@ impl Member {
     ///
     /// Edits the member.
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
     /// nick: :class:`str` | :data:`None`
     ///     The new nickname.
-    /// roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    /// roles: Sequence[:class:`SnowflakeLike`]
     ///     The IDs of the member's new roles.
-    /// mute: :class:`bool` | :data:`None`
+    /// mute: :class:`bool`
     ///     Whether the member is muted in voice channels.
-    /// deaf: :class:`bool` | :data:`None`
+    /// deaf: :class:`bool`
     ///     Whether the member is deafened in voice channels.
     /// channel_id: :class:`SnowflakeLike` | :data:`None`
     ///     The ID of the voice channel to move the member to.
-    /// flags: :class:`GuildMemberFlags` | :class:`int` | :data:`None`
+    /// flags: :class:`GuildMemberFlags` | :class:`int`
     ///     The new flags.
     /// reason: :class:`str` | :data:`None`
     ///     The reason for doing this action. Shows up on the audit log.
@@ -372,28 +373,28 @@ impl Member {
     /// --------
     /// :class:`Member`
     ///     The edited member.
-    #[pyo3(name = "edit", signature = (*, nick = None, roles = None, mute = None, deaf = None, channel_id = None, flags = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, nick = Maybe(None), roles = Maybe(None), mute = Maybe(None), deaf = Maybe(None), channel_id = Maybe(None), flags = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        nick: Option<String>,
-        roles: Option<Vec<Snowflake>>,
-        mute: Option<bool>,
-        deaf: Option<bool>,
-        channel_id: Option<Snowflake>,
-        flags: Option<GuildMemberFlags>,
+        nick: Maybe<Option<String>>,
+        roles: Maybe<Vec<Snowflake>>,
+        mute: Maybe<bool>,
+        deaf: Maybe<bool>,
+        channel_id: Maybe<Option<Snowflake>>,
+        flags: Maybe<GuildMemberFlags>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let member = self.clone();
         awaitable(py, async move {
             member
                 .edit()
-                .maybe_nick(nick)
-                .maybe_roles(roles)
-                .maybe_mute(mute)
-                .maybe_deaf(deaf)
-                .maybe_channel_id(channel_id)
-                .maybe_flags(flags)
+                .maybe_nick(nick.0)
+                .maybe_roles(roles.0)
+                .maybe_mute(mute.0)
+                .maybe_deaf(deaf.0)
+                .maybe_channel_id(channel_id.0)
+                .maybe_flags(flags.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -729,12 +730,12 @@ stubs! {
     async def edit(
         self,
         *,
-        nick: str | None = None,
-        roles: Sequence[SnowflakeLike] | None = None,
-        mute: bool | None = None,
-        deaf: bool | None = None,
-        channel_id: SnowflakeLike | None = None,
-        flags: GuildMemberFlags | int | None = None,
+        nick: str | None | Unset = UNSET,
+        roles: Sequence[SnowflakeLike] | Unset = UNSET,
+        mute: bool | Unset = UNSET,
+        deaf: bool | Unset = UNSET,
+        channel_id: SnowflakeLike | None | Unset = UNSET,
+        flags: GuildMemberFlags | int | Unset = UNSET,
         reason: str | None = None,
     ) -> Member: ...
     async def kick(self, *, reason: str | None = None) -> None: ...

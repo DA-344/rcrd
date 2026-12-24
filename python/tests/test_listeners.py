@@ -320,3 +320,21 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShadowedListenerTests(unittest.TestCase):
+    def test_warning(self):
+        client: rcrd.Client = rcrd.Client(intents=0)
+
+        async def callback(interaction, **values): ...
+
+        with self.assertNoLogs("rcrd", "WARNING"):
+            client.component_listener("ticket:close")(callback)
+            client.component_listener("ticket:{name}")(callback)
+            client.component_listener("other:{name}")(callback)
+            client.modal_listener("ticket:close")(callback)
+        with self.assertLogs("rcrd", "WARNING") as logs:
+            client.component_listener("ticket:open:{number}")(callback)
+            client.component_listener("ticket:{other}")(callback)
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("'ticket:open:0'", logs.output[0])

@@ -57,3 +57,11 @@ The last five are a :exc:`UsageError`, whose message is written for the user. Al
 
     :exc:`UnknownCommand` is also raised for the commands of other bots that have the same prefix.
     No command belongs to it, so :attr:`Context.command` raises :exc:`RuntimeError` in its handler.
+
+Exceptions of requests
+----------------------
+
+.. currentmodule:: rcrd
+
+A request that fails raises an :exc:`HTTPException`, such as :exc:`NotFound`, :exc:`Forbidden` or
+:exc:`ConnectionFailed`. See :doc:`requests`.

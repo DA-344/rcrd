@@ -1,11 +1,12 @@
 //! The Python methods of webhooks.
 
 use pyo3::prelude::*;
+use serde_json::Value;
 
 use crate::internal::models::{
     AllowedMentions, AttachmentRequest, Embed, MessageFlags, Snowflake, Webhook,
 };
-use crate::python::convert::{Json, awaitable, json};
+use crate::python::convert::{Json, Maybe, awaitable, cleared, json, json_null};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
@@ -95,16 +96,18 @@ impl Webhook {
     /// |coro|
     ///
     /// Edits the webhook.
-    /// Only the given parameters are changed. The webhook's token is used if the client does
+    /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
+    /// The webhook's token is used if the client does
     /// not have a token, in which case the channel cannot be changed.
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
     /// avatar: :class:`str` | :data:`None`
     ///     The new avatar, as a data URI.
-    /// channel_id: :class:`SnowflakeLike` | :data:`None`
+    /// channel_id: :class:`SnowflakeLike`
     ///     The ID of the channel to move the webhook to.
     /// reason: :class:`str` | :data:`None`
     ///     The reason for doing this action. Shows up on the audit log.
@@ -118,22 +121,22 @@ impl Webhook {
     /// --------
     /// :class:`Webhook`
     ///     The edited webhook.
-    #[pyo3(name = "edit", signature = (*, name = None, avatar = None, channel_id = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), avatar = Maybe(None), channel_id = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        avatar: Option<String>,
-        channel_id: Option<Snowflake>,
+        name: Maybe<String>,
+        avatar: Maybe<Option<String>>,
+        channel_id: Maybe<Snowflake>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let webhook = self.clone();
         awaitable(py, async move {
             webhook
                 .edit()
-                .maybe_name(name)
-                .maybe_avatar(avatar)
-                .maybe_channel_id(channel_id)
+                .maybe_name(name.0)
+                .maybe_avatar(avatar.0)
+                .maybe_channel_id(channel_id.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -197,6 +200,7 @@ impl Webhook {
     ///
     /// Edits a message sent by the webhook.
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
@@ -208,11 +212,11 @@ impl Webhook {
     ///     The new embeds.
     /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
     ///     The new components.
-    /// attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]] | :data:`None`
+    /// attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]]
     ///     The attachments to keep on the message.
     /// files: Sequence[:class:`File`] | :data:`None`
     ///     The files to add to the message.
-    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    /// flags: :class:`MessageFlags` | :class:`int`
     ///     The new flags.
     /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
     ///     The mentions that are allowed to notify users.
@@ -228,17 +232,17 @@ impl Webhook {
     /// --------
     /// :class:`Message`
     ///     The edited message.
-    #[pyo3(name = "edit_message", signature = (message_id, *, content = None, embeds = None, components = None, attachments = None, files = None, flags = None, allowed_mentions = None, thread_id = None))]
+    #[pyo3(name = "edit_message", signature = (message_id, *, content = Maybe(None), embeds = Maybe(None), components = Maybe(None), attachments = Maybe(None), files = None, flags = Maybe(None), allowed_mentions = None, thread_id = None))]
     fn py_edit_message<'py>(
         &self,
         py: Python<'py>,
         message_id: Snowflake,
-        content: Option<String>,
-        embeds: Option<Json<Vec<Embed>>>,
-        components: Option<Vec<crate::internal::models::Component>>,
-        attachments: Option<Json<Vec<AttachmentRequest>>>,
+        content: Maybe<Option<String>>,
+        embeds: Maybe<Option<Json<Vec<Embed>>>>,
+        components: Maybe<Option<Vec<crate::internal::models::Component>>>,
+        attachments: Maybe<Json<Vec<AttachmentRequest>>>,
         files: Option<Vec<PyFile>>,
-        flags: Option<MessageFlags>,
+        flags: Maybe<MessageFlags>,
         allowed_mentions: Option<Json<AllowedMentions>>,
         thread_id: Option<Snowflake>,
     ) -> PyResult<Bound<'py, PyAny>> {
@@ -247,12 +251,12 @@ impl Webhook {
         awaitable(py, async move {
             webhook
                 .edit_message(message_id)
-                .maybe_content(content)
-                .maybe_embeds(json(embeds))
-                .maybe_components(components)
-                .maybe_attachments(json(attachments))
+                .maybe_content(content.0)
+                .maybe_embeds(cleared(json_null(embeds)))
+                .maybe_components(cleared(components.0))
+                .maybe_attachments(json(attachments.0))
                 .files(files)
-                .maybe_flags(flags)
+                .maybe_flags(flags.0)
                 .maybe_allowed_mentions(json(allowed_mentions))
                 .maybe_thread_id(thread_id)
                 .await
@@ -287,6 +291,72 @@ impl Webhook {
                 .delete_message(message_id)
                 .maybe_thread_id(thread_id)
                 .await
+        })
+    }
+}
+
+#[pymethods]
+impl Webhook {
+    /// |coro|
+    ///
+    /// Sends a message with data in the format of `Slack
+    /// <https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks>`_.
+    ///
+    /// Parameters
+    /// -----------
+    /// data: Mapping[:class:`str`, Any]
+    ///     The data.
+    /// thread_id: :class:`SnowflakeLike` | :data:`None`
+    ///     The ID of the thread to send the message in.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Sending the message failed.
+    #[pyo3(name = "send_slack", signature = (data, *, thread_id = None))]
+    fn py_send_slack<'py>(
+        &self,
+        py: Python<'py>,
+        data: Json<Value>,
+        thread_id: Option<Snowflake>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let webhook = self.clone();
+
+        awaitable(
+            py,
+            async move { webhook.send_slack(&data.0, thread_id).await },
+        )
+    }
+
+    /// |coro|
+    ///
+    /// Sends a message about an event of GitHub, with the data that GitHub sends to webhooks.
+    ///
+    /// Parameters
+    /// -----------
+    /// event: :class:`str`
+    ///     The name of the event, such as ``push``.
+    /// data: Mapping[:class:`str`, Any]
+    ///     The data.
+    /// thread_id: :class:`SnowflakeLike` | :data:`None`
+    ///     The ID of the thread to send the message in.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Sending the message failed.
+    #[pyo3(name = "send_github", signature = (event, data, *, thread_id = None))]
+    fn py_send_github<'py>(
+        &self,
+        py: Python<'py>,
+        event: String,
+        data: Json<Value>,
+        thread_id: Option<Snowflake>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let webhook = self.clone();
+
+        awaitable(py, async move {
+            webhook.send_github(&event, &data.0, thread_id).await
         })
     }
 }
@@ -329,22 +399,24 @@ stubs! {
         applied_tags: Sequence[SnowflakeLike] | None = None,
         wait: Literal[False],
     ) -> None: ...
-    async def edit(self, *, name: str | None = None, avatar: str | None = None, channel_id: SnowflakeLike | None = None, reason: str | None = None) -> Webhook: ...
+    async def edit(self, *, name: str | Unset = UNSET, avatar: str | None | Unset = UNSET, channel_id: SnowflakeLike | Unset = UNSET, reason: str | None = None) -> Webhook: ...
     async def delete(self, *, reason: str | None = None) -> None: ...
     async def fetch_message(self, message_id: SnowflakeLike) -> Message: ...
     async def edit_message(
         self,
         message_id: SnowflakeLike,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
-        attachments: Sequence[Attachment | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
+        attachments: Sequence[Attachment | Mapping[str, Any]] | Unset = UNSET,
         files: Sequence[File] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
         thread_id: SnowflakeLike | None = None,
     ) -> Message: ...
     async def delete_message(self, message_id: SnowflakeLike, *, thread_id: SnowflakeLike | None = None) -> None: ...
+    async def send_slack(self, data: Mapping[str, Any], *, thread_id: SnowflakeLike | None = None) -> None: ...
+    async def send_github(self, event: str, data: Mapping[str, Any], *, thread_id: SnowflakeLike | None = None) -> None: ...
 "#
 }

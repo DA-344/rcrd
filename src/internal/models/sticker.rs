@@ -37,6 +37,27 @@ pub struct Sticker {
     pub sort_value: Option<i64>,
 }
 
+/// A pack of standard stickers.
+#[apply(api_model)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StickerPack {
+    /// The pack's ID.
+    pub id: Snowflake,
+    /// The stickers of the pack.
+    #[serde(default)]
+    pub stickers: Vec<Sticker>,
+    /// The pack's name.
+    pub name: String,
+    /// The ID of the SKU of the pack.
+    pub sku_id: Snowflake,
+    /// The ID of the sticker shown as the icon of the pack.
+    pub cover_sticker_id: Option<Snowflake>,
+    /// The pack's description.
+    pub description: Option<String>,
+    /// The ID of the banner of the pack.
+    pub banner_asset_id: Option<Snowflake>,
+}
+
 /// The minimal information needed to display a sticker.
 #[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]

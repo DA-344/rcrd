@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 use crate::internal::models::{Emoji, Snowflake};
-use crate::python::convert::awaitable;
+use crate::python::convert::{Maybe, awaitable};
 use crate::python::stubs::stubs;
 
 #[pymethods]
@@ -21,9 +21,9 @@ impl Emoji {
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
-    /// roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    /// roles: Sequence[:class:`SnowflakeLike`]
     ///     The IDs of the roles that can use the emoji. An empty list allows everyone to
     ///     use it.
     /// reason: :class:`str` | :data:`None`
@@ -38,20 +38,20 @@ impl Emoji {
     /// --------
     /// :class:`Emoji`
     ///     The edited emoji.
-    #[pyo3(name = "edit", signature = (*, name = None, roles = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), roles = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        roles: Option<Vec<Snowflake>>,
+        name: Maybe<String>,
+        roles: Maybe<Vec<Snowflake>>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let emoji = self.clone();
         awaitable(py, async move {
             emoji
                 .edit()
-                .maybe_name(name)
-                .maybe_roles(roles)
+                .maybe_name(name.0)
+                .maybe_roles(roles.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -85,7 +85,7 @@ stubs! {
     "Emoji" => r#"
     @property
     def mention(self) -> str: ...
-    async def edit(self, *, name: str | None = None, roles: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> Emoji: ...
+    async def edit(self, *, name: str | Unset = UNSET, roles: Sequence[SnowflakeLike] | Unset = UNSET, reason: str | None = None) -> Emoji: ...
     async def delete(self, *, reason: str | None = None) -> None: ...
 "#
 }

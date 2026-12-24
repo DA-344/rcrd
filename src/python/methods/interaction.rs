@@ -7,7 +7,7 @@ use crate::internal::models::{
     MessageFlags, Modal, Snowflake,
 };
 use crate::python::component::cache_data as cache_data_builder;
-use crate::python::convert::{Json, ToPy, awaitable, json};
+use crate::python::convert::{Json, Maybe, ToPy, awaitable, cleared, json, json_null};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::{init_doc, stubs};
 
@@ -252,6 +252,7 @@ impl Interaction {
     /// Responds to the component interaction by editing the message the component is attached
     /// to.
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
@@ -265,7 +266,7 @@ impl Interaction {
     ///     The new components.
     /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
     ///     The mentions that are allowed to notify users.
-    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    /// flags: :class:`MessageFlags` | :class:`int`
     ///     The new flags.
     ///
     /// Raises
@@ -277,28 +278,28 @@ impl Interaction {
     /// --------
     /// :class:`Message` | :data:`None`
     ///     The edited message, if Discord returned it.
-    #[pyo3(name = "update", signature = (*, content = None, embeds = None, files = None, components = None, allowed_mentions = None, flags = None))]
+    #[pyo3(name = "update", signature = (*, content = Maybe(None), embeds = Maybe(None), files = None, components = Maybe(None), allowed_mentions = None, flags = Maybe(None)))]
     fn py_update<'py>(
         &self,
         py: Python<'py>,
-        content: Option<String>,
-        embeds: Option<Json<Vec<Embed>>>,
+        content: Maybe<Option<String>>,
+        embeds: Maybe<Option<Json<Vec<Embed>>>>,
         files: Option<Vec<PyFile>>,
-        components: Option<Vec<Component>>,
+        components: Maybe<Option<Vec<Component>>>,
         allowed_mentions: Option<Json<AllowedMentions>>,
-        flags: Option<MessageFlags>,
+        flags: Maybe<MessageFlags>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let interaction = self.clone();
         let files = self::files(files);
         awaitable(py, async move {
             interaction
                 .update()
-                .maybe_content(content)
-                .maybe_embeds(json(embeds))
+                .maybe_content(content.0)
+                .maybe_embeds(cleared(json_null(embeds)))
                 .files(files)
-                .maybe_components(components)
+                .maybe_components(cleared(components.0))
                 .maybe_allowed_mentions(json(allowed_mentions))
-                .maybe_flags(flags)
+                .maybe_flags(flags.0)
                 .await
         })
     }
@@ -453,6 +454,7 @@ impl Interaction {
     /// Edits the original response to the interaction. This also sends the response of a
     /// deferred interaction.
     /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
     ///
     /// Parameters
     /// -----------
@@ -466,7 +468,7 @@ impl Interaction {
     ///     The new components.
     /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
     ///     The mentions that are allowed to notify users.
-    /// flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+    /// flags: :class:`MessageFlags` | :class:`int`
     ///     The new flags.
     ///
     /// Raises
@@ -478,28 +480,28 @@ impl Interaction {
     /// --------
     /// :class:`Message`
     ///     The edited message.
-    #[pyo3(name = "edit_original_response", signature = (*, content = None, embeds = None, files = None, components = None, allowed_mentions = None, flags = None))]
+    #[pyo3(name = "edit_original_response", signature = (*, content = Maybe(None), embeds = Maybe(None), files = None, components = Maybe(None), allowed_mentions = None, flags = Maybe(None)))]
     fn py_edit_original_response<'py>(
         &self,
         py: Python<'py>,
-        content: Option<String>,
-        embeds: Option<Json<Vec<Embed>>>,
+        content: Maybe<Option<String>>,
+        embeds: Maybe<Option<Json<Vec<Embed>>>>,
         files: Option<Vec<PyFile>>,
-        components: Option<Vec<Component>>,
+        components: Maybe<Option<Vec<Component>>>,
         allowed_mentions: Option<Json<AllowedMentions>>,
-        flags: Option<MessageFlags>,
+        flags: Maybe<MessageFlags>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let interaction = self.clone();
         let files = self::files(files);
         awaitable(py, async move {
             interaction
                 .edit_original_response()
-                .maybe_content(content)
-                .maybe_embeds(json(embeds))
+                .maybe_content(content.0)
+                .maybe_embeds(cleared(json_null(embeds)))
                 .files(files)
-                .maybe_components(components)
+                .maybe_components(cleared(components.0))
                 .maybe_allowed_mentions(json(allowed_mentions))
-                .maybe_flags(flags)
+                .maybe_flags(flags.0)
                 .await
         })
     }
@@ -548,6 +550,69 @@ impl Interaction {
     }
 }
 
+#[pymethods]
+impl Interaction {
+    /// |coro|
+    ///
+    /// Edits a follow-up message of the interaction.
+    ///
+    /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
+    ///
+    /// Parameters
+    /// -----------
+    /// message_id: :class:`SnowflakeLike`
+    ///     The ID of the message.
+    /// content: :class:`str` | :data:`None`
+    ///     The new content.
+    /// embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+    ///     The new embeds.
+    /// files: Sequence[:class:`File`] | :data:`None`
+    ///     The files to add to the message.
+    /// components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+    ///     The new components.
+    /// allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+    ///     The mentions that are allowed to notify users.
+    /// flags: :class:`MessageFlags` | :class:`int`
+    ///     The new flags.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Editing the message failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Message`
+    ///     The edited message.
+    #[pyo3(name = "edit_followup", signature = (message_id, *, content = Maybe(None), embeds = Maybe(None), files = None, components = Maybe(None), allowed_mentions = None, flags = Maybe(None)))]
+    fn py_edit_followup<'py>(
+        &self,
+        py: Python<'py>,
+        message_id: Snowflake,
+        content: Maybe<Option<String>>,
+        embeds: Maybe<Option<Json<Vec<Embed>>>>,
+        files: Option<Vec<PyFile>>,
+        components: Maybe<Option<Vec<Component>>>,
+        allowed_mentions: Option<Json<AllowedMentions>>,
+        flags: Maybe<MessageFlags>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let interaction = self.clone();
+        let files = self::files(files);
+        awaitable(py, async move {
+            interaction
+                .edit_followup(message_id)
+                .maybe_content(content.0)
+                .maybe_embeds(cleared(json_null(embeds)))
+                .files(files)
+                .maybe_components(cleared(components.0))
+                .maybe_allowed_mentions(json(allowed_mentions))
+                .maybe_flags(flags.0)
+                .await
+        })
+    }
+}
+
 stubs! {
     "Interaction" => r#"
     def __init__(self, interaction: Interaction) -> None: ...
@@ -580,12 +645,12 @@ stubs! {
     async def update(
         self,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
         files: Sequence[File] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
     ) -> Message | None: ...
     async def send_modal(
         self,
@@ -612,14 +677,15 @@ stubs! {
     async def edit_original_response(
         self,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
         files: Sequence[File] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
     ) -> Message: ...
     async def delete_original_response(self) -> None: ...
     async def delete_followup(self, message_id: SnowflakeLike) -> None: ...
+    async def edit_followup(self, message_id: SnowflakeLike, *, content: str | None | Unset = UNSET, embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET, files: Sequence[File] | None = None, components: Sequence[MessageComponentLike] | None | Unset = UNSET, allowed_mentions: Mapping[str, Any] | None = None, flags: MessageFlags | int | Unset = UNSET) -> Message: ...
 "#,
 }

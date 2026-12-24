@@ -7,6 +7,8 @@ Scheduled events
 
 .. autoclass:: rcrd.GuildScheduledEventEntityMetadata
 
+.. autoclass:: rcrd.GuildScheduledEventException
+
 .. autoclass:: rcrd.GuildScheduledEventRecurrenceRule
 
 .. autoclass:: rcrd.RecurrenceNWeekday
@@ -14,3 +16,5 @@ Scheduled events
 .. autoclass:: rcrd.GuildScheduledEventSubscriber
 
 .. autoclass:: rcrd.GuildScheduledEventUser
+
+.. autoclass:: rcrd.GuildScheduledEventUserCounts

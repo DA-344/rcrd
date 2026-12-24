@@ -36,6 +36,8 @@ pub mod voice;
 use pyo3::prelude::*;
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<convert::Unset>()?;
+    module.add("UNSET", Py::new(module.py(), convert::Unset)?)?;
     model::register(module)?;
     channel::register(module)?;
     methods::audit_log::register(module)?;

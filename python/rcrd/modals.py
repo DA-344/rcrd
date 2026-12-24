@@ -68,7 +68,7 @@ from ._typing import (
     union_members,
 )
 from .channels import Channel
-from .components import _compile, _converter, _Listener, _placeholders
+from .components import _compile, _converter, _example, _Listener, _placeholders
 
 if TYPE_CHECKING:
     from ._rcrd import Interaction
@@ -201,7 +201,9 @@ class ModalListener(_Listener):
                 raise TypeError(
                     f"{name}, parameter {parameter.name!r}: {error}"
                 ) from error
-        return cls(callback, pattern, converters, tuple(fields))
+        listener = cls(callback, pattern, converters, tuple(fields))
+        listener._example = _example(template)
+        return listener
 
     def match(self, custom_id: str) -> dict[str, Any] | None:
         """Checks whether the listener handles a modal.

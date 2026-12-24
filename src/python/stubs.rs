@@ -220,7 +220,7 @@ fn tokenize(rust: &str) -> Vec<String> {
         if !word.is_empty() {
             tokens.push(std::mem::take(&mut word));
         }
-        if matches!(c, '<' | '>' | ',' | '[' | ']' | '(' | ')' | '&') {
+        if matches!(c, '<' | '>' | ',' | ';' | '[' | ']' | '(' | ')' | '&') {
             tokens.push(c.to_string());
         }
     }
@@ -260,6 +260,16 @@ fn convert(
         return "Any".into();
     };
     *pos += 1;
+    // An array, such as `[u32; 2]`.
+    if name == "[" {
+        let item = convert(tokens, pos, models, enums);
+        let size = tokens.get(*pos + 1).and_then(|size| size.parse().ok());
+        *pos += 3;
+        return match size {
+            Some(size) => format!("tuple[{}]", vec![item; size].join(", ")),
+            None => "Any".into(),
+        };
+    }
     let mut args = Vec::new();
     if tokens.get(*pos).map(String::as_str) == Some("<") {
         *pos += 1;
@@ -314,7 +324,7 @@ from __future__ import annotations
 import datetime
 import os
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
-from typing import Any, Literal, Self, overload
+from typing import Any, Final, Literal, Self, final, overload
 
 from ._component_types import Component as Component
 from ._component_types import ComponentLike as ComponentLike
@@ -328,8 +338,21 @@ from .channels import DMChannel, PublicThread, Thread
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
 from .ratelimits import RateLimiter
+from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
 
 def _register_channel_types(classes: Mapping[int, type[Channel]]) -> None: ...
+
+@final
+class Unset:
+    """The type of :data:`UNSET`."""
+
+    def __bool__(self) -> Literal[False]: ...
+
+UNSET: Final[Unset]
+"""The default of parameters that are left out, which are not changed.
+
+In the methods that edit something, :data:`None` is different: it removes the value. Pass this constant to
+leave a parameter out depending on a condition. It is false, like :data:`None`."""
 
 type VoiceEventKind = Literal["ready", "speaking", "clients_connect", "client_disconnect", "client_flags", "backend_version", "audio", "reconnecting", "resumed", "disconnected"]
 """The name of a voice event."""
@@ -340,14 +363,27 @@ class DiscordException(Exception):
 class HTTPException(DiscordException):
     """The exception raised when an HTTP request fails."""
 
-    status: int
-    """:class:`int`: The HTTP status code of the response."""
-    code: int
-    """:class:`int`: The error code sent by Discord."""
-    message: str
-    """:class:`str`: The error message sent by Discord."""
+    status: int | None
+    """:class:`int` | :data:`None`: The HTTP status code of the response, or :data:`None` if there was no response."""
+    code: int | None
+    """:class:`int` | :data:`None`: The error code sent by Discord, or :data:`None` if Discord did not reject the request."""
+    message: str | None
+    """:class:`str` | :data:`None`: The error message."""
     errors: dict[str, Any] | None
     """dict[:class:`str`, Any] | :data:`None`: The errors of individual fields, if the request contained invalid values."""
+
+class NotFound(HTTPException):
+    """The exception raised when an object does not exist or cannot be seen, which is the status 404."""
+
+class Forbidden(HTTPException):
+    """The exception raised when the bot is not allowed to do something, which is the status 403."""
+
+class ConnectionFailed(HTTPException):
+    """The exception raised when Discord does not answer a request, for example because the connection fails or takes too long.
+
+    Discord might still have received the request, so do not assume that nothing was done. The reason
+    is in ``__cause__``, which is a :exc:`TimeoutError` or another :exc:`OSError`.
+    """
 
 class RateLimitExceeded(HTTPException):
     """The exception raised when a request is still rate limited after every retry, or when the rate limiter does not send it."""
@@ -393,6 +429,8 @@ class ClientException(DiscordException):
             }
             let annotation = if class.name == "Channel" && field == "kind" {
                 "ChannelType | int".into()
+            } else if class.name == "Interaction" && field == "guild" {
+                "InteractionGuild | None".into()
             } else {
                 python_type(rust)
             };

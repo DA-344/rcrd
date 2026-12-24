@@ -14,6 +14,7 @@ from typing_extensions import TypeVar
 
 if TYPE_CHECKING:
     from ._rcrd import Interaction
+    from .cache import Cache
     from .client import Client
     from .commands.context import Context
     from .commands.tree import CommandTree
@@ -30,10 +31,12 @@ ContextT = TypeVar("ContextT", bound="Context[Any]", default="Context", covarian
 TreeT = TypeVar(
     "TreeT", bound="CommandTree[Any]", default="CommandTree", covariant=True
 )
+# The default is not Cache, whose methods can return an awaitable that has to be awaited.
+CacheT = TypeVar("CacheT", bound="Cache", default=Any, covariant=True)
 ClientT = TypeVar(
     "ClientT",
-    bound="Client[Any, Any, Any]",
-    default="Client[Any, Any, Any]",
+    bound="Client[Any, Any, Any, Any]",
+    default="Client[Any, Any, Any, Any]",
     covariant=True,
 )
 

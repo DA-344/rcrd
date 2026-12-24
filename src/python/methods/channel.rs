@@ -3,13 +3,16 @@
 use pyo3::prelude::*;
 use serde_json::Value;
 
-use crate::internal::http::{ForumThreadMessage, OverwriteRequest, StartForumThread};
+use crate::internal::http::{
+    ForumThreadMessage, OverwriteRequest, SearchThreads, StartForumThread,
+};
 use crate::internal::models::{
-    AllowedMentions, ChannelFlags, ChannelType, Component, Embed, InviteTargetType, MessageFlags,
-    OverwriteType, Permissions, Snowflake, VideoQualityMode,
+    AllowedMentions, ChannelFlags, ChannelType, Component, DefaultReaction, Embed, ForumLayoutType,
+    ForumTag, ForumTagSetting, InviteTargetType, MessageFlags, OverwriteType, Permissions,
+    Snowflake, SortOrderType, StagePrivacyLevel, VideoQualityMode,
 };
 use crate::python::channel::PyChannel;
-use crate::python::convert::{Json, awaitable, json};
+use crate::python::convert::{Json, Maybe, awaitable, json, json_null};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
@@ -553,12 +556,14 @@ impl PyChannel {
     /// |coro|
     ///
     /// Edits the channel.
-    /// Only the given parameters are changed. Which parameters can be used depends on the type
+    /// Only the given parameters are changed.
+    /// :data:`None` removes the value of a parameter that accepts it.
+    /// Which parameters can be used depends on the type
     /// of the channel.
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
     /// topic: :class:`str` | :data:`None`
     ///     The new topic.
@@ -580,22 +585,37 @@ impl PyChannel {
     ///     The new camera video quality of the voice channel.
     /// permission_overwrites: Sequence[:class:`PermissionOverwrite` | Mapping[:class:`str`, Any]] | :data:`None`
     ///     The new permission overwrites.
-    /// flags: :class:`ChannelFlags` | :class:`int` | :data:`None`
+    /// flags: :class:`ChannelFlags` | :class:`int`
     ///     The new flags.
-    /// kind: :class:`ChannelType` | :class:`int` | :data:`None`
+    /// kind: :class:`ChannelType` | :class:`int`
     ///     The new type of the channel. Only text and announcement channels can be
     ///     converted into each other.
-    /// archived: :class:`bool` | :data:`None`
+    /// archived: :class:`bool`
     ///     Whether the thread is archived.
-    /// locked: :class:`bool` | :data:`None`
+    /// locked: :class:`bool`
     ///     Whether the thread is locked.
-    /// invitable: :class:`bool` | :data:`None`
+    /// invitable: :class:`bool`
     ///     Whether members who are not moderators can add others to the thread. This only
     ///     applies to private threads.
-    /// auto_archive_duration: :class:`int` | :data:`None`
+    /// auto_archive_duration: :class:`int`
     ///     The number of minutes of inactivity after which the thread is archived.
-    /// applied_tags: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    /// applied_tags: Sequence[:class:`SnowflakeLike`]
     ///     The tags applied to the thread.
+    /// available_tags: Sequence[:class:`ForumTag` | Mapping[:class:`str`, Any]]
+    ///     The tags that can be used in a forum or media channel. When editing, tags that are not
+    ///     in the list are deleted.
+    /// default_reaction_emoji: :class:`DefaultReaction` | Mapping[:class:`str`, Any] | :data:`None`
+    ///     The emoji of the reaction button of posts, with an ``emoji_id`` or ``emoji_name``.
+    /// default_sort_order: :class:`SortOrderType` | :class:`int` | :data:`None`
+    ///     The default order of posts.
+    /// default_forum_layout: :class:`ForumLayoutType` | :class:`int`
+    ///     The default layout of posts.
+    /// default_tag_setting: :class:`ForumTagSetting` | :class:`str`
+    ///     Which posts are shown when tags are selected.
+    /// default_thread_rate_limit_per_user: :class:`int`
+    ///     The number of seconds a user has to wait between messages in new threads.
+    /// default_auto_archive_duration: :class:`int` | :data:`None`
+    ///     The number of minutes of inactivity after which new threads are archived by default.
     /// reason: :class:`str` | :data:`None`
     ///     The reason for doing this action. Shows up on the audit log.
     ///
@@ -608,52 +628,66 @@ impl PyChannel {
     /// --------
     /// :class:`Channel`
     ///     The edited channel.
-    #[pyo3(name = "edit", signature = (*, name = None, topic = None, position = None, nsfw = None, rate_limit_per_user = None, bitrate = None, user_limit = None, parent_id = None, rtc_region = None, video_quality_mode = None, permission_overwrites = None, flags = None, kind = None, archived = None, locked = None, invitable = None, auto_archive_duration = None, applied_tags = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), topic = Maybe(None), position = Maybe(None), nsfw = Maybe(None), rate_limit_per_user = Maybe(None), bitrate = Maybe(None), user_limit = Maybe(None), parent_id = Maybe(None), rtc_region = Maybe(None), video_quality_mode = Maybe(None), permission_overwrites = Maybe(None), flags = Maybe(None), kind = Maybe(None), archived = Maybe(None), locked = Maybe(None), invitable = Maybe(None), auto_archive_duration = Maybe(None), applied_tags = Maybe(None), available_tags = Maybe(None), default_reaction_emoji = Maybe(None), default_sort_order = Maybe(None), default_forum_layout = Maybe(None), default_tag_setting = Maybe(None), default_thread_rate_limit_per_user = Maybe(None), default_auto_archive_duration = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        topic: Option<String>,
-        position: Option<i64>,
-        nsfw: Option<bool>,
-        rate_limit_per_user: Option<u32>,
-        bitrate: Option<u32>,
-        user_limit: Option<u32>,
-        parent_id: Option<Snowflake>,
-        rtc_region: Option<String>,
-        video_quality_mode: Option<VideoQualityMode>,
-        permission_overwrites: Option<Json<Vec<OverwriteRequest>>>,
-        flags: Option<ChannelFlags>,
-        kind: Option<ChannelType>,
-        archived: Option<bool>,
-        locked: Option<bool>,
-        invitable: Option<bool>,
-        auto_archive_duration: Option<u32>,
-        applied_tags: Option<Vec<Snowflake>>,
+        name: Maybe<String>,
+        topic: Maybe<Option<String>>,
+        position: Maybe<Option<i64>>,
+        nsfw: Maybe<Option<bool>>,
+        rate_limit_per_user: Maybe<Option<u32>>,
+        bitrate: Maybe<Option<u32>>,
+        user_limit: Maybe<Option<u32>>,
+        parent_id: Maybe<Option<Snowflake>>,
+        rtc_region: Maybe<Option<String>>,
+        video_quality_mode: Maybe<Option<VideoQualityMode>>,
+        permission_overwrites: Maybe<Option<Json<Vec<OverwriteRequest>>>>,
+        flags: Maybe<ChannelFlags>,
+        kind: Maybe<ChannelType>,
+        archived: Maybe<bool>,
+        locked: Maybe<bool>,
+        invitable: Maybe<bool>,
+        auto_archive_duration: Maybe<u32>,
+        applied_tags: Maybe<Vec<Snowflake>>,
+        available_tags: Maybe<Json<Vec<ForumTag>>>,
+        default_reaction_emoji: Maybe<Option<Json<DefaultReaction>>>,
+        default_sort_order: Maybe<Option<SortOrderType>>,
+        default_forum_layout: Maybe<ForumLayoutType>,
+        default_tag_setting: Maybe<ForumTagSetting>,
+        default_thread_rate_limit_per_user: Maybe<u32>,
+        default_auto_archive_duration: Maybe<Option<u32>>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let channel = self.clone();
         awaitable(py, async move {
             channel
                 .edit()
-                .maybe_name(name)
-                .maybe_topic(topic)
-                .maybe_position(position)
-                .maybe_nsfw(nsfw)
-                .maybe_rate_limit_per_user(rate_limit_per_user)
-                .maybe_bitrate(bitrate)
-                .maybe_user_limit(user_limit)
-                .maybe_parent_id(parent_id)
-                .maybe_rtc_region(rtc_region)
-                .maybe_video_quality_mode(video_quality_mode)
-                .maybe_permission_overwrites(json(permission_overwrites))
-                .maybe_flags(flags)
-                .maybe_kind(kind)
-                .maybe_archived(archived)
-                .maybe_locked(locked)
-                .maybe_invitable(invitable)
-                .maybe_auto_archive_duration(auto_archive_duration)
-                .maybe_applied_tags(applied_tags)
+                .maybe_name(name.0)
+                .maybe_topic(topic.0)
+                .maybe_position(position.0)
+                .maybe_nsfw(nsfw.0)
+                .maybe_rate_limit_per_user(rate_limit_per_user.0)
+                .maybe_bitrate(bitrate.0)
+                .maybe_user_limit(user_limit.0)
+                .maybe_parent_id(parent_id.0)
+                .maybe_rtc_region(rtc_region.0)
+                .maybe_video_quality_mode(video_quality_mode.0)
+                .maybe_permission_overwrites(json_null(permission_overwrites))
+                .maybe_flags(flags.0)
+                .maybe_kind(kind.0)
+                .maybe_archived(archived.0)
+                .maybe_locked(locked.0)
+                .maybe_invitable(invitable.0)
+                .maybe_auto_archive_duration(auto_archive_duration.0)
+                .maybe_applied_tags(applied_tags.0)
+                .maybe_available_tags(json(available_tags.0))
+                .maybe_default_reaction_emoji(json_null(default_reaction_emoji))
+                .maybe_default_sort_order(default_sort_order.0)
+                .maybe_default_forum_layout(default_forum_layout.0)
+                .maybe_default_tag_setting(default_tag_setting.0)
+                .maybe_default_thread_rate_limit_per_user(default_thread_rate_limit_per_user.0)
+                .maybe_default_auto_archive_duration(default_auto_archive_duration.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -784,6 +818,10 @@ impl PyChannel {
     ///     The ID of the user whose stream is displayed for the invite.
     /// target_application_id: :class:`SnowflakeLike` | :data:`None`
     ///     The ID of the embedded application to open for the invite.
+    /// target_user_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    ///     The IDs of the users who can accept the invite. Everyone can by default.
+    /// role_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    ///     The IDs of the roles given to users who accept the invite.
     /// reason: :class:`str` | :data:`None`
     ///     The reason for doing this action. Shows up on the audit log.
     ///
@@ -796,7 +834,7 @@ impl PyChannel {
     /// --------
     /// :class:`Invite`
     ///     The created invite.
-    #[pyo3(name = "_create_invite", signature = (*, max_age = None, max_uses = None, temporary = None, unique = None, target_type = None, target_user_id = None, target_application_id = None, reason = None))]
+    #[pyo3(name = "_create_invite", signature = (*, max_age = None, max_uses = None, temporary = None, unique = None, target_type = None, target_user_id = None, target_application_id = None, target_user_ids = None, role_ids = None, reason = None))]
     fn py_create_invite<'py>(
         &self,
         py: Python<'py>,
@@ -807,6 +845,8 @@ impl PyChannel {
         target_type: Option<InviteTargetType>,
         target_user_id: Option<Snowflake>,
         target_application_id: Option<Snowflake>,
+        target_user_ids: Option<Vec<Snowflake>>,
+        role_ids: Option<Vec<Snowflake>>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let channel = self.clone();
@@ -820,6 +860,8 @@ impl PyChannel {
                 .maybe_target_type(target_type)
                 .maybe_target_user_id(target_user_id)
                 .maybe_target_application_id(target_application_id)
+                .maybe_target_user_ids(target_user_ids)
+                .maybe_role_ids(role_ids)
                 .maybe_reason(reason)
                 .await
         })
@@ -980,6 +1022,380 @@ impl PyChannel {
     }
 }
 
+#[pymethods]
+impl PyChannel {
+    /// |coro|
+    ///
+    /// Fetches the permissions of a role in the channel, including the channel's overwrites.
+    ///
+    /// Parameters
+    /// -----------
+    /// role_id: :class:`SnowflakeLike`
+    ///     The ID of the role.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the permissions failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`Permissions`
+    ///     The permissions of the role.
+    #[pyo3(name = "_fetch_role_permissions")]
+    fn py_fetch_role_permissions<'py>(
+        &self,
+        py: Python<'py>,
+        role_id: Snowflake,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move { channel.role_permissions(role_id).await })
+    }
+
+    /// |coro|
+    ///
+    /// Fetches a member of the thread.
+    ///
+    /// Parameters
+    /// -----------
+    /// user_id: :class:`SnowflakeLike`
+    ///     The ID of the user.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the member failed, for example because the user is not in the thread.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`ThreadMember`
+    ///     The requested member.
+    #[pyo3(name = "_fetch_thread_member")]
+    fn py_fetch_thread_member<'py>(
+        &self,
+        py: Python<'py>,
+        user_id: Snowflake,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(
+            py,
+            async move { channel.fetch_thread_member(user_id).await },
+        )
+    }
+
+    /// |coro|
+    ///
+    /// Fetches the archived public threads of the channel, starting with the last archived one.
+    ///
+    /// Parameters
+    /// -----------
+    /// before: :class:`str` | :data:`None`
+    ///     Fetch threads that were archived before this ISO 8601 timestamp.
+    /// limit: :class:`int` | :data:`None`
+    ///     The number of threads to fetch, between 2 and 100.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the threads failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`ThreadList`
+    ///     The threads that were found.
+    #[pyo3(name = "_fetch_public_archived_threads", signature = (*, before = None, limit = None))]
+    fn py_fetch_public_archived_threads<'py>(
+        &self,
+        py: Python<'py>,
+        before: Option<String>,
+        limit: Option<u32>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move {
+            channel
+                .public_archived_threads(before.as_deref(), limit)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Fetches the archived private threads of the channel, starting with the last archived one. This
+    /// requires the permission to manage threads.
+    ///
+    /// Parameters
+    /// -----------
+    /// before: :class:`str` | :data:`None`
+    ///     Fetch threads that were archived before this ISO 8601 timestamp.
+    /// limit: :class:`int` | :data:`None`
+    ///     The number of threads to fetch, between 2 and 100.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the threads failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`ThreadList`
+    ///     The threads that were found.
+    #[pyo3(name = "_fetch_private_archived_threads", signature = (*, before = None, limit = None))]
+    fn py_fetch_private_archived_threads<'py>(
+        &self,
+        py: Python<'py>,
+        before: Option<String>,
+        limit: Option<u32>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move {
+            channel
+                .private_archived_threads(before.as_deref(), limit)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Fetches the archived private threads of the channel that the client has joined, starting with
+    /// the highest ID.
+    ///
+    /// Parameters
+    /// -----------
+    /// before: :class:`SnowflakeLike` | :data:`None`
+    ///     Fetch threads whose ID comes before this one.
+    /// limit: :class:`int` | :data:`None`
+    ///     The number of threads to fetch, between 2 and 100.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the threads failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`ThreadList`
+    ///     The threads that were found.
+    #[pyo3(name = "_fetch_joined_private_archived_threads", signature = (*, before = None, limit = None))]
+    fn py_fetch_joined_private_archived_threads<'py>(
+        &self,
+        py: Python<'py>,
+        before: Option<Snowflake>,
+        limit: Option<u32>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move {
+            channel.joined_private_archived_threads(before, limit).await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Searches the threads of the channel.
+    ///
+    /// If Discord has to index the threads first, this waits for it.
+    ///
+    /// Parameters
+    /// -----------
+    /// name: :class:`str` | :data:`None`
+    ///     The text to search for in the names.
+    /// tags: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    ///     The IDs of the tags the threads must have.
+    /// tag_setting: :class:`str` | :data:`None`
+    ///     Whether the threads must have every tag, ``match_all``, or only one of them,
+    ///     ``match_some``.
+    /// archived: :class:`bool` | :data:`None`
+    ///     Whether the threads are archived.
+    /// before: :class:`SnowflakeLike` | :data:`None`
+    ///     Search for threads whose ID comes before this one.
+    /// after: :class:`SnowflakeLike` | :data:`None`
+    ///     Search for threads whose ID comes after this one.
+    /// sort_by: :class:`str` | :data:`None`
+    ///     What the threads are sorted by: ``relevance``, ``creation_time``, ``last_message_time``
+    ///     or ``archive_time``.
+    /// sort_order: :class:`str` | :data:`None`
+    ///     The order of the results: ``asc`` or ``desc``.
+    /// limit: :class:`int` | :data:`None`
+    ///     The number of threads to return, up to 25.
+    /// offset: :class:`int` | :data:`None`
+    ///     The number of threads to skip, up to 9975.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Searching the threads failed, for example because Discord did not finish indexing them,
+    ///     which is the status 202.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`ThreadSearch`
+    ///     The threads that were found.
+    #[pyo3(name = "_search_threads", signature = (name = None, *, tags = None, tag_setting = None, archived = None, before = None, after = None, sort_by = None, sort_order = None, limit = None, offset = None))]
+    fn py_search_threads<'py>(
+        &self,
+        py: Python<'py>,
+        name: Option<String>,
+        tags: Option<Vec<Snowflake>>,
+        tag_setting: Option<String>,
+        archived: Option<bool>,
+        before: Option<Snowflake>,
+        after: Option<Snowflake>,
+        sort_by: Option<String>,
+        sort_order: Option<String>,
+        limit: Option<u8>,
+        offset: Option<u16>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+        let params = SearchThreads {
+            name,
+            tags: tags.unwrap_or_default(),
+            tag_setting,
+            archived,
+            min_id: after,
+            max_id: before,
+            sort_by,
+            sort_order,
+            limit,
+            offset,
+        };
+        awaitable(py, async move { channel.search_threads(&params).await })
+    }
+
+    /// |coro|
+    ///
+    /// Starts a stage in the channel.
+    ///
+    /// Parameters
+    /// -----------
+    /// topic: :class:`str`
+    ///     The topic of the stage, up to 120 characters.
+    /// privacy_level: :class:`StagePrivacyLevel` | :class:`int` | :data:`None`
+    ///     The privacy level of the stage.
+    /// send_start_notification: :class:`bool` | :data:`None`
+    ///     Whether to notify everyone in the guild.
+    /// guild_scheduled_event_id: :class:`SnowflakeLike` | :data:`None`
+    ///     The ID of the scheduled event of the stage.
+    /// reason: :class:`str` | :data:`None`
+    ///     The reason for doing this action. Shows up on the audit log.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Starting the stage failed.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`StageInstance`
+    ///     The stage that was started.
+    #[pyo3(name = "_create_stage_instance", signature = (topic, *, privacy_level = None, send_start_notification = None, guild_scheduled_event_id = None, reason = None))]
+    fn py_create_stage_instance<'py>(
+        &self,
+        py: Python<'py>,
+        topic: String,
+        privacy_level: Option<StagePrivacyLevel>,
+        send_start_notification: Option<bool>,
+        guild_scheduled_event_id: Option<Snowflake>,
+        reason: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move {
+            channel
+                .create_stage_instance(topic)
+                .maybe_privacy_level(privacy_level)
+                .maybe_send_start_notification(send_start_notification)
+                .maybe_guild_scheduled_event_id(guild_scheduled_event_id)
+                .maybe_reason(reason)
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Fetches the stage of the channel.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Fetching the stage failed, for example because there is none.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`StageInstance`
+    ///     The stage of the channel.
+    #[pyo3(name = "_fetch_stage_instance")]
+    fn py_fetch_stage_instance<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move { channel.stage_instance().await })
+    }
+}
+
+#[pymethods]
+impl PyChannel {
+    /// |coro|
+    ///
+    /// Adds a user to the group with their access token.
+    ///
+    /// Parameters
+    /// -----------
+    /// user_id: :class:`SnowflakeLike`
+    ///     The ID of the user.
+    /// access_token: :class:`str`
+    ///     The access token of the user, with the scope ``gdm.join``.
+    /// nick: :class:`str` | :data:`None`
+    ///     The nickname of the user.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Adding the user failed.
+    #[pyo3(name = "_add_recipient", signature = (user_id, access_token, *, nick = None))]
+    fn py_add_recipient<'py>(
+        &self,
+        py: Python<'py>,
+        user_id: Snowflake,
+        access_token: String,
+        nick: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move {
+            channel
+                .add_recipient(user_id, &access_token, nick.as_deref())
+                .await
+        })
+    }
+
+    /// |coro|
+    ///
+    /// Removes a user from the group.
+    ///
+    /// Parameters
+    /// -----------
+    /// user_id: :class:`SnowflakeLike`
+    ///     The ID of the user.
+    ///
+    /// Raises
+    /// -------
+    /// HTTPException
+    ///     Removing the user failed.
+    #[pyo3(name = "_remove_recipient")]
+    fn py_remove_recipient<'py>(
+        &self,
+        py: Python<'py>,
+        user_id: Snowflake,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let channel = self.clone();
+
+        awaitable(py, async move { channel.remove_recipient(user_id).await })
+    }
+}
+
 stubs! {
     "Channel" => r#"
     @property
@@ -1032,24 +1448,31 @@ stubs! {
     async def edit(
         self,
         *,
-        name: str | None = None,
-        topic: str | None = None,
-        position: int | None = None,
-        nsfw: bool | None = None,
-        rate_limit_per_user: int | None = None,
-        bitrate: int | None = None,
-        user_limit: int | None = None,
-        parent_id: SnowflakeLike | None = None,
-        rtc_region: str | None = None,
-        video_quality_mode: VideoQualityMode | int | None = None,
-        permission_overwrites: Sequence[PermissionOverwrite | Mapping[str, Any]] | None = None,
-        flags: ChannelFlags | int | None = None,
-        kind: ChannelType | int | None = None,
-        archived: bool | None = None,
-        locked: bool | None = None,
-        invitable: bool | None = None,
-        auto_archive_duration: int | None = None,
-        applied_tags: Sequence[SnowflakeLike] | None = None,
+        name: str | Unset = UNSET,
+        topic: str | None | Unset = UNSET,
+        position: int | None | Unset = UNSET,
+        nsfw: bool | None | Unset = UNSET,
+        rate_limit_per_user: int | None | Unset = UNSET,
+        bitrate: int | None | Unset = UNSET,
+        user_limit: int | None | Unset = UNSET,
+        parent_id: SnowflakeLike | None | Unset = UNSET,
+        rtc_region: str | None | Unset = UNSET,
+        video_quality_mode: VideoQualityMode | int | None | Unset = UNSET,
+        permission_overwrites: Sequence[PermissionOverwrite | Mapping[str, Any]] | None | Unset = UNSET,
+        flags: ChannelFlags | int | Unset = UNSET,
+        kind: ChannelType | int | Unset = UNSET,
+        archived: bool | Unset = UNSET,
+        locked: bool | Unset = UNSET,
+        invitable: bool | Unset = UNSET,
+        auto_archive_duration: int | Unset = UNSET,
+        applied_tags: Sequence[SnowflakeLike] | Unset = UNSET,
+        available_tags: Sequence[ForumTag | Mapping[str, Any]] | Unset = UNSET,
+        default_reaction_emoji: DefaultReaction | Mapping[str, Any] | None | Unset = UNSET,
+        default_sort_order: SortOrderType | int | None | Unset = UNSET,
+        default_forum_layout: ForumLayoutType | int | Unset = UNSET,
+        default_tag_setting: ForumTagSetting | str | Unset = UNSET,
+        default_thread_rate_limit_per_user: int | Unset = UNSET,
+        default_auto_archive_duration: int | None | Unset = UNSET,
         reason: str | None = None,
     ) -> Channel: ...
     async def delete(self, *, reason: str | None = None) -> Channel: ...
@@ -1065,12 +1488,24 @@ stubs! {
         target_type: InviteTargetType | int | None = None,
         target_user_id: SnowflakeLike | None = None,
         target_application_id: SnowflakeLike | None = None,
+        target_user_ids: Sequence[SnowflakeLike] | None = None,
+        role_ids: Sequence[SnowflakeLike] | None = None,
         reason: str | None = None,
     ) -> Invite: ...
     async def _set_permissions(self, target: SnowflakeLike, kind: OverwriteType | int, *, allow: Permissions | int | None = None, deny: Permissions | int | None = None, reason: str | None = None) -> None: ...
     async def _delete_permissions(self, target: SnowflakeLike, *, reason: str | None = None) -> None: ...
     async def _create_thread(self, name: str, *, kind: ChannelType | int | None = None, auto_archive_duration: int | None = None, invitable: bool | None = None, rate_limit_per_user: int | None = None, reason: str | None = None) -> Thread: ...
     async def _follow(self, target_channel_id: SnowflakeLike, *, reason: str | None = None) -> None: ...
+    async def _fetch_role_permissions(self, role_id: SnowflakeLike) -> Permissions: ...
+    async def _fetch_thread_member(self, user_id: SnowflakeLike) -> ThreadMember: ...
+    async def _fetch_public_archived_threads(self, *, before: str | None = None, limit: int | None = None) -> ThreadList: ...
+    async def _fetch_private_archived_threads(self, *, before: str | None = None, limit: int | None = None) -> ThreadList: ...
+    async def _fetch_joined_private_archived_threads(self, *, before: SnowflakeLike | None = None, limit: int | None = None) -> ThreadList: ...
+    async def _search_threads(self, name: str | None = None, *, tags: Sequence[SnowflakeLike] | None = None, tag_setting: Literal["match_all", "match_some"] | None = None, archived: bool | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, sort_by: Literal["relevance", "creation_time", "last_message_time", "archive_time"] | None = None, sort_order: Literal["asc", "desc"] | None = None, limit: int | None = None, offset: int | None = None) -> ThreadSearch: ...
+    async def _create_stage_instance(self, topic: str, *, privacy_level: StagePrivacyLevel | int | None = None, send_start_notification: bool | None = None, guild_scheduled_event_id: SnowflakeLike | None = None, reason: str | None = None) -> StageInstance: ...
+    async def _fetch_stage_instance(self) -> StageInstance: ...
+    async def _add_recipient(self, user_id: SnowflakeLike, access_token: str, *, nick: str | None = None) -> None: ...
+    async def _remove_recipient(self, user_id: SnowflakeLike) -> None: ...
 "#
 }
 

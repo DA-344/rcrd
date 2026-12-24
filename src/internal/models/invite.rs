@@ -9,7 +9,7 @@ use crate::internal::macros::{flags, int_enum};
 
 /// An invite to a guild, group or friend list. The metadata fields are only set when Discord
 /// includes them.
-#[apply(attachable)]
+#[apply(api_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Invite {
     /// The type of the invite.
@@ -129,4 +129,38 @@ pub struct InviteCreate {
     /// The IDs of the roles given to users who accept the invite.
     #[serde(default)]
     pub role_ids: Vec<Snowflake>,
+}
+
+/// The progress of a change to the users who can accept an invite.
+#[apply(attachable)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InviteTargetUsersJob {
+    /// The status of the job.
+    pub status: InviteTargetUsersJobStatus,
+    /// The number of users.
+    #[serde(default)]
+    pub total_users: u64,
+    /// The number of users that have been processed.
+    #[serde(default)]
+    pub processed_users: u64,
+    /// When the job was created.
+    pub created_at: Option<Timestamp>,
+    /// When the job was completed.
+    pub completed_at: Option<Timestamp>,
+    /// The reason why the job failed.
+    pub error_message: Option<String>,
+}
+
+int_enum! {
+    /// The status of a change to the users who can accept an invite.
+    pub enum InviteTargetUsersJobStatus: u8 {
+        /// The status is not known.
+        Unspecified = 0,
+        /// The users are being processed.
+        Processing = 1,
+        /// Every user was processed.
+        Completed = 2,
+        /// The job failed.
+        Failed = 3,
+    }
 }

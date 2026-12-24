@@ -12,10 +12,10 @@ use crate::internal::http::{Http, Request};
 use crate::internal::macros::json_map;
 use crate::internal::models::{
     Ban, BulkBanResponse, Channel, ChannelType, DefaultMessageNotificationLevel, DefaultReaction,
-    ExplicitContentFilterLevel, ForumLayoutType, ForumTag, Guild, GuildMemberFlags, GuildPreview,
-    Invite, Member, Permissions, PermissionsResponse, PruneCount, Role, RoleColors, Snowflake,
-    SortOrderType, SystemChannelFlags, ThreadList, Timestamp, VerificationLevel, VideoQualityMode,
-    VoiceRegion,
+    ExplicitContentFilterLevel, ForumLayoutType, ForumTag, ForumTagSetting, Guild,
+    GuildMemberFlags, GuildPreview, Invite, Member, Permissions, PermissionsResponse, PruneCount,
+    Role, RoleColors, Snowflake, SortOrderType, SystemChannelFlags, ThreadList, Timestamp,
+    VerificationLevel, VideoQualityMode, VoiceRegion,
 };
 
 /// The parameters used to edit a guild.
@@ -153,6 +153,9 @@ pub struct CreateGuildChannel {
     /// The default layout of posts.
     #[serde(skip_serializing_if = "is_none")]
     pub default_forum_layout: Option<ForumLayoutType>,
+    /// Which posts are shown when tags are selected.
+    #[serde(skip_serializing_if = "is_none")]
+    pub default_tag_setting: Option<ForumTagSetting>,
     /// The default slow mode of new threads, in seconds.
     #[serde(skip_serializing_if = "is_none")]
     pub default_thread_rate_limit_per_user: Option<u32>,
@@ -185,6 +188,7 @@ impl CreateGuildChannel {
             available_tags: None,
             default_sort_order: None,
             default_forum_layout: None,
+            default_tag_setting: None,
             default_thread_rate_limit_per_user: None,
             flags: None,
             reason: None,
@@ -193,7 +197,7 @@ impl CreateGuildChannel {
 }
 
 /// The new position of a channel.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct ChannelPosition {
     /// The ID of the channel.
     pub id: Snowflake,
@@ -301,7 +305,7 @@ pub struct RoleParams {
 }
 
 /// The new position of a role.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct RolePosition {
     /// The ID of the role.
     pub id: Snowflake,
@@ -334,6 +338,25 @@ impl Default for BeginGuildPrune {
             reason: None,
         }
     }
+}
+
+/// The parameters used to add a user to a guild.
+#[derive(Clone, Default, Serialize)]
+pub struct AddGuildMember {
+    /// The access token of the user, with the scope ``guilds.join``.
+    pub access_token: String,
+    /// The nickname.
+    #[serde(skip_serializing_if = "is_none")]
+    pub nick: Option<String>,
+    /// The IDs of the roles the member gets.
+    #[serde(skip_serializing_if = "is_none")]
+    pub roles: Option<Vec<Snowflake>>,
+    /// Whether the member is muted in voice channels.
+    #[serde(skip_serializing_if = "is_none")]
+    pub mute: Option<bool>,
+    /// Whether the member is deafened in voice channels.
+    #[serde(skip_serializing_if = "is_none")]
+    pub deaf: Option<bool>,
 }
 
 impl Http {
@@ -814,6 +837,21 @@ impl Http {
     pub async fn get_guild_invites(&self, guild_id: Snowflake) -> Result<Vec<Invite>> {
         self.request(Request::get(format!("/guilds/{guild_id}/invites")))
             .await
+    }
+
+    /// Adds a user to a guild with their access token, which needs the scope ``guilds.join``. Returns ``None`` if they are already a member.
+    ///
+    /// `PUT /guilds/{guild.id}/members/{user.id}`
+    pub async fn add_guild_member(
+        &self,
+        guild_id: Snowflake,
+        user_id: Snowflake,
+        params: &AddGuildMember,
+    ) -> Result<Option<Member>> {
+        let member: Option<Member> = self
+            .request(Request::put(format!("/guilds/{guild_id}/members/{user_id}")).json(params)?)
+            .await?;
+        Ok(member.map(|member| member.in_guild(guild_id)))
     }
 }
 

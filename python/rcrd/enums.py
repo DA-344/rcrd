@@ -8,6 +8,7 @@ import enum
 
 __all__ = (
     "ActivityFlags",
+    "ActivityLocationKind",
     "ActivityType",
     "AllowedMentionType",
     "ApplicationCommandOptionType",
@@ -35,13 +36,18 @@ __all__ = (
     "EntitlementOwnerType",
     "EntitlementType",
     "EntryPointCommandHandlerType",
+    "EventWebhooksStatus",
     "ExplicitContentFilterLevel",
     "ForumLayoutType",
+    "ForumTagSetting",
     "GuildInviteFlags",
+    "GuildJoinRequestFieldType",
+    "GuildJoinRequestStatus",
     "GuildMemberFlags",
     "GuildScheduledEventEntityType",
     "GuildScheduledEventPrivacyLevel",
     "GuildScheduledEventStatus",
+    "GuildWidgetStyle",
     "IntegrationExpireBehavior",
     "IntegrationType",
     "Intents",
@@ -49,6 +55,7 @@ __all__ = (
     "InteractionContextType",
     "InteractionType",
     "InviteTargetType",
+    "InviteTargetUsersJobStatus",
     "InviteType",
     "Locale",
     "MenuActionItemStyle",
@@ -57,7 +64,10 @@ __all__ = (
     "MessageReferenceType",
     "MessageType",
     "MfaLevel",
+    "NewMemberActionType",
     "NsfwLevel",
+    "OnboardingMode",
+    "OnboardingPromptType",
     "OpCode",
     "OverwriteType",
     "Permissions",
@@ -67,6 +77,7 @@ __all__ = (
     "RecurrenceFrequency",
     "RecurrenceMonth",
     "RecurrenceWeekday",
+    "RoleConnectionMetadataType",
     "RoleFlags",
     "SelectDefaultValueType",
     "SeparatorSpacing",
@@ -81,6 +92,7 @@ __all__ = (
     "StickerType",
     "SubscriptionStatus",
     "SystemChannelFlags",
+    "TeamMembershipState",
     "TextInputStyle",
     "ThumbnailSize",
     "UnfurledMediaItemFlags",
@@ -114,6 +126,16 @@ class ActivityFlags(enum.IntFlag):
     """The party can be joined by users in the same voice channel."""
     EMBEDDED = 256
     """The activity is an embedded activity."""
+
+
+class ActivityLocationKind(enum.StrEnum):
+    """The type of the place where an activity is running."""
+    GUILD_CHANNEL = "gc"
+    """The activity is running in a channel of a guild."""
+    PRIVATE_CHANNEL = "pc"
+    """The activity is running in a direct message."""
+    PARTY = "party"
+    """The activity is running in a party."""
 
 
 class ActivityType(enum.IntEnum):
@@ -688,6 +710,16 @@ class EntryPointCommandHandlerType(enum.IntEnum):
     """Discord launches the activity and sends a message."""
 
 
+class EventWebhooksStatus(enum.IntEnum):
+    """Whether an application receives webhook events."""
+    DISABLED = 1
+    """The events are disabled."""
+    ENABLED = 2
+    """The events are enabled."""
+    DISABLED_BY_DISCORD = 3
+    """The events were disabled by Discord, usually because the URL did not work."""
+
+
 class ExplicitContentFilterLevel(enum.IntEnum):
     """The explicit content filter of a guild."""
     DISABLED = 0
@@ -708,10 +740,42 @@ class ForumLayoutType(enum.IntEnum):
     """Posts are displayed as a collection of tiles."""
 
 
+class ForumTagSetting(enum.StrEnum):
+    """Which posts of a forum or media channel are shown when tags are selected."""
+    MATCH_ALL = "match_all"
+    """The posts have every selected tag."""
+    MATCH_SOME = "match_some"
+    """The posts have at least one of the selected tags."""
+
+
 class GuildInviteFlags(enum.IntFlag):
     """The flags of a guild invite."""
     IS_GUEST_INVITE = 1
     """The invite grants guest access to a voice channel."""
+
+
+class GuildJoinRequestFieldType(enum.StrEnum):
+    """The type of a question in a request to join a guild."""
+    TERMS = "TERMS"
+    """The user accepts the rules."""
+    TEXT_INPUT = "TEXT_INPUT"
+    """The user writes a short text."""
+    PARAGRAPH = "PARAGRAPH"
+    """The user writes a long text."""
+    MULTIPLE_CHOICE = "MULTIPLE_CHOICE"
+    """The user chooses an option."""
+
+
+class GuildJoinRequestStatus(enum.StrEnum):
+    """The status of a request to join a guild."""
+    STARTED = "STARTED"
+    """The user has not answered the questions yet."""
+    SUBMITTED = "SUBMITTED"
+    """The request waits for a decision."""
+    REJECTED = "REJECTED"
+    """The request was rejected."""
+    APPROVED = "APPROVED"
+    """The request was approved."""
 
 
 class GuildMemberFlags(enum.IntFlag):
@@ -766,6 +830,20 @@ class GuildScheduledEventStatus(enum.IntEnum):
     """The event is over."""
     CANCELED = 4
     """The event was cancelled."""
+
+
+class GuildWidgetStyle(enum.StrEnum):
+    """The style of the image of a guild's widget."""
+    SHIELD = "shield"
+    """A small badge with the number of online members."""
+    BANNER1 = "banner1"
+    """A large image with the icon, the name and the number of online members."""
+    BANNER2 = "banner2"
+    """A smaller image with the icon, the name and the number of online members."""
+    BANNER3 = "banner3"
+    """A large image with the text "Chat now"."""
+    BANNER4 = "banner4"
+    """A large image with a button to join."""
 
 
 class IntegrationExpireBehavior(enum.IntEnum):
@@ -908,6 +986,18 @@ class InviteTargetType(enum.IntEnum):
     """The invite opens a user's stream."""
     EMBEDDED_APPLICATION = 2
     """The invite opens an embedded application."""
+
+
+class InviteTargetUsersJobStatus(enum.IntEnum):
+    """The status of a change to the users who can accept an invite."""
+    UNSPECIFIED = 0
+    """The status is not known."""
+    PROCESSING = 1
+    """The users are being processed."""
+    COMPLETED = 2
+    """Every user was processed."""
+    FAILED = 3
+    """The job failed."""
 
 
 class InviteType(enum.IntEnum):
@@ -1142,6 +1232,14 @@ class MfaLevel(enum.IntEnum):
     """Moderators must have multi-factor authentication enabled."""
 
 
+class NewMemberActionType(enum.IntEnum):
+    """What a new member should do in a channel."""
+    VIEW = 0
+    """Open the channel."""
+    TALK = 1
+    """Send a message in the channel."""
+
+
 class NsfwLevel(enum.IntEnum):
     """The age restriction level of a guild."""
     DEFAULT = 0
@@ -1152,6 +1250,22 @@ class NsfwLevel(enum.IntEnum):
     """The guild does not contain age-restricted content."""
     AGE_RESTRICTED = 3
     """The guild contains age-restricted content."""
+
+
+class OnboardingMode(enum.IntEnum):
+    """What counts towards the number of channels that are required to enable onboarding."""
+    DEFAULT = 0
+    """Only the default channels count."""
+    ADVANCED = 1
+    """The default channels and the channels of the questions count."""
+
+
+class OnboardingPromptType(enum.IntEnum):
+    """The type of an onboarding question."""
+    MULTIPLE_CHOICE = 0
+    """The answers are shown as buttons."""
+    DROPDOWN = 1
+    """The answers are shown in a menu."""
 
 
 class OpCode(enum.IntEnum):
@@ -1410,6 +1524,26 @@ class RecurrenceWeekday(enum.IntEnum):
     """Sunday."""
 
 
+class RoleConnectionMetadataType(enum.IntEnum):
+    """How the value of a user is compared with the one chosen by the guild."""
+    INTEGER_LESS_THAN_OR_EQUAL = 1
+    """The number is less than or equal to the one of the guild."""
+    INTEGER_GREATER_THAN_OR_EQUAL = 2
+    """The number is greater than or equal to the one of the guild."""
+    INTEGER_EQUAL = 3
+    """The number is equal to the one of the guild."""
+    INTEGER_NOT_EQUAL = 4
+    """The number is not equal to the one of the guild."""
+    DATETIME_LESS_THAN_OR_EQUAL = 5
+    """The date is at least the given number of days ago."""
+    DATETIME_GREATER_THAN_OR_EQUAL = 6
+    """The date is at most the given number of days ago."""
+    BOOLEAN_EQUAL = 7
+    """The value is true."""
+    BOOLEAN_NOT_EQUAL = 8
+    """The value is not true."""
+
+
 class RoleFlags(enum.IntFlag):
     """The flags of a role."""
     IN_PROMPT = 1
@@ -1550,6 +1684,14 @@ class SystemChannelFlags(enum.IntFlag):
     """Notifications for role subscription purchases and renewals are turned off."""
     SUPPRESS_ROLE_SUBSCRIPTION_PURCHASE_NOTIFICATION_REPLIES = 32
     """The sticker reply buttons on role subscription messages are hidden."""
+
+
+class TeamMembershipState(enum.IntEnum):
+    """Whether a user is already a member of a team."""
+    INVITED = 1
+    """The user was invited to the team."""
+    ACCEPTED = 2
+    """The user is a member of the team."""
 
 
 class TextInputStyle(enum.IntEnum):

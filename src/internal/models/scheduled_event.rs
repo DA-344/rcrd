@@ -1,5 +1,7 @@
 //! Guild Scheduled Event Resource.
 
+use std::collections::HashMap;
+
 use crate::internal::macros::{attachable, child_model, int_enum};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
@@ -46,6 +48,13 @@ pub struct GuildScheduledEvent {
     pub image_hash: Option<String>,
     /// How often the event repeats.
     pub recurrence_rule: Option<GuildScheduledEventRecurrenceRule>,
+    /// The dates of a repeating event that were changed or cancelled.
+    #[serde(
+        default,
+        rename = "guild_scheduled_event_exceptions",
+        deserialize_with = "super::message::null_as_default"
+    )]
+    pub exceptions: Vec<GuildScheduledEventException>,
 }
 
 impl GuildScheduledEvent {
@@ -218,8 +227,39 @@ int_enum! {
 pub struct GuildScheduledEventSubscriber {
     /// The ID of the scheduled event.
     pub guild_scheduled_event_id: Snowflake,
+    /// The ID of the exception the user is subscribed to, if it is only one date of the event.
+    pub guild_scheduled_event_exception_id: Option<Snowflake>,
     /// The user.
     pub user: User,
     /// The member of the guild, if it was requested and the user is still in the guild.
     pub member: Option<Member>,
+}
+
+/// A single date of a repeating event that was changed or cancelled.
+#[apply(attachable)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuildScheduledEventException {
+    /// The ID of the scheduled event.
+    pub event_id: Snowflake,
+    /// The exception's ID, which contains the original date.
+    pub event_exception_id: Snowflake,
+    /// The new start, or ``None`` if it was not changed.
+    pub scheduled_start_time: Option<Timestamp>,
+    /// The new end, or ``None`` if it was not changed.
+    pub scheduled_end_time: Option<Timestamp>,
+    /// Whether the event does not take place on this date.
+    #[serde(default)]
+    pub is_canceled: bool,
+}
+
+/// The numbers of users who are subscribed to a scheduled event.
+#[apply(attachable)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuildScheduledEventUserCounts {
+    /// The number of users who are subscribed to the whole event.
+    #[serde(rename = "guild_scheduled_event_count")]
+    pub event_count: u64,
+    /// The number of users who are subscribed to each exception, by its ID.
+    #[serde(default, rename = "guild_scheduled_event_exception_counts")]
+    pub exception_counts: HashMap<Snowflake, u64>,
 }

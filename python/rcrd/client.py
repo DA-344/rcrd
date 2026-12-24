@@ -14,9 +14,10 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Unpack, cast, overload
 
 from ._events import EVENT_NAMES, _Listeners
-from ._rcrd import GatewayClient, Interaction, MemoryRateLimiter, Message
+from ._rcrd import GatewayClient, Http, Interaction, MemoryRateLimiter, Message
 from ._typing import (
     Bindable,
+    CacheT,
     ContextT,
     CoroutineFunction,
     InteractionT,
@@ -46,10 +47,10 @@ from .commands import (
     duet,
     prefix_command,
 )
-from .commands.core import _created
+from .commands.core import _created, _snowflake
 from .commands.hooks import handle_error
-from .components import ComponentListener, component_listener
-from .enums import Intents, InteractionType, Status
+from .components import ComponentListener, _Listener, component_listener
+from .enums import Intents, InteractionType, Status, TeamMembershipState
 from .modals import ModalListener, modal_listener
 from .modules import (
     LoadedModule,
@@ -60,9 +61,13 @@ from .modules import (
 )
 
 if TYPE_CHECKING:
-    from ._rcrd import Activity, ApplicationCommand, GuildRef, Http, SnowflakeLike, User
-    from .cache import Cache
-    from .commands.core import CommandCallback, CommandOptions, SharedOptions
+    from ._rcrd import Activity, ApplicationCommand, GuildRef, SnowflakeLike, User
+    from .commands.core import (
+        CommandCallback,
+        CommandOptions,
+        GroupOptions,
+        SharedOptions,
+    )
     from .commands.hooks import HookCallback
     from .ratelimits import RateLimiter
 
@@ -104,6 +109,18 @@ def _without_prefix(content: str, prefix: str | Sequence[str]) -> str | None:
     prefixes = (prefix,) if isinstance(prefix, str) else prefix
     matching = [len(item) for item in prefixes if content.startswith(item)]
     return content[max(matching) :] if matching else None
+
+
+def _warn_if_shadowed(listener: _Listener, others: Sequence[_Listener]) -> None:
+    for other in others:
+        if listener._is_shadowed_by(other):
+            log.warning(
+                "%s was added before %s and matches some of its custom IDs, such as %r. Only the first listener is called, so add the most specific one first",
+                getattr(other.callback, "__qualname__", other.callback),
+                getattr(listener.callback, "__qualname__", listener.callback),
+                listener._example,
+            )
+            return
 
 
 @dataclass(eq=False)
@@ -216,7 +233,10 @@ def _resolve_classes(
     return cast("_Classes", tuple(classes))
 
 
-class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]):  # noqa: UP046
+class Client(
+    _Listeners[InteractionT],
+    Generic[InteractionT, ContextT, TreeT, CacheT],  # noqa: UP046
+):
     """Represents a client that connects to Discord.
 
     Event listeners can be registered with :meth:`event`, which uses the name of the
@@ -249,6 +269,9 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
     :class:`Context` and :class:`CommandTree`. ``rcrd.Client[MyInteraction](intents=...)`` also
     works without a subclass.
 
+    The fourth type argument is only used for type checking. It is the type of :attr:`cache`, such
+    as :class:`MemoryCache`.
+
     Parameters
     -----------
     intents: :class:`Intents` | :class:`int`
@@ -269,18 +292,28 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         The prefix of :class:`Duet` and :class:`PrefixCommand`, such as ``"!"``. It can also be a
         function or coroutine function that returns the prefix for a message. Commands cannot be
         used by sending a message if this is :data:`None`.
+    timeout: :class:`float` | :data:`None`
+        The number of seconds to wait for the response of a request. Defaults to 30.
+    max_retries: :class:`int` | :data:`None`
+        How many times a request is sent again after it fails. Defaults to 3. See :class:`Http`.
+    base_url: :class:`str` | :data:`None`
+        The base URL of requests, for example to use a proxy or to test the client. The token is
+        sent to it.
     """
 
     def __init__(
         self,
         *,
         intents: Intents | int,
-        cache: Cache | None = None,
+        cache: CacheT | None = None,
         rate_limiter: RateLimiter | None = None,
         shard_count: int | None = None,
         compress: bool | None = None,
         large_threshold: int | None = None,
         prefix: Prefix = None,
+        timeout: float | None = None,
+        max_retries: int | None = None,
+        base_url: str | None = None,
     ) -> None:
         """Creates a client. No connection is made until the client is started.
 
@@ -304,6 +337,13 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
             The prefix of :class:`Duet` and :class:`PrefixCommand`, such as ``"!"``. It can also be a
             function or coroutine function that returns the prefix for a message. Commands cannot be
             used by sending a message if this is :data:`None`.
+        timeout: :class:`float` | :data:`None`
+            The number of seconds to wait for the response of a request. Defaults to 30.
+        max_retries: :class:`int` | :data:`None`
+            How many times a request is sent again after it fails. Defaults to 3. See :class:`Http`.
+        base_url: :class:`str` | :data:`None`
+            The base URL of requests, for example to use a proxy or to test the client. The token is
+            sent to it.
         """
         self.prefix = prefix
         """The prefix of commands that are used by sending a message. See :class:`PrefixCommand`."""
@@ -317,6 +357,12 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
             "compress": compress,
             "large_threshold": large_threshold,
         }
+        self._http_options: dict[str, Any] = {
+            "timeout": timeout,
+            "max_retries": max_retries,
+            "base_url": base_url,
+        }
+        self._owner_ids: frozenset[int] | None = None
         self._handlers: dict[str, list[Callable[[Any], Awaitable[Any]]]] = {}
         self._error_handler: Callable[[str, BaseException], Awaitable[Any]] | None = (
             None
@@ -384,9 +430,9 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         return self.gateway.http
 
     @property
-    def cache(self) -> Cache:
-        """:class:`Cache`: The cache used by the client."""
-        return cast("Cache", self.gateway.cache)
+    def cache(self) -> CacheT:
+        """:class:`Cache`: The cache used by the client. Its type is the fourth type argument of the client."""
+        return cast("CacheT", self.gateway.cache)
 
     @property
     def rate_limiter(self) -> RateLimiter:
@@ -414,6 +460,77 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
             The current user, or :data:`None` if it is not cached.
         """
         return await self.gateway.get_user()
+
+    async def fetch_owner_ids(self) -> frozenset[int]:
+        """|coro|
+
+        Fetches the IDs of the users who own the application. They are only fetched once after
+        each :meth:`login`.
+
+        If the application belongs to a team, these are its owner and the members who can manage
+        it. Members who have not accepted the invitation or can only view the application are not
+        included.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the application failed.
+        RuntimeError
+            The client is not logged in.
+
+        Returns
+        --------
+        frozenset[:class:`int`]
+            The IDs of the owners.
+        """
+        if self._owner_ids is None:
+            application = await self.http.fetch_application()
+            team, owner = application.team, application.owner
+            if team is not None:
+                self._owner_ids = frozenset(
+                    {
+                        team.owner_user_id,
+                        *(
+                            member.user.id
+                            for member in team.members
+                            if member.membership_state == TeamMembershipState.ACCEPTED
+                            and member.role in ("admin", "developer")
+                        ),
+                    }
+                )
+            else:
+                self._owner_ids = frozenset(() if owner is None else (owner.id,))
+        return self._owner_ids
+
+    async def is_owner(self, user: SnowflakeLike) -> bool:
+        """|coro|
+
+        Checks whether a user owns the application. See :meth:`fetch_owner_ids`.
+
+        .. code-block:: python3
+
+            @client.check
+            async def only_owners(ctx: rcrd.Context) -> bool:
+                return await client.is_owner(ctx.author)
+
+        Parameters
+        -----------
+        user: :class:`SnowflakeLike`
+            The user or their ID.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the application failed.
+        RuntimeError
+            The client is not logged in.
+
+        Returns
+        --------
+        :class:`bool`
+            Whether the user is an owner.
+        """
+        return _snowflake(user) in await self.fetch_owner_ids()
 
     @property
     def is_ready(self) -> bool:
@@ -538,8 +655,10 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         elif isinstance(item, Hook):
             self.commands._hooks.append(item)
         elif isinstance(item, ComponentListener):
+            _warn_if_shadowed(item, self._component_listeners)
             self._component_listeners.append(item)
         elif isinstance(item, ModalListener):
+            _warn_if_shadowed(item, self._modal_listeners)
             self._modal_listeners.append(item)
         elif not isinstance(item, EventListener):
             raise TypeError(f"{item!r} cannot be added to a client")
@@ -1007,7 +1126,7 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         description: str = "...",
         *,
         cls: None = None,
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> Group: ...
     @overload
     def create_group[G: Group](
@@ -1016,7 +1135,7 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         description: str = "...",
         *,
         cls: Callable[..., G],
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> G: ...
     def create_group(
         self,
@@ -1024,7 +1143,7 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         description: str = "...",
         *,
         cls: Callable[..., Group] | None = None,
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> Group:
         """Creates a group of slash commands and adds it to the client. This is a shortcut for
         :class:`Group` and :meth:`add`.
@@ -1037,8 +1156,8 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
             The group's description.
         cls: Callable[..., :class:`Group`] | :data:`None`
             The class of the group. Defaults to :attr:`CommandTree.group_cls` of the tree.
-        **options: Unpack[CommandOptions]
-            The other parameters of :class:`BaseCommand`, such as ``guilds``.
+        **options: Unpack[GroupOptions]
+            The other parameters of :class:`BaseCommand`, such as ``guilds``, and ``aliases``.
 
         Raises
         -------
@@ -1145,7 +1264,8 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         the listener handles. It can be left out to handle every type.
         Placeholders in the template, such as ``ticket_id`` in ``"ticket:close:{ticket_id}"``, are
         passed to the parameters with the same name and converted to their annotated type.
-        Only the first listener that matches an interaction is called.
+        Only the first listener that matches an interaction is called. A warning is logged if
+        another one that was added before matches the same custom IDs.
 
         Parameters
         -----------
@@ -1182,7 +1302,8 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         The coroutine receives the interaction. Its other parameters receive the placeholders of
         the template and the values of the fields with the same custom ID, which are converted to
         the annotated type. See :func:`modal_listener` for the supported annotations.
-        Only the first listener that matches an interaction is called.
+        Only the first listener that matches an interaction is called. A warning is logged if
+        another one that was added before matches the same custom IDs.
 
         Parameters
         -----------
@@ -1258,19 +1379,25 @@ class Client(_Listeners[InteractionT], Generic[InteractionT, ContextT, TreeT]): 
         -------
         HTTPException
             Logging in failed.
+        ValueError
+            The token has characters that cannot be sent.
         """
         options = {
             key: value for key, value in self._options.items() if value is not None
+        }
+        http_options = {
+            key: value for key, value in self._http_options.items() if value is not None
         }
         gateway = GatewayClient(
             token,
             self.intents,
             cache=self._cache,
-            rate_limiter=self._rate_limiter,
+            http=Http(token, rate_limiter=self._rate_limiter, **http_options),
             **options,
         )
         await gateway.login()
         self._gateway = gateway
+        self._owner_ids = None
         if not self._is_set_up:
             for handler in tuple(self._setup_handlers):
                 await handler(self)

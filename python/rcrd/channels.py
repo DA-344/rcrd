@@ -43,7 +43,11 @@ class GuildChannel(Channel):
     fetch_invites = Channel._fetch_invites
     """Fetches the active invites of the channel."""
     permissions_for = Channel._permissions_for
+    """Fetches the permissions of a member in the channel. This is the same as :meth:`fetch_permissions_for`."""
+    fetch_permissions_for = Channel._permissions_for
     """Fetches the permissions of a member in the channel."""
+    fetch_role_permissions = Channel._fetch_role_permissions
+    """Fetches the permissions of a role in the channel."""
     create_webhook = Channel._create_webhook
     """Creates a webhook in the channel."""
     create_invite = Channel._create_invite
@@ -90,7 +94,15 @@ class _VoiceChannel(_GuildMessageChannel):
         """Connects to the voice channel."""
 
 
-class _PostChannel(GuildChannel, Postable):
+class _ThreadParent(GuildChannel):
+    __slots__ = ()
+    fetch_public_archived_threads = Channel._fetch_public_archived_threads
+    """Fetches the archived public threads of the channel."""
+    search_threads = Channel._search_threads
+    """Searches the threads of the channel."""
+
+
+class _PostChannel(_ThreadParent, Postable):
     __slots__ = ()
     create_post = Channel._create_post
     """Creates a post in the channel."""
@@ -108,11 +120,13 @@ class Thread(_GuildMessageChannel):
     """Adds a user to the thread."""
     remove_thread_member = Channel._remove_thread_member
     """Removes a user from the thread."""
+    fetch_thread_member = Channel._fetch_thread_member
+    """Fetches a member of the thread."""
     fetch_thread_members = Channel._fetch_thread_members
     """Fetches the members of the thread."""
 
 
-class TextChannel(_GuildMessageChannel):
+class TextChannel(_GuildMessageChannel, _ThreadParent):
     """Represents a text channel in a guild."""
 
     __slots__ = ()
@@ -126,6 +140,12 @@ class TextChannel(_GuildMessageChannel):
 
     create_thread = Channel._create_thread
     """Creates a thread in the channel without a starter message."""
+    fetch_private_archived_threads = Channel._fetch_private_archived_threads
+    """Fetches the archived private threads of the channel."""
+    fetch_joined_private_archived_threads = (
+        Channel._fetch_joined_private_archived_threads
+    )
+    """Fetches the archived private threads of the channel that the client has joined."""
 
 
 class DMChannel(PrivateChannel):
@@ -161,6 +181,10 @@ class GroupDMChannel(PrivateChannel):
     """Represents a direct message channel between multiple users."""
 
     __slots__ = ()
+    add_recipient = Channel._add_recipient
+    """Adds a user to the group."""
+    remove_recipient = Channel._remove_recipient
+    """Removes a user from the group."""
 
     if TYPE_CHECKING:
 
@@ -183,7 +207,7 @@ class CategoryChannel(GuildChannel):
             ...
 
 
-class AnnouncementChannel(_GuildMessageChannel):
+class AnnouncementChannel(_GuildMessageChannel, _ThreadParent):
     """Represents a channel whose messages can be published to the channels that follow it."""
 
     __slots__ = ()
@@ -251,6 +275,11 @@ class StageChannel(_VoiceChannel):
         def kind(self) -> Literal[ChannelType.GUILD_STAGE_VOICE]:
             """:class:`ChannelType`: The channel's type."""
             ...
+
+    create_stage_instance = Channel._create_stage_instance
+    """Starts a stage in the channel."""
+    fetch_stage_instance = Channel._fetch_stage_instance
+    """Fetches the stage of the channel."""
 
 
 class DirectoryChannel(GuildChannel):

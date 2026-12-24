@@ -37,6 +37,14 @@ class _StubLoader(SourceFileLoader):
                 and node.module in ("channels", "protocols")
             ]
             tree.body = [node for node in tree.body if node not in late] + late
+            # The stubs only have its type, but it is the default of many parameters.
+            index = next(
+                index
+                for index, node in enumerate(tree.body)
+                if isinstance(node, ast.AnnAssign)
+                and ast.unparse(node.target) == "UNSET"
+            )
+            tree.body[index : index + 1] = ast.parse("UNSET = Unset()").body
         else:
             # The stubs inherit from these classes, so they do not have to be registered.
             tree.body = [

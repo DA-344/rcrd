@@ -1,10 +1,10 @@
-//! Emoji Resource endpoints (guild emojis).
+//! Emoji Resource endpoints (emojis of guilds and applications).
 
 use crate::internal::error::Result;
 use crate::internal::http::entities::InGuild;
 use crate::internal::http::{Http, Request};
 use crate::internal::macros::json_map;
-use crate::internal::models::{Emoji, Snowflake};
+use crate::internal::models::{Attach, Emoji, Snowflake};
 
 impl Http {
     /// Fetches the custom emojis of a guild.
@@ -86,5 +86,64 @@ impl Http {
         let request =
             Request::delete(format!("/guilds/{guild_id}/emojis/{emoji_id}")).reason(reason);
         self.request(request).await
+    }
+
+    async fn application_emojis_path(&self) -> Result<String> {
+        let application_id = self.application_id().await?;
+        Ok(format!("/applications/{application_id}/emojis"))
+    }
+
+    /// Fetches the emojis of the application, which it can use everywhere.
+    ///
+    /// `GET /applications/{application.id}/emojis`
+    pub async fn list_application_emojis(&self) -> Result<Vec<Emoji>> {
+        #[derive(serde::Deserialize)]
+        struct Emojis {
+            items: Vec<Emoji>,
+        }
+        impl Attach for Emojis {
+            fn attach(&mut self, http: &Http) {
+                self.items.attach(http);
+            }
+        }
+        let path = self.application_emojis_path().await?;
+        Ok(self.request::<Emojis>(Request::get(path)).await?.items)
+    }
+
+    /// Fetches an emoji of the application.
+    ///
+    /// `GET /applications/{application.id}/emojis/{emoji.id}`
+    pub async fn get_application_emoji(&self, emoji_id: Snowflake) -> Result<Emoji> {
+        let path = self.application_emojis_path().await?;
+        self.request(Request::get(format!("{path}/{emoji_id}")))
+            .await
+    }
+
+    /// Creates an emoji of the application. The image is given as a data URI.
+    ///
+    /// `POST /applications/{application.id}/emojis`
+    pub async fn create_application_emoji(&self, name: &str, image: &str) -> Result<Emoji> {
+        let path = self.application_emojis_path().await?;
+        let body = crate::internal::macros::json_map!({ "name": name, "image": image });
+        self.request(Request::post(path).json(&body)?).await
+    }
+
+    /// Changes the name of an emoji of the application.
+    ///
+    /// `PATCH /applications/{application.id}/emojis/{emoji.id}`
+    pub async fn modify_application_emoji(&self, emoji_id: Snowflake, name: &str) -> Result<Emoji> {
+        let path = self.application_emojis_path().await?;
+        let body = crate::internal::macros::json_map!({ "name": name });
+        self.request(Request::patch(format!("{path}/{emoji_id}")).json(&body)?)
+            .await
+    }
+
+    /// Deletes an emoji of the application.
+    ///
+    /// `DELETE /applications/{application.id}/emojis/{emoji.id}`
+    pub async fn delete_application_emoji(&self, emoji_id: Snowflake) -> Result<()> {
+        let path = self.application_emojis_path().await?;
+        self.request(Request::delete(format!("{path}/{emoji_id}")))
+            .await
     }
 }

@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime
 import os
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
-from typing import Any, Literal, Self, overload
+from typing import Any, Final, Literal, Self, final, overload
 
 from ._component_types import Component as Component
 from ._component_types import ComponentLike as ComponentLike
@@ -21,9 +21,23 @@ from .channels import DMChannel, PublicThread, Thread
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
 from .ratelimits import RateLimiter
+from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
 
 def _register_channel_types(classes: Mapping[int, type[Channel]]) -> None:
     """Registers the Python class used for each channel type."""
+
+@final
+class Unset:
+    """The type of :data:`UNSET`."""
+
+    def __bool__(self) -> Literal[False]:
+        """True if self else False"""
+
+UNSET: Final[Unset]
+"""The default of parameters that are left out, which are not changed.
+
+In the methods that edit something, :data:`None` is different: it removes the value. Pass this constant to
+leave a parameter out depending on a condition. It is false, like :data:`None`."""
 
 type VoiceEventKind = Literal["ready", "speaking", "clients_connect", "client_disconnect", "client_flags", "backend_version", "audio", "reconnecting", "resumed", "disconnected"]
 """The name of a voice event."""
@@ -34,14 +48,27 @@ class DiscordException(Exception):
 class HTTPException(DiscordException):
     """The exception raised when an HTTP request fails."""
 
-    status: int
-    """:class:`int`: The HTTP status code of the response."""
-    code: int
-    """:class:`int`: The error code sent by Discord."""
-    message: str
-    """:class:`str`: The error message sent by Discord."""
+    status: int | None
+    """:class:`int` | :data:`None`: The HTTP status code of the response, or :data:`None` if there was no response."""
+    code: int | None
+    """:class:`int` | :data:`None`: The error code sent by Discord, or :data:`None` if Discord did not reject the request."""
+    message: str | None
+    """:class:`str` | :data:`None`: The error message."""
     errors: dict[str, Any] | None
     """dict[:class:`str`, Any] | :data:`None`: The errors of individual fields, if the request contained invalid values."""
+
+class NotFound(HTTPException):
+    """The exception raised when an object does not exist or cannot be seen, which is the status 404."""
+
+class Forbidden(HTTPException):
+    """The exception raised when the bot is not allowed to do something, which is the status 403."""
+
+class ConnectionFailed(HTTPException):
+    """The exception raised when Discord does not answer a request, for example because the connection fails or takes too long.
+
+    Discord might still have received the request, so do not assume that nothing was done. The reason
+    is in ``__cause__``, which is a :exc:`TimeoutError` or another :exc:`OSError`.
+    """
 
 class RateLimitExceeded(HTTPException):
     """The exception raised when a request is still rate limited after every retry, or when the rate limiter does not send it."""
@@ -273,13 +300,94 @@ class ActivityEmoji:
             The created object.
         """
 
+class ActivityInstance:
+    """An activity that is running in a channel."""
+    @property
+    def application_id(self) -> int:
+        """The ID of the application."""
+    @property
+    def instance_id(self) -> str:
+        """The ID of the instance."""
+    @property
+    def launch_id(self) -> str:
+        """The ID of the launch."""
+    @property
+    def location(self) -> ActivityLocation:
+        """Where the activity is running."""
+    @property
+    def users(self) -> list[int]:
+        """The IDs of the users who are in the activity."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> ActivityInstance:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`ActivityInstance`
+            The created object.
+        """
+
+class ActivityLocation:
+    """Where an activity is running."""
+    @property
+    def id(self) -> str:
+        """The ID of the location."""
+    @property
+    def kind(self) -> ActivityLocationKind:
+        """The type of the location."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the channel."""
+    @property
+    def guild_id(self) -> int | None:
+        """The ID of the guild."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> ActivityLocation:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`ActivityLocation`
+            The created object.
+        """
+
 class ActivityParty:
     """The party of an activity."""
     @property
     def id(self) -> str | None:
         """The party's ID."""
     @property
-    def size(self) -> dict[str, Any] | None:
+    def size(self) -> tuple[int, int] | None:
         """The current and maximum size of the party."""
     def to_dict(self) -> dict[str, Any]:
         """Converts the object to a dictionary in Discord's format.
@@ -375,6 +483,133 @@ class ActivityTimestamps:
             The created object.
         """
 
+class Application:
+    """The application of the bot, with the settings of the developer portal."""
+    @property
+    def id(self) -> int:
+        """The application's ID."""
+    @property
+    def name(self) -> str:
+        """The application's name."""
+    @property
+    def description(self) -> str:
+        """The application's description."""
+    @property
+    def owner(self) -> User | None:
+        """The user who owns the application. If the application belongs to a team, this is a user that
+        represents the team, and the members are in ``team``.
+        """
+    @property
+    def team(self) -> Team | None:
+        """The team the application belongs to."""
+    @property
+    def bot(self) -> User | None:
+        """The user of the bot."""
+    @property
+    def bot_public(self) -> bool | None:
+        """Whether anyone can add the bot to a guild."""
+    @property
+    def bot_require_code_grant(self) -> bool | None:
+        """Whether adding the bot requires the whole OAuth2 code grant."""
+    @property
+    def guild_id(self) -> int | None:
+        """The ID of the guild linked to the application."""
+    @property
+    def primary_sku_id(self) -> int | None:
+        """The ID of the SKU of the game, if the application is a game sold on Discord."""
+    @property
+    def slug(self) -> str | None:
+        """The end of the URL of the store page, if the application is a game sold on Discord."""
+    @property
+    def flags(self) -> int | None:
+        """The application's flags."""
+    @property
+    def flags_new(self) -> str | None:
+        """The application's flags as a decimal string, which can hold more than 53 bits."""
+    @property
+    def verify_key(self) -> str | None:
+        """The key used to verify interactions that are received over HTTP."""
+    @property
+    def approximate_guild_count(self) -> int | None:
+        """The approximate number of guilds the application was added to."""
+    @property
+    def approximate_user_install_count(self) -> int | None:
+        """The approximate number of users who added the application to their account."""
+    @property
+    def approximate_user_authorization_count(self) -> int | None:
+        """The approximate number of users who authorized the application with OAuth2."""
+    @property
+    def redirect_uris(self) -> list[str]:
+        """The URLs OAuth2 can redirect to."""
+    @property
+    def rpc_origins(self) -> list[str]:
+        """The origins that can use RPC."""
+    @property
+    def interactions_endpoint_url(self) -> str | None:
+        """The URL that receives interactions, if they are not received by the gateway."""
+    @property
+    def role_connections_verification_url(self) -> str | None:
+        """The URL users open to connect their account for linked roles."""
+    @property
+    def event_webhooks_url(self) -> str | None:
+        """The URL that receives webhook events."""
+    @property
+    def event_webhooks_status(self) -> EventWebhooksStatus | None:
+        """Whether webhook events are enabled."""
+    @property
+    def event_webhooks_types(self) -> list[str]:
+        """The types of webhook events the application receives."""
+    @property
+    def tags(self) -> list[str]:
+        """The tags that describe the application, up to 5."""
+    @property
+    def install_params(self) -> InstallParams | None:
+        """The scopes and permissions the application asks for when it is added."""
+    @property
+    def integration_types_config(self) -> dict[str, Any]:
+        """The settings of each way to install the application. The key is ``"0"`` for guilds and
+        ``"1"`` for users.
+        """
+    @property
+    def custom_install_url(self) -> str | None:
+        """The URL used to add the application, if it is not the default one."""
+    @property
+    def terms_of_service_url(self) -> str | None:
+        """The URL of the terms of service."""
+    @property
+    def privacy_policy_url(self) -> str | None:
+        """The URL of the privacy policy."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Application:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Application`
+            The created object.
+        """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The application's icon, if it has one."""
+    @property
+    def cover_image(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The application's cover image, if it has one."""
+
 class ApplicationCommand:
     """A command that is registered on Discord."""
     @property
@@ -452,29 +687,30 @@ class ApplicationCommand:
     async def edit(
         self,
         *,
-        name: str | None = None,
-        description: str | None = None,
-        options: Sequence[ApplicationCommandOption | Mapping[str, Any]] | None = None,
-        default_member_permissions: Permissions | int | None = None,
-        nsfw: bool | None = None,
+        name: str | Unset = UNSET,
+        description: str | Unset = UNSET,
+        options: Sequence[ApplicationCommandOption | Mapping[str, Any]] | Unset = UNSET,
+        default_member_permissions: Permissions | int | None | Unset = UNSET,
+        nsfw: bool | Unset = UNSET,
     ) -> ApplicationCommand:
         """|coro|
 
         Edits the command.
 
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
-        description: :class:`str` | :data:`None`
+        description: :class:`str`
             The new description.
-        options: Sequence[:class:`ApplicationCommandOption` | Mapping[:class:`str`, Any]] | :data:`None`
+        options: Sequence[:class:`ApplicationCommandOption` | Mapping[:class:`str`, Any]]
             The new options. This replaces every existing option.
         default_member_permissions: :class:`Permissions` | :class:`int` | :data:`None`
             The permissions a member needs to use the command.
-        nsfw: :class:`bool` | :data:`None`
+        nsfw: :class:`bool`
             Whether the command can only be used in age-restricted channels.
 
         Raises
@@ -1477,6 +1713,45 @@ class AuditLogOptions:
             The created object.
         """
 
+class AuthorizationInfo:
+    """What an access token can be used for."""
+    @property
+    def application(self) -> Any:
+        """The application, which only has some of its fields."""
+    @property
+    def scopes(self) -> list[str]:
+        """The scopes the user has authorized."""
+    @property
+    def expires(self) -> str:
+        """When the access token expires."""
+    @property
+    def user(self) -> User | None:
+        """The user, if the token has the scope ``identify``."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> AuthorizationInfo:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`AuthorizationInfo`
+            The created object.
+        """
+
 class AutoModerationAction:
     """An action that is taken when an auto moderation rule is triggered."""
     @property
@@ -1815,7 +2090,7 @@ class AutoModerationRule:
         :class:`AutoModerationRule`
             The rule with up-to-date data.
         """
-    async def edit(self, *, name: str | None = None, event_type: AutoModerationEventType | int | None = None, trigger_metadata: AutoModerationTriggerMetadata | Mapping[str, Any] | None = None, actions: Sequence[AutoModerationAction | Mapping[str, Any]] | None = None, enabled: bool | None = None, exempt_roles: Sequence[SnowflakeLike] | None = None, exempt_channels: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> AutoModerationRule:
+    async def edit(self, *, name: str | Unset = UNSET, event_type: AutoModerationEventType | int | Unset = UNSET, trigger_metadata: AutoModerationTriggerMetadata | Mapping[str, Any] | Unset = UNSET, actions: Sequence[AutoModerationAction | Mapping[str, Any]] | Unset = UNSET, enabled: bool | Unset = UNSET, exempt_roles: Sequence[SnowflakeLike] | Unset = UNSET, exempt_channels: Sequence[SnowflakeLike] | Unset = UNSET, reason: str | None = None) -> AutoModerationRule:
         """|coro|
 
         Edits the rule.
@@ -1824,19 +2099,19 @@ class AutoModerationRule:
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
-        event_type: :class:`AutoModerationEventType` | :class:`int` | :data:`None`
+        event_type: :class:`AutoModerationEventType` | :class:`int`
             What the rule checks.
-        trigger_metadata: :class:`AutoModerationTriggerMetadata` | Mapping[:class:`str`, Any] | :data:`None`
+        trigger_metadata: :class:`AutoModerationTriggerMetadata` | Mapping[:class:`str`, Any]
             The settings of the trigger, such as the texts that trigger the rule.
-        actions: Sequence[:class:`AutoModerationAction` | Mapping[:class:`str`, Any]] | :data:`None`
+        actions: Sequence[:class:`AutoModerationAction` | Mapping[:class:`str`, Any]]
             The actions that are taken when the rule is triggered.
-        enabled: :class:`bool` | :data:`None`
+        enabled: :class:`bool`
             Whether the rule is enabled.
-        exempt_roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+        exempt_roles: Sequence[:class:`SnowflakeLike`]
             The IDs of the roles that are not affected by the rule, up to 20.
-        exempt_channels: Sequence[:class:`SnowflakeLike`] | :data:`None`
+        exempt_channels: Sequence[:class:`SnowflakeLike`]
             The IDs of the channels that are not affected by the rule, up to 50.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
@@ -2270,6 +2545,9 @@ class Channel:
     def default_forum_layout(self) -> ForumLayoutType | None:
         """The default layout of posts in the forum channel."""
     @property
+    def default_tag_setting(self) -> ForumTagSetting | None:
+        """Which posts are shown when tags are selected in the forum or media channel."""
+    @property
     def newly_created(self) -> bool | None:
         """Whether the thread was just created. This is only sent with the thread create event."""
     @property
@@ -2637,35 +2915,44 @@ class Channel:
     async def edit(
         self,
         *,
-        name: str | None = None,
-        topic: str | None = None,
-        position: int | None = None,
-        nsfw: bool | None = None,
-        rate_limit_per_user: int | None = None,
-        bitrate: int | None = None,
-        user_limit: int | None = None,
-        parent_id: SnowflakeLike | None = None,
-        rtc_region: str | None = None,
-        video_quality_mode: VideoQualityMode | int | None = None,
-        permission_overwrites: Sequence[PermissionOverwrite | Mapping[str, Any]] | None = None,
-        flags: ChannelFlags | int | None = None,
-        kind: ChannelType | int | None = None,
-        archived: bool | None = None,
-        locked: bool | None = None,
-        invitable: bool | None = None,
-        auto_archive_duration: int | None = None,
-        applied_tags: Sequence[SnowflakeLike] | None = None,
+        name: str | Unset = UNSET,
+        topic: str | None | Unset = UNSET,
+        position: int | None | Unset = UNSET,
+        nsfw: bool | None | Unset = UNSET,
+        rate_limit_per_user: int | None | Unset = UNSET,
+        bitrate: int | None | Unset = UNSET,
+        user_limit: int | None | Unset = UNSET,
+        parent_id: SnowflakeLike | None | Unset = UNSET,
+        rtc_region: str | None | Unset = UNSET,
+        video_quality_mode: VideoQualityMode | int | None | Unset = UNSET,
+        permission_overwrites: Sequence[PermissionOverwrite | Mapping[str, Any]] | None | Unset = UNSET,
+        flags: ChannelFlags | int | Unset = UNSET,
+        kind: ChannelType | int | Unset = UNSET,
+        archived: bool | Unset = UNSET,
+        locked: bool | Unset = UNSET,
+        invitable: bool | Unset = UNSET,
+        auto_archive_duration: int | Unset = UNSET,
+        applied_tags: Sequence[SnowflakeLike] | Unset = UNSET,
+        available_tags: Sequence[ForumTag | Mapping[str, Any]] | Unset = UNSET,
+        default_reaction_emoji: DefaultReaction | Mapping[str, Any] | None | Unset = UNSET,
+        default_sort_order: SortOrderType | int | None | Unset = UNSET,
+        default_forum_layout: ForumLayoutType | int | Unset = UNSET,
+        default_tag_setting: ForumTagSetting | str | Unset = UNSET,
+        default_thread_rate_limit_per_user: int | Unset = UNSET,
+        default_auto_archive_duration: int | None | Unset = UNSET,
         reason: str | None = None,
     ) -> Channel:
         """|coro|
 
         Edits the channel.
-        Only the given parameters are changed. Which parameters can be used depends on the type
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+        Which parameters can be used depends on the type
         of the channel.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
         topic: :class:`str` | :data:`None`
             The new topic.
@@ -2687,22 +2974,37 @@ class Channel:
             The new camera video quality of the voice channel.
         permission_overwrites: Sequence[:class:`PermissionOverwrite` | Mapping[:class:`str`, Any]] | :data:`None`
             The new permission overwrites.
-        flags: :class:`ChannelFlags` | :class:`int` | :data:`None`
+        flags: :class:`ChannelFlags` | :class:`int`
             The new flags.
-        kind: :class:`ChannelType` | :class:`int` | :data:`None`
+        kind: :class:`ChannelType` | :class:`int`
             The new type of the channel. Only text and announcement channels can be
             converted into each other.
-        archived: :class:`bool` | :data:`None`
+        archived: :class:`bool`
             Whether the thread is archived.
-        locked: :class:`bool` | :data:`None`
+        locked: :class:`bool`
             Whether the thread is locked.
-        invitable: :class:`bool` | :data:`None`
+        invitable: :class:`bool`
             Whether members who are not moderators can add others to the thread. This only
             applies to private threads.
-        auto_archive_duration: :class:`int` | :data:`None`
+        auto_archive_duration: :class:`int`
             The number of minutes of inactivity after which the thread is archived.
-        applied_tags: Sequence[:class:`SnowflakeLike`] | :data:`None`
+        applied_tags: Sequence[:class:`SnowflakeLike`]
             The tags applied to the thread.
+        available_tags: Sequence[:class:`ForumTag` | Mapping[:class:`str`, Any]]
+            The tags that can be used in a forum or media channel. When editing, tags that are not
+            in the list are deleted.
+        default_reaction_emoji: :class:`DefaultReaction` | Mapping[:class:`str`, Any] | :data:`None`
+            The emoji of the reaction button of posts, with an ``emoji_id`` or ``emoji_name``.
+        default_sort_order: :class:`SortOrderType` | :class:`int` | :data:`None`
+            The default order of posts.
+        default_forum_layout: :class:`ForumLayoutType` | :class:`int`
+            The default layout of posts.
+        default_tag_setting: :class:`ForumTagSetting` | :class:`str`
+            Which posts are shown when tags are selected.
+        default_thread_rate_limit_per_user: :class:`int`
+            The number of seconds a user has to wait between messages in new threads.
+        default_auto_archive_duration: :class:`int` | :data:`None`
+            The number of minutes of inactivity after which new threads are archived by default.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
 
@@ -2788,6 +3090,8 @@ class Channel:
         target_type: InviteTargetType | int | None = None,
         target_user_id: SnowflakeLike | None = None,
         target_application_id: SnowflakeLike | None = None,
+        target_user_ids: Sequence[SnowflakeLike] | None = None,
+        role_ids: Sequence[SnowflakeLike] | None = None,
         reason: str | None = None,
     ) -> Invite:
         """|coro|
@@ -2812,6 +3116,10 @@ class Channel:
             The ID of the user whose stream is displayed for the invite.
         target_application_id: :class:`SnowflakeLike` | :data:`None`
             The ID of the embedded application to open for the invite.
+        target_user_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the users who can accept the invite. Everyone can by default.
+        role_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the roles given to users who accept the invite.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
 
@@ -2912,6 +3220,234 @@ class Channel:
         -------
         HTTPException
             Following the channel failed.
+        """
+    async def _fetch_role_permissions(self, role_id: SnowflakeLike) -> Permissions:
+        """|coro|
+
+        Fetches the permissions of a role in the channel, including the channel's overwrites.
+
+        Parameters
+        -----------
+        role_id: :class:`SnowflakeLike`
+            The ID of the role.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the permissions failed.
+
+        Returns
+        --------
+        :class:`Permissions`
+            The permissions of the role.
+        """
+    async def _fetch_thread_member(self, user_id: SnowflakeLike) -> ThreadMember:
+        """|coro|
+
+        Fetches a member of the thread.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the member failed, for example because the user is not in the thread.
+
+        Returns
+        --------
+        :class:`ThreadMember`
+            The requested member.
+        """
+    async def _fetch_public_archived_threads(self, *, before: str | None = None, limit: int | None = None) -> ThreadList:
+        """|coro|
+
+        Fetches the archived public threads of the channel, starting with the last archived one.
+
+        Parameters
+        -----------
+        before: :class:`str` | :data:`None`
+            Fetch threads that were archived before this ISO 8601 timestamp.
+        limit: :class:`int` | :data:`None`
+            The number of threads to fetch, between 2 and 100.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the threads failed.
+
+        Returns
+        --------
+        :class:`ThreadList`
+            The threads that were found.
+        """
+    async def _fetch_private_archived_threads(self, *, before: str | None = None, limit: int | None = None) -> ThreadList:
+        """|coro|
+
+        Fetches the archived private threads of the channel, starting with the last archived one. This
+        requires the permission to manage threads.
+
+        Parameters
+        -----------
+        before: :class:`str` | :data:`None`
+            Fetch threads that were archived before this ISO 8601 timestamp.
+        limit: :class:`int` | :data:`None`
+            The number of threads to fetch, between 2 and 100.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the threads failed.
+
+        Returns
+        --------
+        :class:`ThreadList`
+            The threads that were found.
+        """
+    async def _fetch_joined_private_archived_threads(self, *, before: SnowflakeLike | None = None, limit: int | None = None) -> ThreadList:
+        """|coro|
+
+        Fetches the archived private threads of the channel that the client has joined, starting with
+        the highest ID.
+
+        Parameters
+        -----------
+        before: :class:`SnowflakeLike` | :data:`None`
+            Fetch threads whose ID comes before this one.
+        limit: :class:`int` | :data:`None`
+            The number of threads to fetch, between 2 and 100.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the threads failed.
+
+        Returns
+        --------
+        :class:`ThreadList`
+            The threads that were found.
+        """
+    async def _search_threads(self, name: str | None = None, *, tags: Sequence[SnowflakeLike] | None = None, tag_setting: Literal["match_all", "match_some"] | None = None, archived: bool | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, sort_by: Literal["relevance", "creation_time", "last_message_time", "archive_time"] | None = None, sort_order: Literal["asc", "desc"] | None = None, limit: int | None = None, offset: int | None = None) -> ThreadSearch:
+        """|coro|
+
+        Searches the threads of the channel.
+
+        If Discord has to index the threads first, this waits for it.
+
+        Parameters
+        -----------
+        name: :class:`str` | :data:`None`
+            The text to search for in the names.
+        tags: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the tags the threads must have.
+        tag_setting: :class:`str` | :data:`None`
+            Whether the threads must have every tag, ``match_all``, or only one of them,
+            ``match_some``.
+        archived: :class:`bool` | :data:`None`
+            Whether the threads are archived.
+        before: :class:`SnowflakeLike` | :data:`None`
+            Search for threads whose ID comes before this one.
+        after: :class:`SnowflakeLike` | :data:`None`
+            Search for threads whose ID comes after this one.
+        sort_by: :class:`str` | :data:`None`
+            What the threads are sorted by: ``relevance``, ``creation_time``, ``last_message_time``
+            or ``archive_time``.
+        sort_order: :class:`str` | :data:`None`
+            The order of the results: ``asc`` or ``desc``.
+        limit: :class:`int` | :data:`None`
+            The number of threads to return, up to 25.
+        offset: :class:`int` | :data:`None`
+            The number of threads to skip, up to 9975.
+
+        Raises
+        -------
+        HTTPException
+            Searching the threads failed, for example because Discord did not finish indexing them,
+            which is the status 202.
+
+        Returns
+        --------
+        :class:`ThreadSearch`
+            The threads that were found.
+        """
+    async def _create_stage_instance(self, topic: str, *, privacy_level: StagePrivacyLevel | int | None = None, send_start_notification: bool | None = None, guild_scheduled_event_id: SnowflakeLike | None = None, reason: str | None = None) -> StageInstance:
+        """|coro|
+
+        Starts a stage in the channel.
+
+        Parameters
+        -----------
+        topic: :class:`str`
+            The topic of the stage, up to 120 characters.
+        privacy_level: :class:`StagePrivacyLevel` | :class:`int` | :data:`None`
+            The privacy level of the stage.
+        send_start_notification: :class:`bool` | :data:`None`
+            Whether to notify everyone in the guild.
+        guild_scheduled_event_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the scheduled event of the stage.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Starting the stage failed.
+
+        Returns
+        --------
+        :class:`StageInstance`
+            The stage that was started.
+        """
+    async def _fetch_stage_instance(self) -> StageInstance:
+        """|coro|
+
+        Fetches the stage of the channel.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the stage failed, for example because there is none.
+
+        Returns
+        --------
+        :class:`StageInstance`
+            The stage of the channel.
+        """
+    async def _add_recipient(self, user_id: SnowflakeLike, access_token: str, *, nick: str | None = None) -> None:
+        """|coro|
+
+        Adds a user to the group with their access token.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+        access_token: :class:`str`
+            The access token of the user, with the scope ``gdm.join``.
+        nick: :class:`str` | :data:`None`
+            The nickname of the user.
+
+        Raises
+        -------
+        HTTPException
+            Adding the user failed.
+        """
+    async def _remove_recipient(self, user_id: SnowflakeLike) -> None:
+        """|coro|
+
+        Removes a user from the group.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+
+        Raises
+        -------
+        HTTPException
+            Removing the user failed.
         """
     @property
     def guild(self) -> Guild | None:
@@ -4389,7 +4925,7 @@ class Emoji:
     @property
     def mention(self) -> str:
         """:class:`str`: The string used to write the emoji in a message."""
-    async def edit(self, *, name: str | None = None, roles: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> Emoji:
+    async def edit(self, *, name: str | Unset = UNSET, roles: Sequence[SnowflakeLike] | Unset = UNSET, reason: str | None = None) -> Emoji:
         """|coro|
 
         Edits the custom emoji.
@@ -4397,9 +4933,9 @@ class Emoji:
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
-        roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+        roles: Sequence[:class:`SnowflakeLike`]
             The IDs of the roles that can use the emoji. An empty list allows everyone to
             use it.
         reason: :class:`str` | :data:`None`
@@ -5607,34 +6143,36 @@ class Guild:
     async def edit(
         self,
         *,
-        name: str | None = None,
-        description: str | None = None,
-        verification_level: VerificationLevel | int | None = None,
-        default_message_notifications: DefaultMessageNotificationLevel | int | None = None,
-        explicit_content_filter: ExplicitContentFilterLevel | int | None = None,
-        afk_channel_id: SnowflakeLike | None = None,
-        afk_timeout: int | None = None,
-        icon: str | None = None,
-        banner: str | None = None,
-        splash: str | None = None,
-        system_channel_id: SnowflakeLike | None = None,
-        system_channel_flags: SystemChannelFlags | int | None = None,
-        rules_channel_id: SnowflakeLike | None = None,
-        public_updates_channel_id: SnowflakeLike | None = None,
-        safety_alerts_channel_id: SnowflakeLike | None = None,
-        preferred_locale: str | None = None,
-        features: Sequence[str] | None = None,
-        premium_progress_bar_enabled: bool | None = None,
+        name: str | Unset = UNSET,
+        description: str | None | Unset = UNSET,
+        verification_level: VerificationLevel | int | None | Unset = UNSET,
+        default_message_notifications: DefaultMessageNotificationLevel | int | None | Unset = UNSET,
+        explicit_content_filter: ExplicitContentFilterLevel | int | None | Unset = UNSET,
+        afk_channel_id: SnowflakeLike | None | Unset = UNSET,
+        afk_timeout: int | Unset = UNSET,
+        icon: str | None | Unset = UNSET,
+        banner: str | None | Unset = UNSET,
+        splash: str | None | Unset = UNSET,
+        system_channel_id: SnowflakeLike | None | Unset = UNSET,
+        system_channel_flags: SystemChannelFlags | int | Unset = UNSET,
+        rules_channel_id: SnowflakeLike | None | Unset = UNSET,
+        public_updates_channel_id: SnowflakeLike | None | Unset = UNSET,
+        safety_alerts_channel_id: SnowflakeLike | None | Unset = UNSET,
+        preferred_locale: str | None | Unset = UNSET,
+        features: Sequence[str] | Unset = UNSET,
+        premium_progress_bar_enabled: bool | Unset = UNSET,
         reason: str | None = None,
     ) -> Guild:
         """|coro|
 
         Edits the guild.
-        Only the given parameters are changed. Images are given as data URIs.
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+        Images are given as data URIs.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
         description: :class:`str` | :data:`None`
             The new description.
@@ -5646,7 +6184,7 @@ class Guild:
             The new explicit content filter.
         afk_channel_id: :class:`SnowflakeLike` | :data:`None`
             The ID of the new AFK channel.
-        afk_timeout: :class:`int` | :data:`None`
+        afk_timeout: :class:`int`
             The number of seconds after which inactive members are moved to the AFK channel.
         icon: :class:`str` | :data:`None`
             The new icon.
@@ -5656,7 +6194,7 @@ class Guild:
             The new invite splash.
         system_channel_id: :class:`SnowflakeLike` | :data:`None`
             The ID of the channel where system messages are sent.
-        system_channel_flags: :class:`SystemChannelFlags` | :class:`int` | :data:`None`
+        system_channel_flags: :class:`SystemChannelFlags` | :class:`int`
             The notifications to turn off in the system channel.
         rules_channel_id: :class:`SnowflakeLike` | :data:`None`
             The ID of the channel that displays the guild's rules.
@@ -5666,9 +6204,9 @@ class Guild:
             The ID of the channel that receives safety alerts from Discord.
         preferred_locale: :class:`str` | :data:`None`
             The new preferred locale.
-        features: Sequence[:class:`str`] | :data:`None`
+        features: Sequence[:class:`str`]
             The new features of the guild.
-        premium_progress_bar_enabled: :class:`bool` | :data:`None`
+        premium_progress_bar_enabled: :class:`bool`
             Whether the boost progress bar is displayed.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
@@ -5683,11 +6221,13 @@ class Guild:
         :class:`Guild`
             The edited guild.
         """
-    async def edit_me(self, *, nick: str | None = None, avatar: str | None = None, banner: str | None = None, bio: str | None = None, reason: str | None = None) -> Member:
+    async def edit_me(self, *, nick: str | None | Unset = UNSET, avatar: str | None | Unset = UNSET, banner: str | None | Unset = UNSET, bio: str | None | Unset = UNSET, reason: str | None = None) -> Member:
         """|coro|
 
         Edits the client's own member in the guild.
-        Only the given parameters are changed. Images are given as data URIs.
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+        Images are given as data URIs.
 
         Parameters
         -----------
@@ -5725,6 +6265,13 @@ class Guild:
         user_limit: int | None = None,
         rate_limit_per_user: int | None = None,
         permission_overwrites: Sequence[PermissionOverwrite | Mapping[str, Any]] | None = None,
+        available_tags: Sequence[ForumTag | Mapping[str, Any]] | None = None,
+        default_reaction_emoji: DefaultReaction | Mapping[str, Any] | None = None,
+        default_sort_order: SortOrderType | int | None = None,
+        default_forum_layout: ForumLayoutType | int | None = None,
+        default_tag_setting: ForumTagSetting | str | None = None,
+        default_thread_rate_limit_per_user: int | None = None,
+        default_auto_archive_duration: int | None = None,
         reason: str | None = None,
     ) -> Channel:
         """|coro|
@@ -5753,6 +6300,21 @@ class Guild:
             The number of seconds a user has to wait between messages.
         permission_overwrites: Sequence[:class:`PermissionOverwrite` | Mapping[:class:`str`, Any]] | :data:`None`
             The permission overwrites of the channel.
+        available_tags: Sequence[:class:`ForumTag` | Mapping[:class:`str`, Any]] | :data:`None`
+            The tags that can be used in a forum or media channel. When editing, tags that are not
+            in the list are deleted.
+        default_reaction_emoji: :class:`DefaultReaction` | Mapping[:class:`str`, Any] | :data:`None`
+            The emoji of the reaction button of posts, with an ``emoji_id`` or ``emoji_name``.
+        default_sort_order: :class:`SortOrderType` | :class:`int` | :data:`None`
+            The default order of posts.
+        default_forum_layout: :class:`ForumLayoutType` | :class:`int` | :data:`None`
+            The default layout of posts.
+        default_tag_setting: :class:`ForumTagSetting` | :class:`str` | :data:`None`
+            Which posts are shown when tags are selected.
+        default_thread_rate_limit_per_user: :class:`int` | :data:`None`
+            The number of seconds a user has to wait between messages in new threads.
+        default_auto_archive_duration: :class:`int` | :data:`None`
+            The number of minutes of inactivity after which new threads are archived by default.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
 
@@ -5988,6 +6550,586 @@ class Guild:
         --------
         :class:`PruneCount`
             The number of members that were removed.
+        """
+    async def edit_channel_positions(self, positions: Sequence[ChannelPosition], *, reason: str | None = None) -> None:
+        """|coro|
+
+        Changes the positions of multiple channels at once, and moves them to other categories.
+
+        Channels that are not in the list are not changed.
+
+        Parameters
+        -----------
+        positions: Sequence[:class:`ChannelPosition`]
+            The changes, as dictionaries with the ``id`` of a channel and any of ``position``,
+            ``parent_id`` and ``lock_permissions``. A ``parent_id`` of :data:`None` removes the
+            channel from its category, and ``lock_permissions`` copies the permissions of the new
+            category.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the channels failed.
+        """
+    async def edit_role_positions(self, positions: Sequence[RolePosition], *, reason: str | None = None) -> list[Role]:
+        """|coro|
+
+        Changes the positions of multiple roles at once.
+
+        Parameters
+        -----------
+        positions: Sequence[:class:`RolePosition`]
+            The changes, as dictionaries with the ``id`` of a role and its new ``position``.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the roles failed.
+
+        Returns
+        --------
+        list[:class:`Role`]
+            The roles of the guild.
+        """
+    async def fetch_role_permissions(self, role_id: SnowflakeLike) -> Permissions:
+        """|coro|
+
+        Fetches the permissions of a role in the guild, including the ones it has through the default
+        role.
+
+        Parameters
+        -----------
+        role_id: :class:`SnowflakeLike`
+            The ID of the role.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the permissions failed.
+
+        Returns
+        --------
+        :class:`Permissions`
+            The permissions of the role.
+        """
+    async def fetch_sticker(self, sticker_id: SnowflakeLike) -> Sticker:
+        """|coro|
+
+        Fetches a custom sticker of the guild.
+
+        Parameters
+        -----------
+        sticker_id: :class:`SnowflakeLike`
+            The ID of the sticker.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the sticker failed.
+
+        Returns
+        --------
+        :class:`Sticker`
+            The requested sticker.
+        """
+    async def create_sticker(self, name: str, file: File, *, tags: str, description: str = "", reason: str | None = None) -> Sticker:
+        """|coro|
+
+        Creates a custom sticker in the guild.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name, between 2 and 30 characters.
+        file: :class:`File`
+            The image, which is a PNG, APNG, GIF or Lottie file of up to 512 KiB.
+        tags: :class:`str`
+            The autocomplete tags of the sticker, separated by commas.
+        description: :class:`str`
+            The description, between 2 and 100 characters, or an empty string.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Creating the sticker failed.
+
+        Returns
+        --------
+        :class:`Sticker`
+            The created sticker.
+        """
+    async def fetch_my_voice_state(self) -> VoiceState:
+        """|coro|
+
+        Fetches the voice state of the client.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the voice state failed.
+
+        Returns
+        --------
+        :class:`VoiceState`
+            The voice state of the client.
+        """
+    async def edit_my_voice_state(self, *, channel_id: SnowflakeLike | Unset = UNSET, suppress: bool | Unset = UNSET, request_to_speak: bool | Unset = UNSET) -> None:
+        """|coro|
+
+        Edits the voice state of the client in a stage channel, for example to speak.
+
+        Only the given parameters are changed.
+
+        Parameters
+        -----------
+        channel_id: :class:`SnowflakeLike`
+            The ID of the stage channel the client is in.
+        suppress: :class:`bool`
+            Whether the client is in the audience. Leaving it requires the permission to mute
+            members.
+        request_to_speak: :class:`bool`
+            Whether to ask to speak, or to withdraw the request.
+
+        Raises
+        -------
+        HTTPException
+            Editing the voice state failed.
+        """
+    async def edit_voice_state(self, user_id: SnowflakeLike, channel_id: SnowflakeLike, *, suppress: bool | Unset = UNSET) -> None:
+        """|coro|
+
+        Edits the voice state of a member in a stage channel.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+        channel_id: :class:`SnowflakeLike`
+            The ID of the stage channel the user is in.
+        suppress: :class:`bool`
+            Whether the user is in the audience.
+
+        Raises
+        -------
+        HTTPException
+            Editing the voice state failed.
+        """
+    async def search_messages(self, content: str | None = None, *, channel_ids: Sequence[SnowflakeLike] | None = None, author_ids: Sequence[SnowflakeLike] | None = None, author_types: Sequence[str] | None = None, mentions: Sequence[SnowflakeLike] | None = None, has: Sequence[str] | None = None, pinned: bool | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, include_nsfw: bool | None = None, sort_by: Literal["timestamp", "relevance"] | None = None, sort_order: Literal["asc", "desc"] | None = None, limit: int | None = None, offset: int | None = None) -> MessageSearch:
+        """|coro|
+
+        Searches the messages of the guild. The bot must be able to read them.
+
+        A message has to match one value of each list. If Discord has to index the messages of the guild
+        first, this waits for it.
+
+        Parameters
+        -----------
+        content: :class:`str` | :data:`None`
+            The text to search for.
+        channel_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the channels.
+        author_ids: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the authors.
+        author_types: Sequence[:class:`str`] | :data:`None`
+            The types of the authors: ``user``, ``bot`` or ``webhook``. A ``-`` before a type
+            excludes it.
+        mentions: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the users who are mentioned.
+        has: Sequence[:class:`str`] | :data:`None`
+            What the messages contain: ``link``, ``embed``, ``file``, ``image``, ``video``,
+            ``sound``, ``sticker``, ``poll`` or ``snapshot``. A ``-`` before a type excludes it.
+        pinned: :class:`bool` | :data:`None`
+            Whether the messages are pinned.
+        before: :class:`SnowflakeLike` | :data:`None`
+            Search for messages whose ID comes before this one.
+        after: :class:`SnowflakeLike` | :data:`None`
+            Search for messages whose ID comes after this one.
+        include_nsfw: :class:`bool` | :data:`None`
+            Whether to include age-restricted channels.
+        sort_by: :class:`str` | :data:`None`
+            What the messages are sorted by: ``timestamp`` or ``relevance``.
+        sort_order: :class:`str` | :data:`None`
+            The order of the results: ``asc`` or ``desc``.
+        limit: :class:`int` | :data:`None`
+            The number of messages to return, up to 25.
+        offset: :class:`int` | :data:`None`
+            The number of messages to skip, up to 9975.
+
+        Raises
+        -------
+        HTTPException
+            Searching the messages failed, for example because Discord did not finish indexing them,
+            which is the status 202.
+
+        Returns
+        --------
+        :class:`MessageSearch`
+            The messages that were found.
+        """
+    async def fetch_templates(self) -> list[GuildTemplate]:
+        """|coro|
+
+        Fetches the templates of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the templates failed.
+
+        Returns
+        --------
+        list[:class:`GuildTemplate`]
+            The templates of the guild.
+        """
+    async def create_template(self, name: str, *, description: str | None = None) -> GuildTemplate:
+        """|coro|
+
+        Creates a template of the guild. A guild can only have one.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name of the template.
+        description: :class:`str` | :data:`None`
+            The description of the template.
+
+        Raises
+        -------
+        HTTPException
+            Creating the template failed.
+
+        Returns
+        --------
+        :class:`GuildTemplate`
+            The created template.
+        """
+    async def fetch_onboarding(self) -> Onboarding:
+        """|coro|
+
+        Fetches the onboarding of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the onboarding failed.
+
+        Returns
+        --------
+        :class:`Onboarding`
+            The onboarding of the guild.
+        """
+    async def edit_onboarding(self, *, prompts: Sequence[OnboardingPrompt | Mapping[str, Any]] | Unset = UNSET, default_channel_ids: Sequence[SnowflakeLike] | Unset = UNSET, enabled: bool | Unset = UNSET, mode: OnboardingMode | int | Unset = UNSET, reason: str | None = None) -> Onboarding:
+        """|coro|
+
+        Edits the onboarding of the guild.
+
+        Only the given parameters are changed.
+
+        Parameters
+        -----------
+        prompts: Sequence[:class:`OnboardingPrompt` | Mapping[:class:`str`, Any]]
+            The questions, in Discord's format. The ones that are not in the list are deleted. New
+            questions need an ``id`` too, which can be any number.
+        default_channel_ids: Sequence[:class:`SnowflakeLike`]
+            The IDs of the channels every member sees.
+        enabled: :class:`bool`
+            Whether onboarding is enabled.
+        mode: :class:`OnboardingMode` | :class:`int`
+            What counts towards the number of channels Discord requires.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the onboarding failed.
+
+        Returns
+        --------
+        :class:`Onboarding`
+            The edited onboarding.
+        """
+    async def fetch_welcome_screen(self) -> WelcomeScreen:
+        """|coro|
+
+        Fetches the welcome screen of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the welcome screen failed.
+
+        Returns
+        --------
+        :class:`WelcomeScreen`
+            The welcome screen of the guild.
+        """
+    async def edit_welcome_screen(self, *, description: str | None | Unset = UNSET, welcome_channels: Sequence[WelcomeScreenChannel | Mapping[str, Any]] | Unset = UNSET, enabled: bool | Unset = UNSET, reason: str | None = None) -> WelcomeScreen:
+        """|coro|
+
+        Edits the welcome screen of the guild.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+
+        Parameters
+        -----------
+        description: :class:`str` | :data:`None`
+            The description of the guild shown on the screen.
+        welcome_channels: Sequence[:class:`WelcomeScreenChannel` | Mapping[:class:`str`, Any]]
+            The channels shown on the screen, up to 5.
+        enabled: :class:`bool`
+            Whether the welcome screen is enabled.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the welcome screen failed.
+
+        Returns
+        --------
+        :class:`WelcomeScreen`
+            The edited welcome screen.
+        """
+    async def fetch_widget_settings(self) -> GuildWidgetSettings:
+        """|coro|
+
+        Fetches the settings of the guild's widget.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the settings failed.
+
+        Returns
+        --------
+        :class:`GuildWidgetSettings`
+            The settings of the widget.
+        """
+    async def edit_widget(self, *, enabled: bool | Unset = UNSET, channel_id: SnowflakeLike | None | Unset = UNSET, reason: str | None = None) -> GuildWidgetSettings:
+        """|coro|
+
+        Edits the guild's widget.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+
+        Parameters
+        -----------
+        enabled: :class:`bool`
+            Whether the widget is enabled.
+        channel_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the channel the widget creates invites to.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the widget failed.
+
+        Returns
+        --------
+        :class:`GuildWidgetSettings`
+            The new settings of the widget.
+        """
+    async def fetch_vanity_invite(self) -> VanityInvite:
+        """|coro|
+
+        Fetches the vanity invite of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the invite failed.
+
+        Returns
+        --------
+        :class:`VanityInvite`
+            The vanity invite.
+        """
+    async def edit_incident_actions(self, *, invites_disabled_until: str | None | Unset = UNSET, dms_disabled_until: str | None | Unset = UNSET) -> IncidentsData:
+        """|coro|
+
+        Disables the invites of the guild, or direct messages between its members, for up to 24 hours.
+
+        Only the given parameters are changed. :data:`None` enables them again.
+
+        Parameters
+        -----------
+        invites_disabled_until: :class:`str` | :data:`None`
+            The ISO 8601 timestamp until which invites are disabled.
+        dms_disabled_until: :class:`str` | :data:`None`
+            The ISO 8601 timestamp until which direct messages are disabled.
+
+        Raises
+        -------
+        HTTPException
+            Editing the settings failed.
+
+        Returns
+        --------
+        :class:`IncidentsData`
+            The new settings.
+        """
+    async def fetch_join_requests(self, *, status: GuildJoinRequestStatus | str | None = None, limit: int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None) -> GuildJoinRequests:
+        """|coro|
+
+        Fetches the requests to join the guild.
+
+        Members have to apply to join a guild if it has this setting. The bot needs the permission to
+        kick members.
+
+        Parameters
+        -----------
+        status: :class:`GuildJoinRequestStatus` | :class:`str` | :data:`None`
+            The status of the requests.
+        limit: :class:`int` | :data:`None`
+            The maximum number of requests to return, up to 100.
+        before: :class:`SnowflakeLike` | :data:`None`
+            The ID the requests must come before.
+        after: :class:`SnowflakeLike` | :data:`None`
+            The ID the requests must come after.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the requests failed.
+
+        Returns
+        --------
+        :class:`GuildJoinRequests`
+            The requests that were found.
+        """
+    async def approve_join_request(self, request_id: SnowflakeLike) -> GuildJoinRequest:
+        """|coro|
+
+        Approves a request to join the guild.
+
+        Parameters
+        -----------
+        request_id: :class:`SnowflakeLike`
+            The ID of the request.
+
+        Raises
+        -------
+        HTTPException
+            Approving the request failed.
+
+        Returns
+        --------
+        :class:`GuildJoinRequest`
+            The approved request.
+        """
+    async def reject_join_request(self, request_id: SnowflakeLike, *, reason: str | None = None) -> GuildJoinRequest:
+        """|coro|
+
+        Rejects a request to join the guild.
+
+        Parameters
+        -----------
+        request_id: :class:`SnowflakeLike`
+            The ID of the request.
+        reason: :class:`str` | :data:`None`
+            The reason why the request is rejected, up to 160 characters. The user can see it.
+
+        Raises
+        -------
+        HTTPException
+            Rejecting the request failed.
+
+        Returns
+        --------
+        :class:`GuildJoinRequest`
+            The rejected request.
+        """
+    async def add_member(self, user_id: SnowflakeLike, access_token: str, *, nick: str | None = None, roles: Sequence[SnowflakeLike] | None = None, mute: bool | None = None, deaf: bool | None = None) -> Member | None:
+        """|coro|
+
+        Adds a user to the guild with their access token.
+
+        Parameters
+        -----------
+        user_id: :class:`SnowflakeLike`
+            The ID of the user.
+        access_token: :class:`str`
+            The access token of the user, with the scope ``guilds.join``.
+        nick: :class:`str` | :data:`None`
+            The nickname of the member.
+        roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+            The IDs of the roles the member gets.
+        mute: :class:`bool` | :data:`None`
+            Whether the member is muted in voice channels.
+        deaf: :class:`bool` | :data:`None`
+            Whether the member is deafened in voice channels.
+
+        Raises
+        -------
+        HTTPException
+            Adding the user failed.
+
+        Returns
+        --------
+        :class:`Member` | :data:`None`
+            The new member, or :data:`None` if the user is already a member.
+        """
+    async def fetch_widget(self) -> GuildWidget:
+        """|coro|
+
+        Fetches the guild's public widget, which must be enabled.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the widget failed.
+
+        Returns
+        --------
+        :class:`GuildWidget`
+            The widget.
+        """
+    async def fetch_widget_image(self, style: GuildWidgetStyle | str | None = None) -> bytes:
+        """|coro|
+
+        Downloads the image of the guild's widget, which must be enabled.
+
+        Parameters
+        -----------
+        style: :class:`GuildWidgetStyle` | :class:`str` | :data:`None`
+            The style of the image.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the image failed.
+
+        Returns
+        --------
+        :class:`bytes`
+            The image as a PNG.
+        """
+    async def fetch_new_member_welcome(self) -> NewMemberWelcome | None:
+        """|coro|
+
+        Fetches the guide shown to new members of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the guide failed.
+
+        Returns
+        --------
+        :class:`NewMemberWelcome` | :data:`None`
+            The guide, or :data:`None` if there is none.
         """
     async def fetch_audit_log(self, *, user_id: SnowflakeLike | None = None, action_type: AuditLogAction | int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, limit: int | None = None) -> AuditLog:
         """|coro|
@@ -6300,6 +7442,182 @@ class GuildIdOnly:
         --------
         :class:`Guild` | :data:`None`
             The object, or :data:`None` if it is not cached.
+        """
+
+class GuildJoinRequest:
+    """A request to join a guild, which members of the guild approve or reject."""
+    @property
+    def id(self) -> int:
+        """The request's ID."""
+    @property
+    def guild_id(self) -> int:
+        """The ID of the guild."""
+    @property
+    def user_id(self) -> int:
+        """The ID of the user who wants to join."""
+    @property
+    def user(self) -> User | None:
+        """The user who wants to join."""
+    @property
+    def status(self) -> GuildJoinRequestStatus | None:
+        """The status of the request."""
+    @property
+    def created_at(self) -> str | None:
+        """When the request was created."""
+    @property
+    def reviewed_at(self) -> str | None:
+        """When the request was approved or rejected."""
+    @property
+    def actioned_by_user(self) -> User | None:
+        """The user who approved or rejected the request."""
+    @property
+    def rejection_reason(self) -> str | None:
+        """The reason why the request was rejected."""
+    @property
+    def form_responses(self) -> list[GuildJoinRequestAnswer]:
+        """The answers of the user to the questions of the guild."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildJoinRequest:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildJoinRequest`
+            The created object.
+        """
+    async def approve(self) -> GuildJoinRequest:
+        """|coro|
+
+        Approves the request.
+
+        Raises
+        -------
+        HTTPException
+            Approving the request failed.
+
+        Returns
+        --------
+        :class:`GuildJoinRequest`
+            The approved request.
+        """
+    async def reject(self, *, reason: str | None = None) -> GuildJoinRequest:
+        """|coro|
+
+        Rejects the request.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason why the request is rejected, up to 160 characters. The user can see it.
+
+        Raises
+        -------
+        HTTPException
+            Rejecting the request failed.
+
+        Returns
+        --------
+        :class:`GuildJoinRequest`
+            The rejected request.
+        """
+
+class GuildJoinRequestAnswer:
+    """A question of a guild and the answer in a request to join it."""
+    @property
+    def field_type(self) -> GuildJoinRequestFieldType:
+        """The type of the question."""
+    @property
+    def label(self) -> str | None:
+        """The text of the question."""
+    @property
+    def description(self) -> str | None:
+        """The description of the question."""
+    @property
+    def required(self) -> bool:
+        """Whether the question must be answered."""
+    @property
+    def placeholder(self) -> str | None:
+        """The text shown while there is no answer."""
+    @property
+    def choices(self) -> list[str]:
+        """The options of a multiple choice question."""
+    @property
+    def values(self) -> list[str]:
+        """The rules that must be accepted."""
+    @property
+    def response(self) -> Any | None:
+        """The answer, which is a text, the index of the chosen option, or whether the rules were accepted."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildJoinRequestAnswer:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildJoinRequestAnswer`
+            The created object.
+        """
+
+class GuildJoinRequests:
+    """The requests to join a guild that were found."""
+    @property
+    def total(self) -> int:
+        """The total number of requests with the status."""
+    @property
+    def requests(self) -> list[GuildJoinRequest]:
+        """The requests."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildJoinRequests:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildJoinRequests`
+            The created object.
         """
 
 class GuildMembersChunk:
@@ -6681,6 +7999,9 @@ class GuildScheduledEvent:
     @property
     def recurrence_rule(self) -> GuildScheduledEventRecurrenceRule | None:
         """How often the event repeats."""
+    @property
+    def exceptions(self) -> list[GuildScheduledEventException]:
+        """The dates of a repeating event that were changed or cancelled."""
     def to_dict(self) -> dict[str, Any]:
         """Converts the object to a dictionary in Discord's format.
 
@@ -6729,19 +8050,21 @@ class GuildScheduledEvent:
         :class:`GuildScheduledEvent`
             The event with up-to-date data.
         """
-    async def edit(self, *, name: str | None = None, scheduled_start_time: str | datetime.datetime | None = None, scheduled_end_time: str | datetime.datetime | None = None, description: str | None = None, channel_id: SnowflakeLike | None = None, location: str | None = None, entity_type: GuildScheduledEventEntityType | int | None = None, status: GuildScheduledEventStatus | int | None = None, image: str | None = None, recurrence_rule: GuildScheduledEventRecurrenceRule | Mapping[str, Any] | None = None, reason: str | None = None) -> GuildScheduledEvent:
+    async def edit(self, *, name: str | Unset = UNSET, scheduled_start_time: str | datetime.datetime | Unset = UNSET, scheduled_end_time: str | datetime.datetime | None | Unset = UNSET, description: str | None | Unset = UNSET, channel_id: SnowflakeLike | None | Unset = UNSET, location: str | Unset = UNSET, entity_type: GuildScheduledEventEntityType | int | Unset = UNSET, status: GuildScheduledEventStatus | int | Unset = UNSET, image: str | None | Unset = UNSET, recurrence_rule: GuildScheduledEventRecurrenceRule | Mapping[str, Any] | None | Unset = UNSET, reason: str | None = None) -> GuildScheduledEvent:
         """|coro|
 
         Edits the event.
 
-        Only the given parameters are changed. Giving a location moves the event out of its channel,
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+        Giving a location moves the event out of its channel,
         which also requires an end.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
-        scheduled_start_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+        scheduled_start_time: :class:`str` | :class:`datetime.datetime`
             When the event starts.
         scheduled_end_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
             When the event ends. This is required for events at a location.
@@ -6749,11 +8072,11 @@ class GuildScheduledEvent:
             The description of the event.
         channel_id: :class:`SnowflakeLike` | :data:`None`
             The ID of the voice or stage channel the event takes place in.
-        location: :class:`str` | :data:`None`
+        location: :class:`str`
             The place of an event that does not take place in a channel, up to 100 characters.
-        entity_type: :class:`GuildScheduledEventEntityType` | :class:`int` | :data:`None`
+        entity_type: :class:`GuildScheduledEventEntityType` | :class:`int`
             Where the event takes place.
-        status: :class:`GuildScheduledEventStatus` | :class:`int` | :data:`None`
+        status: :class:`GuildScheduledEventStatus` | :class:`int`
             The new status.
         image: :class:`str` | :data:`None`
             The cover image, as a data URI.
@@ -6868,6 +8191,123 @@ class GuildScheduledEvent:
         list[:class:`GuildScheduledEventSubscriber`]
             The subscribed users.
         """
+    async def create_exception(self, original_start_time: str | datetime.datetime, *, start_time: str | datetime.datetime | None = None, end_time: str | datetime.datetime | None = None, is_canceled: bool | None = None) -> GuildScheduledEventException:
+        """|coro|
+
+        Changes or cancels one date of the event, which must repeat.
+
+        Parameters
+        -----------
+        original_start_time: :class:`str` | :class:`datetime.datetime`
+            When the event would start on this date.
+        start_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            The new start.
+        end_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            The new end.
+        is_canceled: :class:`bool` | :data:`None`
+            Whether the event does not take place on this date.
+
+        Raises
+        -------
+        HTTPException
+            Creating the exception failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventException`
+            The created exception.
+        """
+    async def edit_exception(self, exception_id: SnowflakeLike, *, start_time: str | datetime.datetime | None | Unset = UNSET, end_time: str | datetime.datetime | None | Unset = UNSET, is_canceled: bool | Unset = UNSET) -> GuildScheduledEventException:
+        """|coro|
+
+        Edits an exception of the event.
+
+        Only the given parameters are changed. :data:`None` uses the original time again.
+
+        Parameters
+        -----------
+        exception_id: :class:`SnowflakeLike`
+            The ID of the exception, see :attr:`GuildScheduledEventException.event_exception_id`.
+        start_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            The new start.
+        end_time: :class:`str` | :class:`datetime.datetime` | :data:`None`
+            The new end.
+        is_canceled: :class:`bool`
+            Whether the event does not take place on this date.
+
+        Raises
+        -------
+        HTTPException
+            Editing the exception failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventException`
+            The edited exception.
+        """
+    async def delete_exception(self, exception_id: SnowflakeLike) -> None:
+        """|coro|
+
+        Deletes an exception of the event, so that its date is not changed anymore.
+
+        Parameters
+        -----------
+        exception_id: :class:`SnowflakeLike`
+            The ID of the exception, see :attr:`GuildScheduledEventException.event_exception_id`.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the exception failed.
+        """
+    async def fetch_exception_users(self, exception_id: SnowflakeLike, *, limit: int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, with_member: bool | None = None) -> list[GuildScheduledEventSubscriber]:
+        """|coro|
+
+        Fetches the users who are subscribed to an exception of the event, ordered by their ID.
+
+        Parameters
+        -----------
+        exception_id: :class:`SnowflakeLike`
+            The ID of the exception, see :attr:`GuildScheduledEventException.event_exception_id`.
+        limit: :class:`int` | :data:`None`
+            The maximum number of users to return, up to 100.
+        before: :class:`SnowflakeLike` | :data:`None`
+            The ID the users must come before.
+        after: :class:`SnowflakeLike` | :data:`None`
+            The ID the users must come after.
+        with_member: :class:`bool` | :data:`None`
+            Whether to include the members of the guild.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the users failed.
+
+        Returns
+        --------
+        list[:class:`GuildScheduledEventSubscriber`]
+            The subscribed users.
+        """
+    async def fetch_user_counts(self, exception_ids: Sequence[SnowflakeLike] = ()) -> GuildScheduledEventUserCounts:
+        """|coro|
+
+        Counts the users who are subscribed to the event, and to some of its exceptions.
+
+        Parameters
+        -----------
+        exception_ids: Sequence[:class:`SnowflakeLike`]
+            The IDs of the exceptions.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the numbers failed.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventUserCounts`
+            The numbers of users.
+        """
     @property
     def channel(self) -> Channel | None:
         """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
@@ -6945,6 +8385,48 @@ class GuildScheduledEventEntityMetadata:
             The created object.
         """
 
+class GuildScheduledEventException:
+    """A single date of a repeating event that was changed or cancelled."""
+    @property
+    def event_id(self) -> int:
+        """The ID of the scheduled event."""
+    @property
+    def event_exception_id(self) -> int:
+        """The exception's ID, which contains the original date."""
+    @property
+    def scheduled_start_time(self) -> str | None:
+        """The new start, or ``None`` if it was not changed."""
+    @property
+    def scheduled_end_time(self) -> str | None:
+        """The new end, or ``None`` if it was not changed."""
+    @property
+    def is_canceled(self) -> bool:
+        """Whether the event does not take place on this date."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildScheduledEventException:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventException`
+            The created object.
+        """
+
 class GuildScheduledEventRecurrenceRule:
     """How often a scheduled event repeats. Discord only accepts some combinations of the fields."""
     @property
@@ -7009,6 +8491,9 @@ class GuildScheduledEventSubscriber:
     @property
     def guild_scheduled_event_id(self) -> int:
         """The ID of the scheduled event."""
+    @property
+    def guild_scheduled_event_exception_id(self) -> int | None:
+        """The ID of the exception the user is subscribed to, if it is only one date of the event."""
     @property
     def user(self) -> User:
         """The user."""
@@ -7124,6 +8609,39 @@ class GuildScheduledEventUser:
             The object, or :data:`None` if it is not cached.
         """
 
+class GuildScheduledEventUserCounts:
+    """The numbers of users who are subscribed to a scheduled event."""
+    @property
+    def event_count(self) -> int:
+        """The number of users who are subscribed to the whole event."""
+    @property
+    def exception_counts(self) -> dict[int, int]:
+        """The number of users who are subscribed to each exception, by its ID."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildScheduledEventUserCounts:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildScheduledEventUserCounts`
+            The created object.
+        """
+
 class GuildSoundboardSoundDelete:
     """A soundboard sound that was deleted."""
     @property
@@ -7222,6 +8740,121 @@ class GuildStickersUpdate:
             The object, or :data:`None` if it is not cached.
         """
 
+class GuildTemplate:
+    """A template that can be used to create a guild with the same channels, roles and settings."""
+    @property
+    def code(self) -> str:
+        """The code of the template."""
+    @property
+    def name(self) -> str:
+        """The template's name."""
+    @property
+    def description(self) -> str | None:
+        """The template's description."""
+    @property
+    def usage_count(self) -> int:
+        """The number of times the template has been used."""
+    @property
+    def creator_id(self) -> int:
+        """The ID of the user who created the template."""
+    @property
+    def creator(self) -> User | None:
+        """The user who created the template."""
+    @property
+    def created_at(self) -> str:
+        """When the template was created."""
+    @property
+    def updated_at(self) -> str:
+        """When the template was last synced with its guild."""
+    @property
+    def source_guild_id(self) -> int:
+        """The ID of the guild the template was created from."""
+    @property
+    def serialized_source_guild(self) -> Any:
+        """The partial guild that is copied when the template is used."""
+    @property
+    def is_dirty(self) -> bool | None:
+        """Whether the guild has changes that are not in the template yet."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildTemplate:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildTemplate`
+            The created object.
+        """
+    async def sync(self) -> GuildTemplate:
+        """|coro|
+
+        Updates the template with the current channels, roles and settings of its guild.
+
+        Raises
+        -------
+        HTTPException
+            Updating the template failed.
+
+        Returns
+        --------
+        :class:`GuildTemplate`
+            The updated template.
+        """
+    async def edit(self, *, name: str | Unset = UNSET, description: str | None | Unset = UNSET) -> GuildTemplate:
+        """|coro|
+
+        Edits the template.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The new name.
+        description: :class:`str` | :data:`None`
+            The new description.
+
+        Raises
+        -------
+        HTTPException
+            Editing the template failed.
+
+        Returns
+        --------
+        :class:`GuildTemplate`
+            The edited template.
+        """
+    async def delete(self) -> GuildTemplate:
+        """|coro|
+
+        Deletes the template.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the template failed.
+
+        Returns
+        --------
+        :class:`GuildTemplate`
+            The deleted template.
+        """
+
 class GuildUser:
     """A user affected by a guild event, such as a ban or a member leaving."""
     @property
@@ -7271,6 +8904,210 @@ class GuildUser:
             The object, or :data:`None` if it is not cached.
         """
 
+class GuildWidget:
+    """The public widget of a guild."""
+    @property
+    def id(self) -> int:
+        """The ID of the guild."""
+    @property
+    def name(self) -> str:
+        """The name of the guild."""
+    @property
+    def instant_invite(self) -> str | None:
+        """The URL of an invite to the guild."""
+    @property
+    def channels(self) -> list[GuildWidgetChannel]:
+        """The voice and stage channels everyone can see."""
+    @property
+    def members(self) -> list[GuildWidgetMember]:
+        """The online members, up to 100."""
+    @property
+    def presence_count(self) -> int:
+        """The number of online members."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildWidget:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildWidget`
+            The created object.
+        """
+
+class GuildWidgetActivity:
+    """The activity of a member in a guild's widget."""
+    @property
+    def name(self) -> str:
+        """The name of the activity."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildWidgetActivity:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildWidgetActivity`
+            The created object.
+        """
+
+class GuildWidgetChannel:
+    """A channel of a guild's widget."""
+    @property
+    def id(self) -> int:
+        """The ID of the channel."""
+    @property
+    def name(self) -> str:
+        """The name of the channel."""
+    @property
+    def position(self) -> int:
+        """The position of the channel."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildWidgetChannel:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildWidgetChannel`
+            The created object.
+        """
+
+class GuildWidgetMember:
+    """A member in a guild's widget. The member is anonymous, so the ID is not the one of the user."""
+    @property
+    def id(self) -> str:
+        """A number that is only valid in this widget."""
+    @property
+    def username(self) -> str:
+        """The name of the member."""
+    @property
+    def status(self) -> Status:
+        """The status of the member."""
+    @property
+    def avatar_url(self) -> str | None:
+        """The URL of the avatar."""
+    @property
+    def activity(self) -> GuildWidgetActivity | None:
+        """What the member is doing."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the voice channel the member is in."""
+    @property
+    def deaf(self) -> bool | None:
+        """Whether the member is deafened by a moderator."""
+    @property
+    def mute(self) -> bool | None:
+        """Whether the member is muted by a moderator."""
+    @property
+    def self_deaf(self) -> bool | None:
+        """Whether the member deafened themselves."""
+    @property
+    def self_mute(self) -> bool | None:
+        """Whether the member muted themselves."""
+    @property
+    def suppress(self) -> bool | None:
+        """Whether the member cannot speak in a stage."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildWidgetMember:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildWidgetMember`
+            The created object.
+        """
+
+class GuildWidgetSettings:
+    """The settings of a guild's widget."""
+    @property
+    def enabled(self) -> bool:
+        """Whether the widget is enabled."""
+    @property
+    def channel_id(self) -> int | None:
+        """The ID of the channel the widget creates invites to."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> GuildWidgetSettings:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`GuildWidgetSettings`
+            The created object.
+        """
+
 class IncidentsData:
     """The security actions and incidents of a guild."""
     @property
@@ -7307,6 +9144,39 @@ class IncidentsData:
         Returns
         --------
         :class:`IncidentsData`
+            The created object.
+        """
+
+class InstallParams:
+    """The scopes and permissions an application asks for when it is added."""
+    @property
+    def scopes(self) -> list[str]:
+        """The OAuth2 scopes."""
+    @property
+    def permissions(self) -> Permissions:
+        """The permissions of the bot's role."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> InstallParams:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`InstallParams`
             The created object.
         """
 
@@ -7582,7 +9452,7 @@ class Interaction:
     def data(self) -> InteractionData | None:
         """The data of the interaction."""
     @property
-    def guild(self) -> Any | None:
+    def guild(self) -> InteractionGuild | None:
         """The partial guild the interaction was sent from."""
     @property
     def guild_id(self) -> int | None:
@@ -7819,18 +9689,19 @@ class Interaction:
     async def update(
         self,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
         files: Sequence[File] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
     ) -> Message | None:
         """|coro|
 
         Responds to the component interaction by editing the message the component is attached
         to.
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
@@ -7844,7 +9715,7 @@ class Interaction:
             The new components.
         allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
             The mentions that are allowed to notify users.
-        flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+        flags: :class:`MessageFlags` | :class:`int`
             The new flags.
 
         Raises
@@ -7969,18 +9840,19 @@ class Interaction:
     async def edit_original_response(
         self,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
         files: Sequence[File] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
     ) -> Message:
         """|coro|
 
         Edits the original response to the interaction. This also sends the response of a
         deferred interaction.
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
@@ -7994,7 +9866,7 @@ class Interaction:
             The new components.
         allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
             The mentions that are allowed to notify users.
-        flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+        flags: :class:`MessageFlags` | :class:`int`
             The new flags.
 
         Raises
@@ -8031,6 +9903,41 @@ class Interaction:
         -------
         HTTPException
             Deleting the message failed.
+        """
+    async def edit_followup(self, message_id: SnowflakeLike, *, content: str | None | Unset = UNSET, embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET, files: Sequence[File] | None = None, components: Sequence[MessageComponentLike] | None | Unset = UNSET, allowed_mentions: Mapping[str, Any] | None = None, flags: MessageFlags | int | Unset = UNSET) -> Message:
+        """|coro|
+
+        Edits a follow-up message of the interaction.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+
+        Parameters
+        -----------
+        message_id: :class:`SnowflakeLike`
+            The ID of the message.
+        content: :class:`str` | :data:`None`
+            The new content.
+        embeds: Sequence[:class:`Embed` | Mapping[:class:`str`, Any]] | :data:`None`
+            The new embeds.
+        files: Sequence[:class:`File`] | :data:`None`
+            The files to add to the message.
+        components: Sequence[:class:`MessageComponentLike`] | :data:`None`
+            The new components.
+        allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
+            The mentions that are allowed to notify users.
+        flags: :class:`MessageFlags` | :class:`int`
+            The new flags.
+
+        Raises
+        -------
+        HTTPException
+            Editing the message failed.
+
+        Returns
+        --------
+        :class:`Message`
+            The edited message.
         """
     async def get_channel(self) -> Channel | None:
         """|coro|
@@ -8312,6 +10219,103 @@ class Invite:
         :class:`Invite`
             The created object.
         """
+    async def delete(self, *, reason: str | None = None) -> Invite:
+        """|coro|
+
+        Deletes the invite.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the invite failed.
+
+        Returns
+        --------
+        :class:`Invite`
+            The deleted invite.
+        """
+    async def fetch_target_users(self) -> list[int]:
+        """|coro|
+
+        Fetches the IDs of the users who can accept the invite.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the users failed, for example because everyone can accept the invite.
+
+        Returns
+        --------
+        list[:class:`int`]
+            The IDs of the users.
+        """
+    async def edit_target_users(self, user_ids: Sequence[SnowflakeLike]) -> None:
+        """|coro|
+
+        Replaces the users who can accept the invite.
+
+        Discord processes them in the background, see :meth:`fetch_target_users_job`.
+
+        Parameters
+        -----------
+        user_ids: Sequence[:class:`SnowflakeLike`]
+            The IDs of the users.
+
+        Raises
+        -------
+        HTTPException
+            Editing the users failed.
+        """
+    async def fetch_target_users_job(self) -> InviteTargetUsersJob:
+        """|coro|
+
+        Fetches the progress of the last change to the users who can accept the invite.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the progress failed.
+
+        Returns
+        --------
+        :class:`InviteTargetUsersJob`
+            The progress of the change.
+        """
+    async def add_target_users(self, user_ids: Sequence[SnowflakeLike]) -> None:
+        """|coro|
+
+        Allows more users to accept the invite.
+
+        Parameters
+        -----------
+        user_ids: Sequence[:class:`SnowflakeLike`]
+            The IDs of the users.
+
+        Raises
+        -------
+        HTTPException
+            Adding the users failed.
+        """
+    async def remove_target_users(self, user_ids: Sequence[SnowflakeLike]) -> None:
+        """|coro|
+
+        Stops allowing users to accept the invite.
+
+        Parameters
+        -----------
+        user_ids: Sequence[:class:`SnowflakeLike`]
+            The IDs of the users.
+
+        Raises
+        -------
+        HTTPException
+            Removing the users failed.
+        """
 
 class InviteCreate:
     """An invite that was created in a channel."""
@@ -8480,6 +10484,51 @@ class InviteDelete:
         --------
         :class:`Guild` | :data:`None`
             The object, or :data:`None` if it is not cached.
+        """
+
+class InviteTargetUsersJob:
+    """The progress of a change to the users who can accept an invite."""
+    @property
+    def status(self) -> InviteTargetUsersJobStatus:
+        """The status of the job."""
+    @property
+    def total_users(self) -> int:
+        """The number of users."""
+    @property
+    def processed_users(self) -> int:
+        """The number of users that have been processed."""
+    @property
+    def created_at(self) -> str | None:
+        """When the job was created."""
+    @property
+    def completed_at(self) -> str | None:
+        """When the job was completed."""
+    @property
+    def error_message(self) -> str | None:
+        """The reason why the job failed."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> InviteTargetUsersJob:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`InviteTargetUsersJob`
+            The created object.
         """
 
 class Label(ModalComponent):
@@ -8942,32 +10991,33 @@ class Member:
     async def edit(
         self,
         *,
-        nick: str | None = None,
-        roles: Sequence[SnowflakeLike] | None = None,
-        mute: bool | None = None,
-        deaf: bool | None = None,
-        channel_id: SnowflakeLike | None = None,
-        flags: GuildMemberFlags | int | None = None,
+        nick: str | None | Unset = UNSET,
+        roles: Sequence[SnowflakeLike] | Unset = UNSET,
+        mute: bool | Unset = UNSET,
+        deaf: bool | Unset = UNSET,
+        channel_id: SnowflakeLike | None | Unset = UNSET,
+        flags: GuildMemberFlags | int | Unset = UNSET,
         reason: str | None = None,
     ) -> Member:
         """|coro|
 
         Edits the member.
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
         nick: :class:`str` | :data:`None`
             The new nickname.
-        roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+        roles: Sequence[:class:`SnowflakeLike`]
             The IDs of the member's new roles.
-        mute: :class:`bool` | :data:`None`
+        mute: :class:`bool`
             Whether the member is muted in voice channels.
-        deaf: :class:`bool` | :data:`None`
+        deaf: :class:`bool`
             Whether the member is deafened in voice channels.
         channel_id: :class:`SnowflakeLike` | :data:`None`
             The ID of the voice channel to move the member to.
-        flags: :class:`GuildMemberFlags` | :class:`int` | :data:`None`
+        flags: :class:`GuildMemberFlags` | :class:`int`
             The new flags.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
@@ -9576,18 +11626,19 @@ class Message:
     async def edit(
         self,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
-        attachments: Sequence[Attachment | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
+        attachments: Sequence[Attachment | Mapping[str, Any]] | Unset = UNSET,
         files: Sequence[File] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
     ) -> Message:
         """|coro|
 
         Edits the message.
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
@@ -9597,11 +11648,11 @@ class Message:
             The new embeds.
         components: Sequence[:class:`MessageComponentLike`] | :data:`None`
             The new components.
-        attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]] | :data:`None`
+        attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]]
             The attachments to keep on the message.
         files: Sequence[:class:`File`] | :data:`None`
             The files to add to the message.
-        flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+        flags: :class:`MessageFlags` | :class:`int`
             The new flags.
         allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
             The mentions that are allowed to notify users.
@@ -9834,6 +11885,45 @@ class Message:
         --------
         :class:`Message`
             The message with up-to-date data.
+        """
+    async def fetch_poll_voters(self, answer_id: int, *, after: SnowflakeLike | None = None, limit: int | None = None) -> list[User]:
+        """|coro|
+
+        Fetches the users who voted for an answer of the message's poll.
+
+        Parameters
+        -----------
+        answer_id: :class:`int`
+            The ID of the answer.
+        after: :class:`SnowflakeLike` | :data:`None`
+            Fetch users whose ID comes after this one.
+        limit: :class:`int` | :data:`None`
+            The number of users to fetch, up to 100.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the users failed.
+
+        Returns
+        --------
+        list[:class:`User`]
+            The users who voted for the answer.
+        """
+    async def end_poll(self) -> Message:
+        """|coro|
+
+        Ends the message's poll immediately. The message must have been sent by the client.
+
+        Raises
+        -------
+        HTTPException
+            Ending the poll failed.
+
+        Returns
+        --------
+        :class:`Message`
+            The message with the poll.
         """
     @property
     def channel(self) -> Channel | None:
@@ -10563,6 +12653,48 @@ class MessageReference:
             The created object.
         """
 
+class MessageSearch:
+    """The messages of a guild that match a search."""
+    @property
+    def messages(self) -> list[list[Message]]:
+        """The messages that were found. Each one is in a list of its own."""
+    @property
+    def threads(self) -> list[Channel]:
+        """The threads of the messages."""
+    @property
+    def members(self) -> list[ThreadMember]:
+        """The current user's membership of each thread they have joined."""
+    @property
+    def total_results(self) -> int:
+        """The number of messages that match the search."""
+    @property
+    def doing_deep_historical_index(self) -> bool:
+        """Whether Discord is still indexing old messages, so that some can be missing."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> MessageSearch:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`MessageSearch`
+            The created object.
+        """
+
 class MessageSnapshot:
     """A copy of a message at the time it was forwarded."""
     @property
@@ -10629,6 +12761,351 @@ class Nameplate:
         Returns
         --------
         :class:`Nameplate`
+            The created object.
+        """
+
+class NewMemberAction:
+    """Something new members of a guild should do."""
+    @property
+    def channel_id(self) -> int:
+        """The ID of the channel."""
+    @property
+    def action_type(self) -> NewMemberActionType:
+        """What to do in the channel."""
+    @property
+    def title(self) -> str:
+        """The title."""
+    @property
+    def description(self) -> str:
+        """The description."""
+    @property
+    def emoji(self) -> PartialEmoji | None:
+        """The emoji."""
+    @property
+    def icon(self) -> str | None:
+        """The hash of the icon."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> NewMemberAction:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`NewMemberAction`
+            The created object.
+        """
+
+class NewMemberResourceChannel:
+    """A channel with useful information for new members."""
+    @property
+    def channel_id(self) -> int:
+        """The ID of the channel."""
+    @property
+    def title(self) -> str:
+        """The title."""
+    @property
+    def description(self) -> str:
+        """The description."""
+    @property
+    def emoji(self) -> PartialEmoji | None:
+        """The emoji."""
+    @property
+    def icon(self) -> str | None:
+        """The hash of the icon."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> NewMemberResourceChannel:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`NewMemberResourceChannel`
+            The created object.
+        """
+
+class NewMemberWelcome:
+    """The guide shown to new members of a guild."""
+    @property
+    def guild_id(self) -> int:
+        """The ID of the guild."""
+    @property
+    def enabled(self) -> bool:
+        """Whether the guide is enabled."""
+    @property
+    def welcome_message(self) -> NewMemberWelcomeMessage | None:
+        """The message shown to new members."""
+    @property
+    def new_member_actions(self) -> list[NewMemberAction]:
+        """The things new members should do."""
+    @property
+    def resource_channels(self) -> list[NewMemberResourceChannel]:
+        """The channels with useful information."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> NewMemberWelcome:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`NewMemberWelcome`
+            The created object.
+        """
+
+class NewMemberWelcomeMessage:
+    """The message shown to new members of a guild."""
+    @property
+    def author_ids(self) -> list[int]:
+        """The IDs of the users shown as the authors."""
+    @property
+    def message(self) -> str:
+        """The text of the message."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> NewMemberWelcomeMessage:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`NewMemberWelcomeMessage`
+            The created object.
+        """
+
+class Onboarding:
+    """The questions and default channels shown to new members of a guild."""
+    @property
+    def guild_id(self) -> int:
+        """The ID of the guild."""
+    @property
+    def prompts(self) -> list[OnboardingPrompt]:
+        """The questions members answer when they join, and in the channel list."""
+    @property
+    def default_channel_ids(self) -> list[int]:
+        """The IDs of the channels every member sees."""
+    @property
+    def enabled(self) -> bool:
+        """Whether onboarding is enabled."""
+    @property
+    def mode(self) -> OnboardingMode:
+        """What counts towards the number of channels Discord requires."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Onboarding:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Onboarding`
+            The created object.
+        """
+
+class OnboardingPrompt:
+    """A question of the onboarding of a guild."""
+    @property
+    def id(self) -> int:
+        """The question's ID."""
+    @property
+    def kind(self) -> OnboardingPromptType:
+        """The type of the question."""
+    @property
+    def options(self) -> list[OnboardingPromptOption]:
+        """The answers that can be chosen."""
+    @property
+    def title(self) -> str:
+        """The text of the question."""
+    @property
+    def single_select(self) -> bool:
+        """Whether only one answer can be chosen."""
+    @property
+    def required(self) -> bool:
+        """Whether the question must be answered before joining."""
+    @property
+    def in_onboarding(self) -> bool:
+        """Whether the question is shown to new members. It is only in the channel list otherwise."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> OnboardingPrompt:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`OnboardingPrompt`
+            The created object.
+        """
+
+class OnboardingPromptOption:
+    """An answer to an onboarding question."""
+    @property
+    def id(self) -> int | None:
+        """The answer's ID."""
+    @property
+    def channel_ids(self) -> list[int]:
+        """The IDs of the channels a member who chooses the answer sees."""
+    @property
+    def role_ids(self) -> list[int]:
+        """The IDs of the roles a member who chooses the answer gets."""
+    @property
+    def emoji(self) -> Emoji | None:
+        """The emoji of the answer."""
+    @property
+    def title(self) -> str:
+        """The text of the answer."""
+    @property
+    def description(self) -> str | None:
+        """The description of the answer."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> OnboardingPromptOption:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`OnboardingPromptOption`
+            The created object.
+        """
+
+class OpenIdUser:
+    """The OpenID Connect data of a user."""
+    @property
+    def sub(self) -> int:
+        """The user's ID."""
+    @property
+    def email(self) -> str | None:
+        """The user's email address, if the token has the scope ``email``."""
+    @property
+    def email_verified(self) -> bool | None:
+        """Whether the email address is verified."""
+    @property
+    def preferred_username(self) -> str | None:
+        """The user's username."""
+    @property
+    def nickname(self) -> str | None:
+        """The user's display name."""
+    @property
+    def picture(self) -> str | None:
+        """The URL of the user's avatar."""
+    @property
+    def locale(self) -> str | None:
+        """The user's language."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> OpenIdUser:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`OpenIdUser`
             The created object.
         """
 
@@ -11390,7 +13867,7 @@ class Ready:
     def resume_gateway_url(self) -> str:
         """The gateway URL used to resume the connection."""
     @property
-    def shard(self) -> dict[str, Any] | None:
+    def shard(self) -> tuple[int, int] | None:
         """The ID of the shard and the total number of shards."""
     @property
     def application(self) -> PartialApplication:
@@ -11572,31 +14049,32 @@ class Role:
     async def edit(
         self,
         *,
-        name: str | None = None,
-        permissions: Permissions | int | None = None,
-        colors: RoleColors | Mapping[str, Any] | None = None,
-        hoist: bool | None = None,
-        mentionable: bool | None = None,
-        icon: str | None = None,
-        unicode_emoji: str | None = None,
+        name: str | Unset = UNSET,
+        permissions: Permissions | int | Unset = UNSET,
+        colors: RoleColors | Mapping[str, Any] | Unset = UNSET,
+        hoist: bool | Unset = UNSET,
+        mentionable: bool | Unset = UNSET,
+        icon: str | None | Unset = UNSET,
+        unicode_emoji: str | None | Unset = UNSET,
         reason: str | None = None,
     ) -> Role:
         """|coro|
 
         Edits the role.
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
-        permissions: :class:`Permissions` | :class:`int` | :data:`None`
+        permissions: :class:`Permissions` | :class:`int`
             The new permissions.
-        colors: :class:`RoleColors` | Mapping[:class:`str`, Any] | :data:`None`
+        colors: :class:`RoleColors` | Mapping[:class:`str`, Any]
             The new colours.
-        hoist: :class:`bool` | :data:`None`
+        hoist: :class:`bool`
             Whether the role is displayed separately in the member list.
-        mentionable: :class:`bool` | :data:`None`
+        mentionable: :class:`bool`
             Whether the role can be mentioned by anyone.
         icon: :class:`str` | :data:`None`
             The new icon, as a data URI.
@@ -11716,6 +14194,89 @@ class RoleColors:
         Returns
         --------
         :class:`RoleColors`
+            The created object.
+        """
+
+class RoleConnection:
+    """The values a user has connected to an application for linked roles."""
+    @property
+    def platform_name(self) -> str | None:
+        """The name of the platform."""
+    @property
+    def platform_username(self) -> str | None:
+        """The user's name on the platform."""
+    @property
+    def metadata(self) -> dict[str, str]:
+        """The values by their key, as text."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> RoleConnection:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`RoleConnection`
+            The created object.
+        """
+
+class RoleConnectionMetadata:
+    """A value an application stores about its users, which guilds can use as a requirement for linked
+    roles.
+    """
+    @property
+    def kind(self) -> RoleConnectionMetadataType:
+        """How the value is compared."""
+    @property
+    def key(self) -> str:
+        """The key of the value, up to 50 characters."""
+    @property
+    def name(self) -> str:
+        """The name of the value, up to 100 characters."""
+    @property
+    def name_localizations(self) -> dict[str, str] | None:
+        """The translations of the name, mapped by locale."""
+    @property
+    def description(self) -> str:
+        """The description of the value, up to 200 characters."""
+    @property
+    def description_localizations(self) -> dict[str, str] | None:
+        """The translations of the description, mapped by locale."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> RoleConnectionMetadata:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`RoleConnectionMetadata`
             The created object.
         """
 
@@ -12395,16 +14956,17 @@ class SoundboardSound:
         HTTPException
             Playing the sound failed.
         """
-    async def edit(self, *, name: str | None = None, volume: float | None = None, emoji_id: SnowflakeLike | None = None, emoji_name: str | None = None, reason: str | None = None) -> SoundboardSound:
+    async def edit(self, *, name: str | Unset = UNSET, volume: float | None | Unset = UNSET, emoji_id: SnowflakeLike | None | Unset = UNSET, emoji_name: str | None | Unset = UNSET, reason: str | None = None) -> SoundboardSound:
         """|coro|
 
         Edits the sound.
 
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
         volume: :class:`float` | :data:`None`
             The volume of the sound, from 0 to 1.
@@ -12567,7 +15129,7 @@ class StageInstance:
         :class:`StageInstance`
             The created object.
         """
-    async def edit(self, *, topic: str | None = None, privacy_level: StagePrivacyLevel | int | None = None, reason: str | None = None) -> StageInstance:
+    async def edit(self, *, topic: str | Unset = UNSET, privacy_level: StagePrivacyLevel | int | Unset = UNSET, reason: str | None = None) -> StageInstance:
         """|coro|
 
         Edits the stage.
@@ -12575,9 +15137,9 @@ class StageInstance:
 
         Parameters
         -----------
-        topic: :class:`str` | :data:`None`
+        topic: :class:`str`
             The new topic.
-        privacy_level: :class:`StagePrivacyLevel` | :class:`int` | :data:`None`
+        privacy_level: :class:`StagePrivacyLevel` | :class:`int`
             The new privacy level.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
@@ -12702,6 +15264,50 @@ class Sticker:
     @property
     def image(self) -> Asset:
         """:class:`Asset`: The image of the sticker."""
+    async def edit(self, *, name: str | Unset = UNSET, description: str | None | Unset = UNSET, tags: str | Unset = UNSET, reason: str | None = None) -> Sticker:
+        """|coro|
+
+        Edits the custom sticker of a guild.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The new name, between 2 and 30 characters.
+        description: :class:`str` | :data:`None`
+            The new description.
+        tags: :class:`str`
+            The new autocomplete tags of the sticker, separated by commas.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Editing the sticker failed.
+
+        Returns
+        --------
+        :class:`Sticker`
+            The edited sticker.
+        """
+    async def delete(self, *, reason: str | None = None) -> None:
+        """|coro|
+
+        Deletes the custom sticker of a guild.
+
+        Parameters
+        -----------
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the sticker failed.
+        """
     @property
     def guild(self) -> Guild | None:
         """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
@@ -12771,6 +15377,54 @@ class StickerItem:
     @property
     def image(self) -> Asset:
         """:class:`Asset`: The image of the sticker."""
+
+class StickerPack:
+    """A pack of standard stickers."""
+    @property
+    def id(self) -> int:
+        """The pack's ID."""
+    @property
+    def stickers(self) -> list[Sticker]:
+        """The stickers of the pack."""
+    @property
+    def name(self) -> str:
+        """The pack's name."""
+    @property
+    def sku_id(self) -> int:
+        """The ID of the SKU of the pack."""
+    @property
+    def cover_sticker_id(self) -> int | None:
+        """The ID of the sticker shown as the icon of the pack."""
+    @property
+    def description(self) -> str | None:
+        """The pack's description."""
+    @property
+    def banner_asset_id(self) -> int | None:
+        """The ID of the banner of the pack."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> StickerPack:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`StickerPack`
+            The created object.
+        """
 
 class StringSelect(MessageComponent, ModalComponent):
     """A select menu with options defined by the app."""
@@ -12938,6 +15592,89 @@ class Subscription:
         --------
         :class:`User` | :data:`None`
             The object, or :data:`None` if it is not cached.
+        """
+
+class Team:
+    """A group of users who own applications together."""
+    @property
+    def id(self) -> int:
+        """The team's ID."""
+    @property
+    def name(self) -> str:
+        """The team's name."""
+    @property
+    def owner_user_id(self) -> int:
+        """The ID of the user who owns the team."""
+    @property
+    def members(self) -> list[TeamMember]:
+        """The members of the team, including the owner and users who were only invited."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> Team:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`Team`
+            The created object.
+        """
+    @property
+    def icon(self) -> Asset | None:
+        """:class:`Asset` | :data:`None`: The team's icon, if it has one."""
+
+class TeamMember:
+    """A member of a team."""
+    @property
+    def user(self) -> User:
+        """The user."""
+    @property
+    def team_id(self) -> int:
+        """The ID of the team."""
+    @property
+    def membership_state(self) -> TeamMembershipState:
+        """Whether the user accepted the invitation to the team."""
+    @property
+    def role(self) -> str:
+        """The role of the member, which is ``admin``, ``developer`` or ``read_only``. It does not tell
+        who the owner is.
+        """
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> TeamMember:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`TeamMember`
+            The created object.
         """
 
 class TextDisplay(MessageComponent, ModalComponent):
@@ -13413,6 +16150,48 @@ class ThreadMetadata:
             The created object.
         """
 
+class ThreadSearch:
+    """The threads that match a search."""
+    @property
+    def threads(self) -> list[Channel]:
+        """The threads that were found."""
+    @property
+    def members(self) -> list[ThreadMember]:
+        """The current user's membership of each thread they have joined."""
+    @property
+    def first_messages(self) -> list[Message]:
+        """The first message of each thread."""
+    @property
+    def has_more(self) -> bool:
+        """Whether there are more threads that could be returned."""
+    @property
+    def total_results(self) -> int:
+        """The number of threads that match the search."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> ThreadSearch:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`ThreadSearch`
+            The created object.
+        """
+
 class Thumbnail(MessageComponent):
     """A small image used as the accessory of a section."""
     @property
@@ -13565,13 +16344,19 @@ class TypingStart:
         """
 
 class UnavailableGuild:
-    """A guild that is offline or has not been loaded yet."""
+    """A guild that is offline or has not been loaded yet.
+
+    This is also the data of ``GUILD_DELETE``, which is not only sent when the bot is removed from a
+    guild. It is sent during outages too, and ``unavailable`` is true in that case.
+    """
     @property
     def id(self) -> int:
         """The guild's ID."""
     @property
     def unavailable(self) -> bool:
-        """Whether the guild is unavailable."""
+        """Whether the guild is unavailable because of an outage. In ``GUILD_DELETE``, this is false if
+        the bot was removed from the guild.
+        """
     def to_dict(self) -> dict[str, Any]:
         """Converts the object to a dictionary in Discord's format.
 
@@ -14027,6 +16812,39 @@ class UserSelect(MessageComponent, ModalComponent):
             The data to cache for the component when its message is sent, or a function that
             returns it. The function can be a coroutine function. The data can be read with
             :meth:`get_cached_data`.
+        """
+
+class VanityInvite:
+    """The vanity invite of a guild."""
+    @property
+    def code(self) -> str | None:
+        """The code of the invite, or ``None`` if none is set."""
+    @property
+    def uses(self) -> int:
+        """The number of times the invite has been used."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> VanityInvite:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`VanityInvite`
+            The created object.
         """
 
 class VoiceChannelEffectSend:
@@ -14737,20 +17555,22 @@ class Webhook:
         :class:`Message` | :data:`None`
             The message that was sent, or :data:`None` if ``wait`` is false.
         """
-    async def edit(self, *, name: str | None = None, avatar: str | None = None, channel_id: SnowflakeLike | None = None, reason: str | None = None) -> Webhook:
+    async def edit(self, *, name: str | Unset = UNSET, avatar: str | None | Unset = UNSET, channel_id: SnowflakeLike | Unset = UNSET, reason: str | None = None) -> Webhook:
         """|coro|
 
         Edits the webhook.
-        Only the given parameters are changed. The webhook's token is used if the client does
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+        The webhook's token is used if the client does
         not have a token, in which case the channel cannot be changed.
 
         Parameters
         -----------
-        name: :class:`str` | :data:`None`
+        name: :class:`str`
             The new name.
         avatar: :class:`str` | :data:`None`
             The new avatar, as a data URI.
-        channel_id: :class:`SnowflakeLike` | :data:`None`
+        channel_id: :class:`SnowflakeLike`
             The ID of the channel to move the webhook to.
         reason: :class:`str` | :data:`None`
             The reason for doing this action. Shows up on the audit log.
@@ -14804,12 +17624,12 @@ class Webhook:
         self,
         message_id: SnowflakeLike,
         *,
-        content: str | None = None,
-        embeds: Sequence[Embed | Mapping[str, Any]] | None = None,
-        components: Sequence[MessageComponentLike] | None = None,
-        attachments: Sequence[Attachment | Mapping[str, Any]] | None = None,
+        content: str | None | Unset = UNSET,
+        embeds: Sequence[Embed | Mapping[str, Any]] | None | Unset = UNSET,
+        components: Sequence[MessageComponentLike] | None | Unset = UNSET,
+        attachments: Sequence[Attachment | Mapping[str, Any]] | Unset = UNSET,
         files: Sequence[File] | None = None,
-        flags: MessageFlags | int | None = None,
+        flags: MessageFlags | int | Unset = UNSET,
         allowed_mentions: Mapping[str, Any] | None = None,
         thread_id: SnowflakeLike | None = None,
     ) -> Message:
@@ -14817,6 +17637,7 @@ class Webhook:
 
         Edits a message sent by the webhook.
         Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
 
         Parameters
         -----------
@@ -14828,11 +17649,11 @@ class Webhook:
             The new embeds.
         components: Sequence[:class:`MessageComponentLike`] | :data:`None`
             The new components.
-        attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]] | :data:`None`
+        attachments: Sequence[:class:`Attachment` | Mapping[:class:`str`, Any]]
             The attachments to keep on the message.
         files: Sequence[:class:`File`] | :data:`None`
             The files to add to the message.
-        flags: :class:`MessageFlags` | :class:`int` | :data:`None`
+        flags: :class:`MessageFlags` | :class:`int`
             The new flags.
         allowed_mentions: Mapping[:class:`str`, Any] | :data:`None`
             The mentions that are allowed to notify users.
@@ -14865,6 +17686,43 @@ class Webhook:
         -------
         HTTPException
             Deleting the message failed.
+        """
+    async def send_slack(self, data: Mapping[str, Any], *, thread_id: SnowflakeLike | None = None) -> None:
+        """|coro|
+
+        Sends a message with data in the format of `Slack
+        <https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks>`_.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data.
+        thread_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the thread to send the message in.
+
+        Raises
+        -------
+        HTTPException
+            Sending the message failed.
+        """
+    async def send_github(self, event: str, data: Mapping[str, Any], *, thread_id: SnowflakeLike | None = None) -> None:
+        """|coro|
+
+        Sends a message about an event of GitHub, with the data that GitHub sends to webhooks.
+
+        Parameters
+        -----------
+        event: :class:`str`
+            The name of the event, such as ``push``.
+        data: Mapping[:class:`str`, Any]
+            The data.
+        thread_id: :class:`SnowflakeLike` | :data:`None`
+            The ID of the thread to send the message in.
+
+        Raises
+        -------
+        HTTPException
+            Sending the message failed.
         """
     @property
     def avatar(self) -> Asset | None:
@@ -14981,12 +17839,84 @@ class WebhooksUpdate:
             The object, or :data:`None` if it is not cached.
         """
 
+class WelcomeScreen:
+    """The screen shown to new members of a guild."""
+    @property
+    def description(self) -> str | None:
+        """The description of the guild shown on the screen."""
+    @property
+    def welcome_channels(self) -> list[WelcomeScreenChannel]:
+        """The channels shown on the screen, up to 5."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> WelcomeScreen:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`WelcomeScreen`
+            The created object.
+        """
+
+class WelcomeScreenChannel:
+    """A channel shown on a welcome screen."""
+    @property
+    def channel_id(self) -> int:
+        """The ID of the channel."""
+    @property
+    def description(self) -> str:
+        """The description shown for the channel."""
+    @property
+    def emoji_id(self) -> int | None:
+        """The ID of the custom emoji shown with the channel."""
+    @property
+    def emoji_name(self) -> str | None:
+        """The name of the custom emoji, or the Unicode character of the emoji."""
+    def to_dict(self) -> dict[str, Any]:
+        """Converts the object to a dictionary in Discord's format.
+
+        Returns
+        --------
+        dict[:class:`str`, Any]
+            The data of the object.
+        """
+    @staticmethod
+    def from_dict(data: Mapping[str, Any], http: Http | None = None) -> WelcomeScreenChannel:
+        """Creates an object from a dictionary in Discord's format.
+
+        Parameters
+        -----------
+        data: Mapping[:class:`str`, Any]
+            The data of the object.
+        http: :class:`Http` | :data:`None`
+            The HTTP client the object uses to make requests.
+
+        Returns
+        --------
+        :class:`WelcomeScreenChannel`
+            The created object.
+        """
+
 class Http:
     """Represents the HTTP client that makes requests to Discord.
 
     Objects fetched with the client can make requests themselves.
     """
-    def __init__(self, token: str | None = None, *, rate_limiter: RateLimiter | None = None) -> None:
+    def __init__(self, token: str | None = None, *, rate_limiter: RateLimiter | None = None, base_url: str | None = None, timeout: float = 30.0, max_retries: int = 3) -> None:
         """Creates an HTTP client.
 
         Parameters
@@ -14996,7 +17926,61 @@ class Http:
             without one.
         rate_limiter: :class:`RateLimiter` | :data:`None`
             The rate limiter to use. Defaults to a :class:`MemoryRateLimiter`.
+        base_url: :class:`str` | :data:`None`
+            The base URL of requests, for example to use a proxy or to test the client. The token
+            is sent to it. Defaults to the API of Discord.
+        timeout: :class:`float`
+            The number of seconds to wait for the response of a request.
+        max_retries: :class:`int`
+            How many times a request is sent again after it fails. Requests that create something are
+            only sent again if Discord cannot have received them, so that nothing is created twice.
+
+        Raises
+        -------
+        ValueError
+            The token has characters that cannot be sent, or the timeout is not a positive number.
         """
+    async def request(self, method: str, path: str, *, json: Any = None, query: Mapping[str, Any] | None = None, files: Sequence[File] | None = None, reason: str | None = None, retry: bool | None = None) -> Any:
+        """|coro|
+
+        Makes a request to a route of the API, for example one that the library does not have a
+        method for. It uses the same rate limits and exceptions as every other request.
+
+        Parameters
+        -----------
+        method: :class:`str`
+            The HTTP method, such as ``"PATCH"``.
+        path: :class:`str`
+            The path of the route without the version of the API, such as ``"/channels/123"``.
+        json: Any
+            The body of the request. In a dictionary, :data:`None` is sent as ``null``, which removes
+            a value. No body is sent if this is :data:`None`.
+        query: Mapping[:class:`str`, Any] | :data:`None`
+            The query parameters. The ones that are :data:`None` are left out, and a list is sent as
+            one parameter for each item.
+        files: Sequence[:class:`File`] | :data:`None`
+            The files to upload.
+        reason: :class:`str` | :data:`None`
+            The reason for doing this action. Shows up on the audit log.
+        retry: :class:`bool` | :data:`None`
+            Whether to send the request again after a timeout or a server error, when Discord might
+            already have received it. Defaults to :data:`True`, except for ``POST``.
+
+        Raises
+        -------
+        HTTPException
+            The request failed.
+        ValueError
+            The method, the path or a value is not valid.
+
+        Returns
+        --------
+        Any
+            The JSON data of the response, where IDs are strings, or :data:`None` if it has no body.
+        """
+    @property
+    def base_url(self) -> str:
+        """:class:`str`: The base URL of requests."""
     @property
     def rate_limiter(self) -> RateLimiter:
         """:class:`RateLimiter`: The rate limiter used by the client."""
@@ -15472,6 +18456,532 @@ class Http:
         --------
         list[:class:`SoundboardSound`]
             The default sounds.
+        """
+    async def fetch_application(self) -> Application:
+        """|coro|
+
+        Fetches the application of the bot, including its owner or team.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the application failed.
+
+        Returns
+        --------
+        :class:`Application`
+            The application of the bot.
+        """
+    async def edit_application(self, *, description: str | Unset = UNSET, icon: str | None | Unset = UNSET, cover_image: str | None | Unset = UNSET, flags: int | Unset = UNSET, tags: Sequence[str] | Unset = UNSET, interactions_endpoint_url: str | None | Unset = UNSET, role_connections_verification_url: str | None | Unset = UNSET, custom_install_url: str | None | Unset = UNSET, install_params: InstallParams | Mapping[str, Any] | None | Unset = UNSET, integration_types_config: Mapping[str, Any] | Unset = UNSET, event_webhooks_url: str | None | Unset = UNSET, event_webhooks_status: EventWebhooksStatus | int | Unset = UNSET, event_webhooks_types: Sequence[str] | Unset = UNSET) -> Application:
+        """|coro|
+
+        Edits the application of the bot.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+
+        Parameters
+        -----------
+        description: :class:`str`
+            The new description.
+        icon: :class:`str` | :data:`None`
+            The new icon, as a data URI.
+        cover_image: :class:`str` | :data:`None`
+            The new cover image, as a data URI.
+        flags: :class:`int`
+            The new flags. Only the ones for intents with limited access can be changed.
+        tags: Sequence[:class:`str`]
+            The tags that describe the application, up to 5.
+        interactions_endpoint_url: :class:`str` | :data:`None`
+            The URL that receives interactions instead of the gateway.
+        role_connections_verification_url: :class:`str` | :data:`None`
+            The URL users open to connect their account for linked roles.
+        custom_install_url: :class:`str` | :data:`None`
+            The URL used to add the application, instead of the default one.
+        install_params: :class:`InstallParams` | Mapping[:class:`str`, Any] | :data:`None`
+            The scopes and permissions the application asks for when it is added.
+        integration_types_config: Mapping[:class:`str`, Any]
+            The settings of each way to install the application, in Discord's format.
+        event_webhooks_url: :class:`str` | :data:`None`
+            The URL that receives webhook events.
+        event_webhooks_status: :class:`EventWebhooksStatus` | :class:`int`
+            Whether webhook events are enabled.
+        event_webhooks_types: Sequence[:class:`str`]
+            The types of webhook events to receive.
+
+        Raises
+        -------
+        HTTPException
+            Editing the application failed.
+
+        Returns
+        --------
+        :class:`Application`
+            The edited application.
+        """
+    async def edit_me(self, *, username: str | Unset = UNSET, avatar: str | None | Unset = UNSET, banner: str | None | Unset = UNSET) -> User:
+        """|coro|
+
+        Edits the current user.
+
+        Only the given parameters are changed.
+        :data:`None` removes the value of a parameter that accepts it.
+        Images are given as data URIs.
+
+        Parameters
+        -----------
+        username: :class:`str`
+            The new username.
+        avatar: :class:`str` | :data:`None`
+            The new avatar.
+        banner: :class:`str` | :data:`None`
+            The new banner.
+
+        Raises
+        -------
+        HTTPException
+            Editing the user failed.
+
+        Returns
+        --------
+        :class:`User`
+            The edited user.
+        """
+    async def fetch_application_emojis(self) -> list[Emoji]:
+        """|coro|
+
+        Fetches the emojis of the application, which the bot can use everywhere.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the emojis failed.
+
+        Returns
+        --------
+        list[:class:`Emoji`]
+            The emojis of the application.
+        """
+    async def fetch_application_emoji(self, emoji_id: SnowflakeLike) -> Emoji:
+        """|coro|
+
+        Fetches an emoji of the application.
+
+        Parameters
+        -----------
+        emoji_id: :class:`SnowflakeLike`
+            The ID of the emoji.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the emoji failed.
+
+        Returns
+        --------
+        :class:`Emoji`
+            The requested emoji.
+        """
+    async def create_application_emoji(self, name: str, image: str) -> Emoji:
+        """|coro|
+
+        Creates an emoji of the application, which the bot can use everywhere.
+
+        Parameters
+        -----------
+        name: :class:`str`
+            The name of the emoji.
+        image: :class:`str`
+            The image, as a data URI.
+
+        Raises
+        -------
+        HTTPException
+            Creating the emoji failed.
+
+        Returns
+        --------
+        :class:`Emoji`
+            The created emoji.
+        """
+    async def edit_application_emoji(self, emoji_id: SnowflakeLike, name: str) -> Emoji:
+        """|coro|
+
+        Changes the name of an emoji of the application.
+
+        Parameters
+        -----------
+        emoji_id: :class:`SnowflakeLike`
+            The ID of the emoji.
+        name: :class:`str`
+            The new name.
+
+        Raises
+        -------
+        HTTPException
+            Editing the emoji failed.
+
+        Returns
+        --------
+        :class:`Emoji`
+            The edited emoji.
+        """
+    async def delete_application_emoji(self, emoji_id: SnowflakeLike) -> None:
+        """|coro|
+
+        Deletes an emoji of the application.
+
+        Parameters
+        -----------
+        emoji_id: :class:`SnowflakeLike`
+            The ID of the emoji.
+
+        Raises
+        -------
+        HTTPException
+            Deleting the emoji failed.
+        """
+    async def fetch_role_connection_metadata(self) -> list[RoleConnectionMetadata]:
+        """|coro|
+
+        Fetches the values of the application that guilds can use as requirements for linked roles.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the values failed.
+
+        Returns
+        --------
+        list[:class:`RoleConnectionMetadata`]
+            The values of the application.
+        """
+    async def edit_role_connection_metadata(self, metadata: Sequence[RoleConnectionMetadata | Mapping[str, Any]]) -> list[RoleConnectionMetadata]:
+        """|coro|
+
+        Replaces the values of the application that guilds can use as requirements for linked roles.
+
+        Parameters
+        -----------
+        metadata: Sequence[:class:`RoleConnectionMetadata` | Mapping[:class:`str`, Any]]
+            The new values, up to 5.
+
+        Raises
+        -------
+        HTTPException
+            Editing the values failed.
+
+        Returns
+        --------
+        list[:class:`RoleConnectionMetadata`]
+            The new values.
+        """
+    async def fetch_invite(self, code: str, *, with_counts: bool = True) -> Invite:
+        """|coro|
+
+        Fetches an invite.
+
+        Parameters
+        -----------
+        code: :class:`str`
+            The code of the invite, which is the end of its URL.
+        with_counts: :class:`bool`
+            Whether to include the approximate member counts.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the invite failed.
+
+        Returns
+        --------
+        :class:`Invite`
+            The requested invite.
+        """
+    async def fetch_template(self, code: str) -> GuildTemplate:
+        """|coro|
+
+        Fetches a guild template.
+
+        Parameters
+        -----------
+        code: :class:`str`
+            The code of the template, which is the end of its URL.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the template failed.
+
+        Returns
+        --------
+        :class:`GuildTemplate`
+            The requested template.
+        """
+    async def fetch_sticker(self, sticker_id: SnowflakeLike) -> Sticker:
+        """|coro|
+
+        Fetches a sticker.
+
+        Parameters
+        -----------
+        sticker_id: :class:`SnowflakeLike`
+            The ID of the sticker.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the sticker failed.
+
+        Returns
+        --------
+        :class:`Sticker`
+            The requested sticker.
+        """
+    async def fetch_sticker_packs(self) -> list[StickerPack]:
+        """|coro|
+
+        Fetches the packs of standard stickers.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the packs failed.
+
+        Returns
+        --------
+        list[:class:`StickerPack`]
+            The packs of standard stickers.
+        """
+    async def fetch_sticker_pack(self, pack_id: SnowflakeLike) -> StickerPack:
+        """|coro|
+
+        Fetches a pack of standard stickers.
+
+        Parameters
+        -----------
+        pack_id: :class:`SnowflakeLike`
+            The ID of the pack.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the pack failed.
+
+        Returns
+        --------
+        :class:`StickerPack`
+            The requested pack.
+        """
+    async def fetch_voice_regions(self) -> list[VoiceRegion]:
+        """|coro|
+
+        Fetches the voice regions that can be used in voice channels.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the voice regions failed.
+
+        Returns
+        --------
+        list[:class:`VoiceRegion`]
+            The voice regions.
+        """
+    async def fetch_activity_instance(self, instance_id: str) -> ActivityInstance:
+        """|coro|
+
+        Fetches an activity of the application that is running.
+
+        Parameters
+        -----------
+        instance_id: :class:`str`
+            The ID of the instance.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the activity failed.
+
+        Returns
+        --------
+        :class:`ActivityInstance`
+            The requested activity.
+        """
+    async def fetch_role_connection(self, application_id: SnowflakeLike) -> RoleConnection:
+        """|coro|
+
+        Fetches the values the user has connected to an application for linked roles.
+
+        This needs an :class:`Http` whose token is ``Bearer`` followed by the access token of a user
+        with the scope ``role_connections.write``.
+
+        Parameters
+        -----------
+        application_id: :class:`SnowflakeLike`
+            The ID of the application.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the values failed.
+
+        Returns
+        --------
+        :class:`RoleConnection`
+            The values of the user.
+        """
+    async def edit_command_permissions(self, application_id: SnowflakeLike, guild_id: SnowflakeLike, command_id: SnowflakeLike, permissions: Sequence[ApplicationCommandPermission | Mapping[str, Any]]) -> GuildApplicationCommandPermissions:
+        """|coro|
+
+        Replaces the permissions of a command in a guild.
+
+        This needs an :class:`Http` whose token is ``Bearer`` followed by the access token of a member
+        who can manage the guild and its roles, with the scope
+        ``applications.commands.permissions.update``.
+
+        Parameters
+        -----------
+        application_id: :class:`SnowflakeLike`
+            The ID of the application.
+        guild_id: :class:`SnowflakeLike`
+            The ID of the guild.
+        command_id: :class:`SnowflakeLike`
+            The ID of the command.
+        permissions: Sequence[:class:`ApplicationCommandPermission` | Mapping[:class:`str`, Any]]
+            The new permissions, up to 100.
+
+        Raises
+        -------
+        HTTPException
+            Editing the permissions failed.
+
+        Returns
+        --------
+        :class:`GuildApplicationCommandPermissions`
+            The new permissions.
+        """
+    async def edit_role_connection(self, application_id: SnowflakeLike, *, platform_name: str | None = None, platform_username: str | None = None, metadata: Mapping[str, str] | None = None) -> RoleConnection:
+        """|coro|
+
+        Replaces the values the user has connected to an application for linked roles.
+
+        This needs an :class:`Http` whose token is ``Bearer`` followed by the access token of a user
+        with the scope ``role_connections.write``.
+
+        Parameters
+        -----------
+        application_id: :class:`SnowflakeLike`
+            The ID of the application.
+        platform_name: :class:`str` | :data:`None`
+            The name of the platform, up to 50 characters.
+        platform_username: :class:`str` | :data:`None`
+            The user's name on the platform, up to 100 characters.
+        metadata: Mapping[:class:`str`, :class:`str`] | :data:`None`
+            The values by their key, as text.
+
+        Raises
+        -------
+        HTTPException
+            Editing the values failed.
+
+        Returns
+        --------
+        :class:`RoleConnection`
+            The new values.
+        """
+    async def delete_role_connection(self, application_id: SnowflakeLike) -> None:
+        """|coro|
+
+        Removes the values the user has connected to an application for linked roles.
+
+        This needs an :class:`Http` whose token is ``Bearer`` followed by the access token of a user
+        with the scope ``role_connections.write``.
+
+        Parameters
+        -----------
+        application_id: :class:`SnowflakeLike`
+            The ID of the application.
+
+        Raises
+        -------
+        HTTPException
+            Removing the values failed.
+        """
+    async def fetch_current_user_entitlements(self, application_id: SnowflakeLike, *, sku_ids: Sequence[SnowflakeLike] = (), exclude_consumed: bool | None = None) -> list[Entitlement]:
+        """|coro|
+
+        Fetches the entitlements the user has for an application.
+
+        This needs an :class:`Http` whose token is ``Bearer`` followed by the access token of a user
+        with the scope ``applications.entitlements``.
+
+        Parameters
+        -----------
+        application_id: :class:`SnowflakeLike`
+            The ID of the application.
+        sku_ids: Sequence[:class:`SnowflakeLike`]
+            The IDs of the SKUs.
+        exclude_consumed: :class:`bool` | :data:`None`
+            Whether to leave out entitlements that were used.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the entitlements failed.
+
+        Returns
+        --------
+        list[:class:`Entitlement`]
+            The user's entitlements.
+        """
+    async def fetch_authorization(self) -> AuthorizationInfo:
+        """|coro|
+
+        Fetches what the token can be used for, and by whom it was authorized.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the data failed.
+
+        Returns
+        --------
+        :class:`AuthorizationInfo`
+            The scopes, the application and the user.
+        """
+    async def fetch_openid_user(self) -> OpenIdUser:
+        """|coro|
+
+        Fetches the OpenID Connect data of the user.
+
+        This needs an :class:`Http` whose token is ``Bearer`` followed by the access token of a user
+        with the scope ``openid``.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the user failed.
+
+        Returns
+        --------
+        :class:`OpenIdUser`
+            The data of the user.
+        """
+    async def fetch_openid_keys(self) -> list[dict[str, Any]]:
+        """|coro|
+
+        Fetches the public keys used to check the ID tokens of OpenID Connect.
+
+        Raises
+        -------
+        HTTPException
+            Fetching the keys failed.
+
+        Returns
+        --------
+        list[dict[:class:`str`, Any]]
+            The JSON Web Keys.
         """
 
 class File:

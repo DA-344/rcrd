@@ -89,6 +89,13 @@ class CommandOptions(SharedOptions, total=False):
     """The translations of the description."""
 
 
+class GroupOptions(CommandOptions, total=False):
+    """The settings of groups. The others are described in :class:`BaseCommand`."""
+
+    aliases: Iterable[str]
+    """The other names that can be used with a prefix."""
+
+
 def create_parameters(
     callback: CommandCallback,
     documented: Mapping[str, str],
@@ -114,6 +121,12 @@ def create_parameters(
     if len(parameters) > MAX_OPTIONS:
         raise ValueError(f"{callback_name} has more than {MAX_OPTIONS} options")
     return parameters
+
+
+def _check_aliases(aliases: Iterable[str]) -> tuple[str, ...]:
+    if isinstance(aliases, str):
+        raise TypeError("aliases must be a list of strings")
+    return tuple(check_name(alias) for alias in aliases)
 
 
 def _snowflake(value: SnowflakeLike) -> int:
@@ -787,6 +800,9 @@ class Group(BaseCommand):
         The group's name. It can only be omitted in subclasses.
     description: :class:`str` | :data:`None`
         The group's description.
+    aliases: Iterable[:class:`str`]
+        The other names of the group. Like the ones of a :class:`Duet`, they can only be used with a
+        prefix.
     **options: Unpack[CommandOptions]
         The other parameters of :class:`BaseCommand`.
 
@@ -814,7 +830,7 @@ class Group(BaseCommand):
         *,
         name: str | None = None,
         description: str | None = None,
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> None:
         super().__init_subclass__()
         settings = {**cls._group_settings, **options}
@@ -845,13 +861,14 @@ class Group(BaseCommand):
         self,
         name: str | None = None,
         description: str | None = None,
-        **options: Unpack[CommandOptions],
+        **options: Unpack[GroupOptions],
     ) -> None:
         """Creates a group, with the commands defined in its class. The parameters are described in the class."""
-        settings = dict(type(self)._group_settings)
+        settings: dict[str, Any] = {**type(self)._group_settings, **options}
         class_name = settings.pop("name", None)
         name = class_name if name is None else name
         default_description = settings.pop("description", "...")
+        aliases = _check_aliases(settings.pop("aliases", ()))
         if name is None:
             if type(self) is Group:
                 raise TypeError("Group() missing the name of the group")
@@ -861,8 +878,10 @@ class Group(BaseCommand):
             check_description(
                 default_description if description is None else description
             ),
-            **{**settings, **options},
+            **settings,
         )
+        self.aliases = aliases
+        """tuple[:class:`str`, ...]: The other names that can be used with a prefix."""
         self.commands: dict[str, Command | Group | PrefixCommand] = {}
         """dict[:class:`str`, :class:`Command` | :class:`Group` | :class:`PrefixCommand`]: The commands in the group, mapped by name."""
         self._add_templates()
@@ -1122,11 +1141,21 @@ class Group(BaseCommand):
 
     @overload
     def group(
-        self, name: str, description: str = "...", *, cls: None = None
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: None = None,
+        aliases: Iterable[str] = (),
     ) -> Group: ...
     @overload
     def group[G: Group](
-        self, name: str, description: str = "...", *, cls: Callable[..., G]
+        self,
+        name: str,
+        description: str = "...",
+        *,
+        cls: Callable[..., G],
+        aliases: Iterable[str] = (),
     ) -> G: ...
     def group(
         self,
@@ -1134,6 +1163,7 @@ class Group(BaseCommand):
         description: str = "...",
         *,
         cls: Callable[..., Group] | None = None,
+        aliases: Iterable[str] = (),
     ) -> Group:
         """Creates a group and adds it to this one.
 
@@ -1145,13 +1175,18 @@ class Group(BaseCommand):
             The group's description.
         cls: Callable[..., :class:`Group`] | :data:`None`
             The class of the group. Defaults to :attr:`group_cls`.
+        aliases: Iterable[:class:`str`]
+            The other names of the group, which can be used with a prefix.
 
         Returns
         --------
         :class:`Group`
             The created group.
         """
-        group = _created(cls or self.group_cls, Group, name, description)
+        # A custom class only has to accept the aliases if they are used.
+        aliases = _check_aliases(aliases)
+        options = {"aliases": aliases} if aliases else {}
+        group = _created(cls or self.group_cls, Group, name, description, **options)
         self.add(group)
         return group
 

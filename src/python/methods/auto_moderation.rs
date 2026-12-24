@@ -6,7 +6,7 @@ use crate::internal::models::{
     AutoModerationAction, AutoModerationEventType, AutoModerationRule,
     AutoModerationTriggerMetadata, AutoModerationTriggerType, Guild, Snowflake,
 };
-use crate::python::convert::{Json, awaitable, json};
+use crate::python::convert::{Json, Maybe, awaitable, json};
 use crate::python::stubs::stubs;
 
 #[pymethods]
@@ -152,19 +152,19 @@ impl AutoModerationRule {
     ///
     /// Parameters
     /// -----------
-    /// name: :class:`str` | :data:`None`
+    /// name: :class:`str`
     ///     The new name.
-    /// event_type: :class:`AutoModerationEventType` | :class:`int` | :data:`None`
+    /// event_type: :class:`AutoModerationEventType` | :class:`int`
     ///     What the rule checks.
-    /// trigger_metadata: :class:`AutoModerationTriggerMetadata` | Mapping[:class:`str`, Any] | :data:`None`
+    /// trigger_metadata: :class:`AutoModerationTriggerMetadata` | Mapping[:class:`str`, Any]
     ///     The settings of the trigger, such as the texts that trigger the rule.
-    /// actions: Sequence[:class:`AutoModerationAction` | Mapping[:class:`str`, Any]] | :data:`None`
+    /// actions: Sequence[:class:`AutoModerationAction` | Mapping[:class:`str`, Any]]
     ///     The actions that are taken when the rule is triggered.
-    /// enabled: :class:`bool` | :data:`None`
+    /// enabled: :class:`bool`
     ///     Whether the rule is enabled.
-    /// exempt_roles: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    /// exempt_roles: Sequence[:class:`SnowflakeLike`]
     ///     The IDs of the roles that are not affected by the rule, up to 20.
-    /// exempt_channels: Sequence[:class:`SnowflakeLike`] | :data:`None`
+    /// exempt_channels: Sequence[:class:`SnowflakeLike`]
     ///     The IDs of the channels that are not affected by the rule, up to 50.
     /// reason: :class:`str` | :data:`None`
     ///     The reason for doing this action. Shows up on the audit log.
@@ -178,30 +178,30 @@ impl AutoModerationRule {
     /// --------
     /// :class:`AutoModerationRule`
     ///     The edited rule.
-    #[pyo3(name = "edit", signature = (*, name = None, event_type = None, trigger_metadata = None, actions = None, enabled = None, exempt_roles = None, exempt_channels = None, reason = None))]
+    #[pyo3(name = "edit", signature = (*, name = Maybe(None), event_type = Maybe(None), trigger_metadata = Maybe(None), actions = Maybe(None), enabled = Maybe(None), exempt_roles = Maybe(None), exempt_channels = Maybe(None), reason = None))]
     fn py_edit<'py>(
         &self,
         py: Python<'py>,
-        name: Option<String>,
-        event_type: Option<AutoModerationEventType>,
-        trigger_metadata: Option<Json<AutoModerationTriggerMetadata>>,
-        actions: Option<Json<Vec<AutoModerationAction>>>,
-        enabled: Option<bool>,
-        exempt_roles: Option<Vec<Snowflake>>,
-        exempt_channels: Option<Vec<Snowflake>>,
+        name: Maybe<String>,
+        event_type: Maybe<AutoModerationEventType>,
+        trigger_metadata: Maybe<Json<AutoModerationTriggerMetadata>>,
+        actions: Maybe<Json<Vec<AutoModerationAction>>>,
+        enabled: Maybe<bool>,
+        exempt_roles: Maybe<Vec<Snowflake>>,
+        exempt_channels: Maybe<Vec<Snowflake>>,
         reason: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let object = self.clone();
         awaitable(py, async move {
             object
                 .edit()
-                .maybe_name(name)
-                .maybe_event_type(event_type)
-                .maybe_trigger_metadata(json(trigger_metadata))
-                .maybe_actions(json(actions))
-                .maybe_enabled(enabled)
-                .maybe_exempt_roles(exempt_roles)
-                .maybe_exempt_channels(exempt_channels)
+                .maybe_name(name.0)
+                .maybe_event_type(event_type.0)
+                .maybe_trigger_metadata(json(trigger_metadata.0))
+                .maybe_actions(json(actions.0))
+                .maybe_enabled(enabled.0)
+                .maybe_exempt_roles(exempt_roles.0)
+                .maybe_exempt_channels(exempt_channels.0)
                 .maybe_reason(reason)
                 .await
         })
@@ -308,7 +308,7 @@ stubs! {
 "#,
     "AutoModerationRule" => r#"
     async def refresh(self) -> AutoModerationRule: ...
-    async def edit(self, *, name: str | None = None, event_type: AutoModerationEventType | int | None = None, trigger_metadata: AutoModerationTriggerMetadata | Mapping[str, Any] | None = None, actions: Sequence[AutoModerationAction | Mapping[str, Any]] | None = None, enabled: bool | None = None, exempt_roles: Sequence[SnowflakeLike] | None = None, exempt_channels: Sequence[SnowflakeLike] | None = None, reason: str | None = None) -> AutoModerationRule: ...
+    async def edit(self, *, name: str | Unset = UNSET, event_type: AutoModerationEventType | int | Unset = UNSET, trigger_metadata: AutoModerationTriggerMetadata | Mapping[str, Any] | Unset = UNSET, actions: Sequence[AutoModerationAction | Mapping[str, Any]] | Unset = UNSET, enabled: bool | Unset = UNSET, exempt_roles: Sequence[SnowflakeLike] | Unset = UNSET, exempt_channels: Sequence[SnowflakeLike] | Unset = UNSET, reason: str | None = None) -> AutoModerationRule: ...
     async def delete(self, *, reason: str | None = None) -> None: ...
 "#,
     "AutoModerationAction" => r#"

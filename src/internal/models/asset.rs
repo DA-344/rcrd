@@ -4,9 +4,9 @@ use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AvatarDecorationData, ChannelData, Emoji, Guild, GuildPreview, GuildScheduledEvent,
-    IntegrationApplication, Member, PartialGuild, Role, Snowflake, Sticker, StickerFormatType,
-    StickerItem, User, UserPrimaryGuild, Webhook,
+    Application, AvatarDecorationData, ChannelData, Emoji, Guild, GuildPreview,
+    GuildScheduledEvent, IntegrationApplication, Member, PartialGuild, Role, Snowflake, Sticker,
+    StickerFormatType, StickerItem, Team, User, UserPrimaryGuild, Webhook,
 };
 use crate::internal::error::{Error, Result};
 use crate::internal::macros::api_model;
@@ -328,6 +328,19 @@ images! {
     GuildScheduledEvent {
         /// Returns the event's cover image, if it has one.
         image(self) => Asset::new(format!("guild-events/{}", self.id), self.image_hash.as_deref()?);
+    }
+    Application {
+        /// Returns the application's icon, if it has one.
+        icon(self) => Asset::new(format!("app-icons/{}", self.id), self.icon_hash.as_deref()?);
+        /// Returns the application's cover image, if it has one.
+        cover_image(self) => Asset::new(
+            format!("app-icons/{}", self.id),
+            self.cover_image_hash.as_deref()?,
+        );
+    }
+    Team {
+        /// Returns the team's icon, if it has one.
+        icon(self) => Asset::new(format!("team-icons/{}", self.id), self.icon_hash.as_deref()?);
     }
     IntegrationApplication {
         /// Returns the application's icon, if it has one.

@@ -8,6 +8,7 @@ use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyType};
 
+use crate::internal::http::Http;
 use crate::internal::models::{Channel, ChannelData};
 
 use super::convert::{PyFields, ToPy, dir_with_fields, from_py, repr, to_py_serde};
@@ -109,10 +110,8 @@ impl PyChannel {
         data: &Bound<'py, PyAny>,
         http: Option<PyHttp>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let mut channel: Channel = from_py(data)?;
-        if let Some(http) = http {
-            channel = channel.with_client(&http.0);
-        }
+        let http = http.as_ref().map_or(Http::detached(), |http| &http.0);
+        let channel = from_py::<Channel>(data)?.with_client(http);
         let resolved = channel_class(cls.py(), channel.kind.value())?;
         let class = match &resolved {
             Some(actual) if actual.is_subclass(cls)? => Some(actual),

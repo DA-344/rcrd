@@ -20,6 +20,7 @@ from .core import (
     CommandOptions,
     Group,
     SharedOptions,
+    _check_aliases,
     _created,
     create_parameters,
 )
@@ -348,12 +349,6 @@ class _TextCommand(CommandNode):
             )
         except Exception as error:
             await handle_error(context, error, self, client.commands)
-
-
-def _check_aliases(aliases: Iterable[str]) -> tuple[str, ...]:
-    if isinstance(aliases, str):
-        raise TypeError("aliases must be a list of strings")
-    return tuple(check_name(alias) for alias in aliases)
 
 
 class PrefixCommand(_TextCommand):

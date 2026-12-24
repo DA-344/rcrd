@@ -55,6 +55,9 @@ Settings
 .. autoclass:: rcrd.commands.core.CommandOptions
    :inherited-members: dict
 
+.. autoclass:: rcrd.commands.core.GroupOptions
+   :inherited-members: dict
+
 .. autoclass:: rcrd.commands.core.SharedOptions
 
 Context
