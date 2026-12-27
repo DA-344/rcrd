@@ -9,6 +9,27 @@ Unreleased
 Added
 ~~~~~
 
+Changed
+~~~~~~~
+
+Deprecated
+~~~~~~~~~~
+
+Removed
+~~~~~~~
+
+Fixed
+~~~~~
+
+Security
+~~~~~~~~
+
+0.2.0 (2026-12-27)
+------------------
+
+Added
+~~~~~
+
 - ``connect()`` has a ``cls`` parameter for the class of the voice connection. It is a subclass of
   ``VoiceConnection``, or of the new ``VoiceProtocol`` to connect with something else, such as Lavalink.
 - ``voice_connection()`` for interactions, messages and contexts, and ``Client.voice_connections``.
@@ -22,18 +43,6 @@ Changed
 - ``voice_connection()`` returns the same object as ``connect()``, which can also receive events. It returns
   :data:`None` if the connection has ended.
 - ``Client.close`` leaves the voice channels. The client also leaves a channel if connecting to it fails.
-
-Deprecated
-~~~~~~~~~~
-
-Removed
-~~~~~~~
-
-Fixed
-~~~~~
-
-Security
-~~~~~~~~
 
 0.1.1 (2026-12-24)
 ------------------
