@@ -322,6 +322,12 @@ impl VoiceConnection {
         !self.inner.commands.is_closed() && self.inner.transport().is_ok()
     }
 
+    /// Whether the connection ended. This is not the same as [`Self::is_connected`], which is also
+    /// false while it reconnects.
+    pub fn is_closed(&self) -> bool {
+        self.inner.commands.is_closed()
+    }
+
     /// Changes the speaking state of the client.
     pub async fn set_speaking(&self, flags: SpeakingFlags) -> Result<()> {
         let (tx, rx) = oneshot::channel();
@@ -459,7 +465,16 @@ impl VoiceConnection {
             .ok_or_else(|| {
                 Error::Other("this voice connection has no attached Discord client".into())
             })?;
-        crate::internal::DiscordClient { inner }.leave_voice_connection(self)
+        crate::internal::DiscordClient { inner }
+            .leave_voice_if(
+                self.guild_id(),
+                Some(|active: &dyn super::VoiceBackend| {
+                    active
+                        .connection()
+                        .is_some_and(|active| active.same_connection(self))
+                }),
+            )
+            .await
     }
 
     /// Closes the connection to the voice server. Use [`Self::leave`] to leave the voice channel as
@@ -474,6 +489,10 @@ fn lock(session: &SharedDave) -> std::sync::MutexGuard<'_, Box<dyn DaveSession>>
 }
 
 fn voice_url(endpoint: &str) -> String {
+    // The local server of the tests does not use TLS.
+    if cfg!(test) && endpoint.starts_with("ws://") {
+        return endpoint.to_owned();
+    }
     let host = endpoint.trim_start_matches("wss://").trim_end_matches('/');
     format!("wss://{host}/?v={VOICE_GATEWAY_VERSION}")
 }

@@ -145,6 +145,7 @@ impl GuildRef {
             id,
             #[cfg(feature = "http")]
             http: None,
+            binding_data: Default::default(),
         }
     }
 }

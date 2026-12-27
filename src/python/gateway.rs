@@ -777,6 +777,14 @@ impl PyGatewayClient {
         Ok(self.client.update_presence(presence)?)
     }
 
+    /// list[:class:`VoiceConnection` | :class:`VoiceProtocol`]: The client's voice connections. These
+    /// are the same objects that were returned by ``connect()``.
+    #[cfg(feature = "voice")]
+    #[getter]
+    fn voice_connections<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        super::voice::voice_connections(py, &self.client)
+    }
+
     /// Closes every shard and voice connection.
     fn close(&self) {
         self.client.shutdown();
@@ -857,6 +865,8 @@ class GatewayClient:
     def user_id(self) -> int | None: ...
     @property
     def is_ready(self) -> bool: ...
+    @property
+    def voice_connections(self) -> list[VoiceConnection | VoiceProtocol]: ...
     async def login(self) -> User: ...
     def guild(self, guild_id: SnowflakeLike) -> GuildRef: ...
     async def get_user(self) -> User | None: ...

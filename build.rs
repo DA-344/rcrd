@@ -29,6 +29,7 @@ const MACROS: &[&str] = &[
     "attachable",
     "child_model",
     "component_model",
+    "received_model",
     "int_enum!",
     "string_enum!",
     "flags!",

@@ -55,6 +55,9 @@ Guide
 - :doc:`guide/cache`
 
   The objects the client stores.
+- :doc:`guide/voice`
+
+  Join voice channels, also with your own classes.
 - :doc:`guide/audit-logs`
 
   What was changed in a guild, and by whom.
@@ -98,6 +101,7 @@ Reference
     guide/bundles
     guide/modules
     guide/cache
+    guide/voice
     guide/audit-logs
     guide/rate-limits
     guide/requests

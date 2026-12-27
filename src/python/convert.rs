@@ -21,12 +21,52 @@ use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString, PyT
 use serde::ser::{self, Serialize};
 use serde_json::Value;
 
+use super::memo::FieldMemo;
 use crate::internal::models::Snowflake;
 
 pub trait PyFields {
     const FIELDS: &'static [&'static str];
 
-    fn py_field<'py>(&self, py: Python<'py>, name: &str) -> Option<PyResult<Bound<'py, PyAny>>>;
+    /// The converted fields, if the model remembers them.
+    fn memo(&self) -> Option<&FieldMemo>;
+
+    /// Converts a field, or returns nothing if it does not exist.
+    fn convert_field<'py>(
+        &self,
+        py: Python<'py>,
+        name: &str,
+    ) -> Option<PyResult<Bound<'py, PyAny>>>;
+
+    /// Returns a field as a Python object, or nothing if it does not exist. It is only converted the
+    /// first time.
+    fn py_field<'py>(&self, py: Python<'py>, name: &str) -> Option<PyResult<Bound<'py, PyAny>>> {
+        let Some(memo) = self.memo() else {
+            return self.convert_field(py, name);
+        };
+        if let Some(value) = memo.get(py, name) {
+            return Some(Ok(value));
+        }
+        let value = self.convert_field(py, name)?;
+        let name = Self::FIELDS.iter().find(|field| **field == name)?;
+        Some(value.map(|value| memo.store(name, value)))
+    }
+
+    /// Returns the value of a property that is not a field. It is only created the first time.
+    fn py_property<'py, T: ToPy>(
+        &self,
+        py: Python<'py>,
+        name: &'static str,
+        value: impl FnOnce() -> T,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(value) = self.memo().and_then(|memo| memo.get(py, name)) {
+            return Ok(value);
+        }
+        let value = value().to_py(py)?;
+        Ok(match self.memo() {
+            Some(memo) => memo.store(name, value),
+            None => value,
+        })
+    }
 }
 
 pub trait ToPy {
@@ -681,7 +721,7 @@ where
 }
 
 // Futures are boxed so that the bridge to asyncio is only compiled once, not for every method.
-fn spawn(
+pub(super) fn spawn(
     py: Python<'_>,
     future: Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>,
 ) -> PyResult<Bound<'_, PyAny>> {

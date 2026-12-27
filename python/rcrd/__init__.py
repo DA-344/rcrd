@@ -79,6 +79,7 @@ from .protocols import (
 )
 from .ratelimits import BaseRateLimiter, RateLimiter
 from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
+from .voice import VoiceProtocol
 
 __all__ = (
     "AnnouncementChannel",
@@ -138,6 +139,7 @@ __all__ = (
     "UnknownChannel",
     "VoiceChannel",
     "VoiceChannelRef",
+    "VoiceProtocol",
     "__version__",
     "after_invoke",
     "before_invoke",

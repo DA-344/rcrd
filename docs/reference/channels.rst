@@ -65,6 +65,10 @@ Voice
 
 .. autoclass:: rcrd.VoiceConnection
 
+.. autoclass:: rcrd.VoiceProtocol
+
+.. autoclass:: rcrd.VoiceConnectionInfo
+
 .. autotype:: rcrd.VoiceEventKind
 
 .. autoclass:: rcrd.VoiceChannelRef

@@ -2,8 +2,8 @@
 
 use pyo3::prelude::*;
 
-use crate::internal::models::{AllowedMentions, Asset, Embed, MessageFlags, User};
-use crate::python::convert::{Json, awaitable, json};
+use crate::internal::models::{AllowedMentions, Embed, MessageFlags, User};
+use crate::python::convert::{Json, PyFields, awaitable, json};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
@@ -11,38 +11,38 @@ use crate::python::stubs::stubs;
 impl User {
     /// :class:`str`: The string used to mention the user.
     #[getter(mention)]
-    fn py_mention(&self) -> String {
-        self.mention()
+    fn py_mention<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "mention", || self.mention())
     }
 
     /// :class:`str`: The user's display name, or the username if no display name is set.
     #[getter(display_name)]
-    fn py_display_name(&self) -> &str {
-        self.display_name()
+    fn py_display_name<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "display_name", || self.display_name().to_owned())
     }
 
     /// :class:`Asset` | :data:`None`: The user's avatar, if it has one.
     #[getter(avatar)]
-    fn py_avatar(&self) -> Option<Asset> {
-        self.avatar()
+    fn py_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "avatar", || self.avatar())
     }
 
     /// :class:`Asset`: The avatar Discord shows for the user if it does not have one.
     #[getter(default_avatar)]
-    fn py_default_avatar(&self) -> Asset {
-        self.default_avatar()
+    fn py_default_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "default_avatar", || self.default_avatar())
     }
 
     /// :class:`Asset`: The user's avatar, or the default avatar if it does not have one.
     #[getter(display_avatar)]
-    fn py_display_avatar(&self) -> Asset {
-        self.display_avatar()
+    fn py_display_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "display_avatar", || self.display_avatar())
     }
 
     /// :class:`Asset` | :data:`None`: The user's banner, if it has one.
     #[getter(banner)]
-    fn py_banner(&self) -> Option<Asset> {
-        self.banner()
+    fn py_banner<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "banner", || self.banner())
     }
 
     /// |coro|

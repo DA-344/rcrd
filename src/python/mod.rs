@@ -13,6 +13,7 @@
 //!   bridge that lets a Python object be the client's cache.
 //! * [`component`]: component constructors, `cache_data` builders and
 //!   component arguments.
+//! * [`memo`]: remembers the converted fields of a model.
 //! * `methods`: the Python methods of the models (`message.reply(...)`).
 //! * [`event`]: gateway events to Python.
 //! * [`stubs`]: `.pyi` / enum / event file generation.
@@ -26,6 +27,7 @@ pub mod error;
 pub mod event;
 pub mod gateway;
 pub mod http;
+pub mod memo;
 mod methods;
 pub mod model;
 pub mod ratelimit;

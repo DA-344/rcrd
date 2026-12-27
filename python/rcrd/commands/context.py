@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Generic
+from typing import TYPE_CHECKING, Any, Generic, overload
 
 from .._typing import ClientT
 from ..channels import Channel
 from ..enums import ChannelType
 
 if TYPE_CHECKING:
-    from .._rcrd import Embed, File, Guild, Interaction, Member, Message, User
+    from .._rcrd import (
+        Embed,
+        File,
+        Guild,
+        Interaction,
+        Member,
+        Message,
+        User,
+        VoiceConnection,
+    )
     from ..components import MessageComponentLike
     from ..enums import MessageFlags
+    from ..voice import VoiceProtocol
     from .core import Command, ContextMenu
     from .prefixed import PrefixCommand
 
@@ -158,6 +168,38 @@ class Context(Generic[ClientT]):  # noqa: UP046
             The channel, or :data:`None` if it is not cached.
         """
         return await self._source.get_channel()
+
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None: ...
+
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](
+        self, cls: type[VoiceT]
+    ) -> VoiceT | None: ...
+
+    def voice_connection(self, cls: type[Any] | None = None) -> Any:
+        """Returns the client's voice connection in the guild the command was used in. This is the same
+        object that was returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The context does not belong to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice or if the
+            command was not used in a guild.
+        """
+        return self._source.voice_connection(cls)
 
     async def respond(
         self,

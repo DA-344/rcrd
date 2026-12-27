@@ -61,7 +61,14 @@ from .modules import (
 )
 
 if TYPE_CHECKING:
-    from ._rcrd import Activity, ApplicationCommand, GuildRef, SnowflakeLike, User
+    from ._rcrd import (
+        Activity,
+        ApplicationCommand,
+        GuildRef,
+        SnowflakeLike,
+        User,
+        VoiceConnection,
+    )
     from .commands.core import (
         CommandCallback,
         CommandOptions,
@@ -70,6 +77,7 @@ if TYPE_CHECKING:
     )
     from .commands.hooks import HookCallback
     from .ratelimits import RateLimiter
+    from .voice import VoiceProtocol
 
 __all__ = ("Client", "EventListener", "default_intents", "event", "listen")
 
@@ -536,6 +544,15 @@ class Client(
     def is_ready(self) -> bool:
         """:class:`bool`: Whether the connection is ready."""
         return self._gateway is not None and self._gateway.is_ready
+
+    @property
+    def voice_connections(self) -> list[VoiceConnection | VoiceProtocol]:
+        """list[:class:`VoiceConnection` | :class:`VoiceProtocol`]: The client's voice connections, which are kept until the client leaves the channel.
+
+        Use :meth:`GuildRef.voice_connection` to get the one of a guild.
+        """
+        # The extension can be built without support for voice.
+        return getattr(self._gateway, "voice_connections", [])
 
     def guild(self, guild_id: SnowflakeLike) -> GuildRef:
         """Creates a reference to a guild that only holds its ID.
@@ -1493,6 +1510,11 @@ class Client(
             except Exception:
                 log.exception("the module %r could not be unloaded", name)
         self._is_set_up = False
+        for connection in self.voice_connections:
+            try:
+                await connection.leave()
+            except Exception:
+                log.exception("a voice connection could not be closed")
         if self._gateway is not None:
             self._gateway.close()
         for task in list(self._tasks):

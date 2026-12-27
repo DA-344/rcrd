@@ -1,13 +1,12 @@
 //! The Python methods of members.
 
+use pyo3::exceptions::PyAttributeError;
 use pyo3::prelude::*;
 
-use crate::internal::error::Error;
 use crate::internal::models::{
-    AllowedMentions, Asset, AvatarDecorationData, Collectibles, Embed, GuildMemberFlags, Member,
-    MessageFlags, Snowflake,
+    AllowedMentions, Collectibles, Embed, GuildMemberFlags, Member, MessageFlags, Snowflake,
 };
-use crate::python::convert::{Json, Maybe, ToPy, awaitable, json};
+use crate::python::convert::{Json, Maybe, PyFields, ToPy, awaitable, json};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::stubs;
 
@@ -24,6 +23,14 @@ impl<'a, 'py> FromPyObject<'a, 'py> for TimestampArg {
     }
 }
 
+impl Member {
+    fn user_field<'py>(&self, py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?
+            .py_field(py, name)
+            .unwrap_or_else(|| Err(PyAttributeError::new_err(name.to_owned())))
+    }
+}
+
 #[pymethods]
 impl Member {
     /// :class:`int`: The user's ID.
@@ -34,20 +41,20 @@ impl Member {
 
     /// :class:`str`: The user's username.
     #[getter(username)]
-    fn py_username(&self) -> PyResult<&str> {
-        Ok(&self.known_user()?.username)
+    fn py_username<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.user_field(py, "username")
     }
 
     /// :class:`str`: The user's discriminator. This is ``"0"`` for users with a unique username.
     #[getter(discriminator)]
-    fn py_discriminator(&self) -> PyResult<&str> {
-        Ok(&self.known_user()?.discriminator)
+    fn py_discriminator<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.user_field(py, "discriminator")
     }
 
     /// :class:`str` | :data:`None`: The user's display name, without the nickname of the member.
     #[getter(global_name)]
-    fn py_global_name(&self) -> PyResult<Option<&str>> {
-        Ok(self.known_user()?.global_name.as_deref())
+    fn py_global_name<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.user_field(py, "global_name")
     }
 
     /// :class:`bool`: Whether the user is a bot.
@@ -76,8 +83,8 @@ impl Member {
 
     /// :class:`str` | :data:`None`: The user's selected language.
     #[getter(locale)]
-    fn py_locale(&self) -> PyResult<Option<&str>> {
-        Ok(self.known_user()?.locale.as_deref())
+    fn py_locale<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.user_field(py, "locale")
     }
 
     /// :class:`bool` | :data:`None`: Whether the user's email address is verified.
@@ -89,93 +96,97 @@ impl Member {
     /// :class:`str` | :data:`None`: The user's email address. This requires the ``email`` OAuth2
     /// scope.
     #[getter(email)]
-    fn py_email(&self) -> PyResult<Option<&str>> {
-        Ok(self.known_user()?.email.as_deref())
+    fn py_email<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.user_field(py, "email")
     }
 
     /// :class:`PremiumType` | :data:`None`: The type of Nitro subscription the user has.
     #[getter(premium_type)]
     fn py_premium_type<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.known_user()?.premium_type.to_py(py)
+        self.user_field(py, "premium_type")
     }
 
     /// :class:`UserFlags` | :data:`None`: The flags that are visible on the user's account.
     #[getter(public_flags)]
     fn py_public_flags<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.known_user()?.public_flags.to_py(py)
+        self.user_field(py, "public_flags")
     }
 
     /// :class:`UserPrimaryGuild` | :data:`None`: The guild tag displayed by the user.
     #[getter(primary_guild)]
     fn py_primary_guild<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.known_user()?.primary_guild.to_py(py)
+        self.user_field(py, "primary_guild")
     }
 
     /// :class:`str`: The string used to mention the member.
     #[getter(mention)]
-    fn py_mention(&self) -> PyResult<String> {
-        Ok(self.known_user()?.mention())
+    fn py_mention<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let user = self.known_user()?;
+        user.py_property(py, "mention", || user.mention())
     }
 
     /// :class:`str`: The member's nickname, or the user's display name if no nickname is set.
     #[getter(display_name)]
-    fn py_display_name(&self) -> PyResult<&str> {
-        match self.display_name() {
-            Some(name) => Ok(name),
-            None => Ok(self.known_user()?.display_name()),
+    fn py_display_name<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(name) = self.display_name() {
+            return self.py_property(py, "display_name", || name.to_owned());
         }
+        let user = self.known_user()?;
+        user.py_property(py, "display_name", || user.display_name().to_owned())
     }
 
     /// :class:`Asset` | :data:`None`: The user's avatar, if it has one.
     #[getter(avatar)]
-    fn py_avatar(&self) -> PyResult<Option<Asset>> {
+    fn py_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.known_user()?;
-        Ok(self.avatar())
+        self.py_property(py, "avatar", || self.avatar())
     }
 
     /// :class:`Asset`: The avatar Discord shows for the user if it does not have one.
     #[getter(default_avatar)]
-    fn py_default_avatar(&self) -> PyResult<Asset> {
-        Ok(self.default_avatar().ok_or(Error::MissingField("user"))?)
+    fn py_default_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?;
+        self.py_property(py, "default_avatar", || self.default_avatar())
     }
 
     /// :class:`Asset` | :data:`None`: The avatar the member uses in the guild, if it has one.
     #[getter(guild_avatar)]
-    fn py_guild_avatar(&self) -> Option<Asset> {
-        self.guild_avatar()
+    fn py_guild_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "guild_avatar", || self.guild_avatar())
     }
 
     /// :class:`Asset`: The avatar shown in the guild, which is the first one that exists of the
     /// guild avatar, the user's avatar and the default avatar.
     #[getter(display_avatar)]
-    fn py_display_avatar(&self) -> PyResult<Asset> {
-        Ok(self.display_avatar().ok_or(Error::MissingField("user"))?)
+    fn py_display_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.known_user()?;
+        self.py_property(py, "display_avatar", || self.display_avatar())
     }
 
     /// :class:`Asset` | :data:`None`: The user's banner, if it has one.
     #[getter(banner)]
-    fn py_banner(&self) -> PyResult<Option<Asset>> {
+    fn py_banner<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.known_user()?;
-        Ok(self.banner())
+        self.py_property(py, "banner", || self.banner())
     }
 
     /// :class:`Asset` | :data:`None`: The banner the member uses in the guild, if it has one.
     #[getter(guild_banner)]
-    fn py_guild_banner(&self) -> Option<Asset> {
-        self.guild_banner()
+    fn py_guild_banner<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "guild_banner", || self.guild_banner())
     }
 
     /// :class:`Asset` | :data:`None`: The banner shown in the guild, which is the guild banner or,
     /// if there is none, the user's banner.
     #[getter(display_banner)]
-    fn py_display_banner(&self) -> Option<Asset> {
-        self.display_banner()
+    fn py_display_banner<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "display_banner", || self.display_banner())
     }
 
     /// :class:`AvatarDecorationData` | :data:`None`: The user's avatar decoration.
     #[getter(avatar_decoration_data)]
-    fn py_avatar_decoration_data(&self) -> PyResult<Option<AvatarDecorationData>> {
-        Ok(self.known_user()?.avatar_decoration_data.clone())
+    fn py_avatar_decoration_data<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.user_field(py, "avatar_decoration_data")
     }
 
     /// :class:`Collectibles` | :data:`None`: The user's collectibles.

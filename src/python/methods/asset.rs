@@ -12,7 +12,7 @@ use crate::internal::models::{
     IntegrationApplication, PartialGuild, Role, Sticker, StickerItem, Team, UserPrimaryGuild,
     Webhook,
 };
-use crate::python::convert::{Bytes, awaitable};
+use crate::python::convert::{Bytes, PyFields, awaitable};
 use crate::python::http::PyFile;
 use crate::python::stubs::stubs;
 
@@ -177,26 +177,26 @@ impl Asset {
 impl Guild {
     /// :class:`Asset` | :data:`None`: The guild's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 
     /// :class:`Asset` | :data:`None`: The image shown behind invites to the guild, if it has one.
     #[getter(splash)]
-    fn py_splash(&self) -> Option<Asset> {
-        self.splash()
+    fn py_splash<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "splash", || self.splash())
     }
 
     /// :class:`Asset` | :data:`None`: The image shown in server discovery, if it has one.
     #[getter(discovery_splash)]
-    fn py_discovery_splash(&self) -> Option<Asset> {
-        self.discovery_splash()
+    fn py_discovery_splash<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "discovery_splash", || self.discovery_splash())
     }
 
     /// :class:`Asset` | :data:`None`: The guild's banner, if it has one.
     #[getter(banner)]
-    fn py_banner(&self) -> Option<Asset> {
-        self.banner()
+    fn py_banner<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "banner", || self.banner())
     }
 }
 
@@ -204,14 +204,14 @@ impl Guild {
 impl PartialGuild {
     /// :class:`Asset` | :data:`None`: The guild's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 
     /// :class:`Asset` | :data:`None`: The guild's banner, if it has one.
     #[getter(banner)]
-    fn py_banner(&self) -> Option<Asset> {
-        self.banner()
+    fn py_banner<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "banner", || self.banner())
     }
 }
 
@@ -219,20 +219,20 @@ impl PartialGuild {
 impl GuildPreview {
     /// :class:`Asset` | :data:`None`: The guild's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 
     /// :class:`Asset` | :data:`None`: The image shown behind invites to the guild, if it has one.
     #[getter(splash)]
-    fn py_splash(&self) -> Option<Asset> {
-        self.splash()
+    fn py_splash<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "splash", || self.splash())
     }
 
     /// :class:`Asset` | :data:`None`: The image shown in server discovery, if it has one.
     #[getter(discovery_splash)]
-    fn py_discovery_splash(&self) -> Option<Asset> {
-        self.discovery_splash()
+    fn py_discovery_splash<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "discovery_splash", || self.discovery_splash())
     }
 }
 
@@ -240,8 +240,8 @@ impl GuildPreview {
 impl Role {
     /// :class:`Asset` | :data:`None`: The role's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 }
 
@@ -249,8 +249,8 @@ impl Role {
 impl Webhook {
     /// :class:`Asset` | :data:`None`: The webhook's avatar, if it has one.
     #[getter(avatar)]
-    fn py_avatar(&self) -> Option<Asset> {
-        self.avatar()
+    fn py_avatar<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "avatar", || self.avatar())
     }
 }
 
@@ -258,8 +258,8 @@ impl Webhook {
 impl Emoji {
     /// :class:`Asset` | :data:`None`: The image of the emoji. This is :data:`None` for Unicode emojis.
     #[getter(image)]
-    fn py_image(&self) -> Option<Asset> {
-        self.image()
+    fn py_image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "image", || self.image())
     }
 }
 
@@ -267,8 +267,8 @@ impl Emoji {
 impl UserPrimaryGuild {
     /// :class:`Asset` | :data:`None`: The badge of the tag, if it is known.
     #[getter(badge)]
-    fn py_badge(&self) -> Option<Asset> {
-        self.badge()
+    fn py_badge<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "badge", || self.badge())
     }
 }
 
@@ -276,8 +276,8 @@ impl UserPrimaryGuild {
 impl Sticker {
     /// :class:`Asset`: The image of the sticker.
     #[getter(image)]
-    fn py_image(&self) -> Asset {
-        self.image()
+    fn py_image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "image", || self.image())
     }
 }
 
@@ -285,8 +285,8 @@ impl Sticker {
 impl StickerItem {
     /// :class:`Asset`: The image of the sticker.
     #[getter(image)]
-    fn py_image(&self) -> Asset {
-        self.image()
+    fn py_image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "image", || self.image())
     }
 }
 
@@ -294,8 +294,8 @@ impl StickerItem {
 impl AvatarDecorationData {
     /// :class:`Asset`: The image of the decoration.
     #[getter(asset)]
-    fn py_asset(&self) -> Asset {
-        self.asset()
+    fn py_asset<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "asset", || self.asset())
     }
 }
 
@@ -303,8 +303,8 @@ impl AvatarDecorationData {
 impl GuildScheduledEvent {
     /// :class:`Asset` | :data:`None`: The event's cover image, if it has one.
     #[getter(image)]
-    fn py_image(&self) -> Option<Asset> {
-        self.image()
+    fn py_image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "image", || self.image())
     }
 }
 
@@ -312,14 +312,14 @@ impl GuildScheduledEvent {
 impl Application {
     /// :class:`Asset` | :data:`None`: The application's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 
     /// :class:`Asset` | :data:`None`: The application's cover image, if it has one.
     #[getter(cover_image)]
-    fn py_cover_image(&self) -> Option<Asset> {
-        self.cover_image()
+    fn py_cover_image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "cover_image", || self.cover_image())
     }
 }
 
@@ -327,8 +327,8 @@ impl Application {
 impl Team {
     /// :class:`Asset` | :data:`None`: The team's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 }
 
@@ -336,8 +336,8 @@ impl Team {
 impl IntegrationApplication {
     /// :class:`Asset` | :data:`None`: The application's icon, if it has one.
     #[getter(icon)]
-    fn py_icon(&self) -> Option<Asset> {
-        self.icon()
+    fn py_icon<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.py_property(py, "icon", || self.icon())
     }
 }
 

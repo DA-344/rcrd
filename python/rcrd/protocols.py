@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Hashable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, overload, runtime_checkable
 
 from ._component_types import MessageComponent, MessageComponentLike, ModalComponent
 from ._rcrd import Embed, File, Message
@@ -12,6 +12,7 @@ from .enums import MessageFlags
 if TYPE_CHECKING:
     from ._rcrd import VoiceConnection
     from .channels import PublicThread
+    from .voice import VoiceProtocol
 
 __all__ = (
     "ComponentContainer",
@@ -183,26 +184,51 @@ class Connectable(Protocol):
 
     __slots__ = ()
 
+    @overload
     def connect(
         self,
         *,
+        cls: None = None,
         self_mute: bool = False,
         self_deaf: bool = False,
         receive_audio: bool = False,
         e2ee: bool = True,
-    ) -> Awaitable[VoiceConnection]:
+    ) -> Awaitable[VoiceConnection]: ...
+
+    @overload
+    def connect[VoiceT: VoiceConnection | VoiceProtocol](
+        self,
+        *,
+        cls: type[VoiceT],
+        self_mute: bool = False,
+        self_deaf: bool = False,
+        receive_audio: bool = False,
+        e2ee: bool = True,
+    ) -> Awaitable[VoiceT]: ...
+
+    def connect(
+        self,
+        *,
+        cls: type[Any] | None = None,
+        self_mute: bool = False,
+        self_deaf: bool = False,
+        receive_audio: bool = False,
+        e2ee: bool = True,
+    ) -> Awaitable[Any]:
         """Connects to the voice channel.
 
         Parameters
         -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The class of the voice connection. Defaults to :class:`VoiceConnection`.
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
             Whether to join with the client deafened.
         receive_audio: :class:`bool`
-            Whether to receive the audio of other users.
+            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
         e2ee: :class:`bool`
-            Whether to use end-to-end encryption.
+            Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 
         Raises
         -------
@@ -211,8 +237,8 @@ class Connectable(Protocol):
 
         Returns
         --------
-        Awaitable[:class:`VoiceConnection`]
-            The established voice connection.
+        Awaitable[:class:`VoiceConnection` | :class:`VoiceProtocol`]
+            The established voice connection, which is an instance of ``cls``.
         """
         ...
 

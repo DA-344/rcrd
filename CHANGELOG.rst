@@ -45,6 +45,9 @@ Added
 - ``aliases`` for groups, which are used with a prefix.
 - A fourth type argument of ``Client`` for the type of its cache.
 - ``fetch_permissions_for`` for the channels of guilds, which is the same as ``permissions_for``.
+- ``connect()`` has a ``cls`` parameter for the class of the voice connection. It is a subclass of
+  ``VoiceConnection``, or of the new ``VoiceProtocol`` to connect with something else, such as Lavalink.
+- ``voice_connection()`` for interactions, messages and contexts, and ``Client.voice_connections``.
 - A warning is logged if a component or modal listener can never be called, because an earlier one has a
   template that matches the same custom IDs.
 
@@ -57,6 +60,12 @@ Changed
 - There is one wheel for every version of CPython from 3.12, instead of one for each version. It is also
   smaller.
 - Values are only suggested for options to users who pass the checks of the command.
+- The attributes of objects are only converted to Python once, and released together with the object. Before,
+  every access created a new object, so ``message.author`` was copied each time. Lists are still new, because
+  they can be changed.
+- ``voice_connection()`` returns the same object as ``connect()``, which can also receive events. It returns
+  :data:`None` if the connection has ended.
+- ``Client.close`` leaves the voice channels. The client also leaves a channel if connecting to it fails.
 - A token with characters that cannot be sent raises :exc:`ValueError`, without showing the token.
 
 Removed

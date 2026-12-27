@@ -31,6 +31,14 @@ macro_rules! model_hook {
 #[cfg(not(feature = "python"))]
 pub(crate) use model_hook;
 
+// The data the bindings keep in every `api_model`: the fields that were already converted.
+#[cfg(feature = "python")]
+pub(crate) use python::memo::FieldMemo as BindingData;
+
+#[cfg(not(feature = "python"))]
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BindingData;
+
 // Same for `flags!`, `int_enum!` and `string_enum!` (Python enum classes).
 #[cfg(feature = "python")]
 pub(crate) use python::enums::enum_hook;

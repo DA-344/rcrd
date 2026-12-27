@@ -9,7 +9,7 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::internal::macros::{api_model, attachable};
+use crate::internal::macros::{api_model, attachable, received_model};
 use crate::internal::models::{
     AuditLogEntry, AutoModerationActionExecution, AutoModerationRule, Channel, ChannelType, Emoji,
     Entitlement, Guild, GuildApplicationCommandPermissions, GuildScheduledEvent, Integration,
@@ -19,7 +19,7 @@ use crate::internal::models::{
 };
 
 /// The data sent when the gateway connection is ready.
-#[apply(attachable)]
+#[apply(received_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ready {
     /// The version of the gateway.
@@ -39,7 +39,7 @@ pub struct Ready {
 }
 
 /// A guild that became available, along with data that is only sent by the gateway.
-#[apply(attachable)]
+#[apply(received_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildCreate {
     /// The guild itself.

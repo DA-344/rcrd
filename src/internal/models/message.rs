@@ -4,7 +4,7 @@
 //! `AttachmentRequest`) skip `None` fields when serialized so only what you set
 //! is sent.
 
-use crate::internal::macros::{api_model, attachable};
+use crate::internal::macros::{api_model, attachable, received_model};
 use macro_rules_attribute::apply;
 use serde::{Deserialize, Serialize};
 
@@ -360,7 +360,7 @@ int_enum! {
 }
 
 /// A copy of a message at the time it was forwarded.
-#[apply(attachable)]
+#[apply(received_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageSnapshot {
     /// The forwarded message, with a subset of its fields.

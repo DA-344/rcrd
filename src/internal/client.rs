@@ -321,14 +321,17 @@ mod gateway_support {
     #[cfg(feature = "voice")]
     mod voice_support {
         use std::collections::HashMap;
-        use std::sync::Mutex;
+        use std::sync::atomic::AtomicU64;
+        use std::sync::{Arc, Mutex, MutexGuard};
 
         use tokio::sync::oneshot;
 
         use crate::internal::models::Snowflake;
-        use crate::internal::voice::VoiceConnection;
+        use crate::internal::voice::{VoiceBackend, VoiceConnectionInfo};
 
         pub(in crate::internal::client) struct PendingVoice {
+            /// The attempt to join that this belongs to.
+            pub id: u64,
             pub session_id: Option<String>,
             pub server: Option<(String, String)>,
             pub done: Option<oneshot::Sender<(String, String, String)>>,
@@ -350,10 +353,30 @@ mod gateway_support {
             }
         }
 
+        pub(in crate::internal::client) struct ActiveVoice {
+            /// The attempt to join that this belongs to.
+            pub id: u64,
+            pub info: VoiceConnectionInfo,
+            /// This is not set while the backend is connecting.
+            pub backend: Option<Arc<dyn VoiceBackend>>,
+        }
+
         #[derive(Default)]
         pub(in crate::internal::client) struct VoiceRegistry {
-            pub pending: Mutex<HashMap<Snowflake, PendingVoice>>,
-            pub connections: Mutex<HashMap<Snowflake, VoiceConnection>>,
+            pub next_id: AtomicU64,
+            pending: Mutex<HashMap<Snowflake, PendingVoice>>,
+            connections: Mutex<HashMap<Snowflake, ActiveVoice>>,
+        }
+
+        // Backends must be dropped after unlocking, because that can run code of the user.
+        impl VoiceRegistry {
+            pub fn pending(&self) -> MutexGuard<'_, HashMap<Snowflake, PendingVoice>> {
+                self.pending.lock().unwrap_or_else(|e| e.into_inner())
+            }
+
+            pub fn connections(&self) -> MutexGuard<'_, HashMap<Snowflake, ActiveVoice>> {
+                self.connections.lock().unwrap_or_else(|e| e.into_inner())
+            }
         }
     }
 }
@@ -546,15 +569,15 @@ impl DiscordClient {
     /// Closes every shard and voice connection.
     pub fn shutdown(&self) {
         #[cfg(feature = "voice")]
-        for (_, connection) in self
-            .inner
-            .voice
-            .connections
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .drain()
         {
-            connection.disconnect();
+            let connections = std::mem::take(&mut *self.inner.voice.connections());
+            for backend in connections
+                .into_values()
+                .filter_map(|active| active.backend)
+            {
+                // It is closed without waiting for it.
+                drop(backend.disconnect());
+            }
         }
         for shard in self
             .inner
@@ -628,11 +651,7 @@ fn on_own_voice_state(
     channel_id: Option<Snowflake>,
     session_id: &str,
 ) {
-    let mut pending = inner
-        .voice
-        .pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let mut pending = inner.voice.pending();
     if let Some(join) = pending.get_mut(&guild_id) {
         join.session_id = Some(session_id.to_owned());
         if join.try_complete() {
@@ -642,14 +661,20 @@ fn on_own_voice_state(
     }
     drop(pending);
     if channel_id.is_none() {
-        if let Some(connection) = inner
-            .voice
-            .connections
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&guild_id)
-        {
-            connection.disconnect();
+        let left = inner.voice.connections().remove(&guild_id);
+        if let Some(backend) = left.and_then(|active| active.backend) {
+            // It is closed without waiting for it.
+            drop(backend.disconnect());
+        }
+        return;
+    }
+    if let Some(active) = inner.voice.connections().get_mut(&guild_id)
+        && (active.info.channel_id != channel_id || active.info.session_id != session_id)
+    {
+        active.info.channel_id = channel_id;
+        session_id.clone_into(&mut active.info.session_id);
+        if let Some(backend) = &active.backend {
+            backend.channel_changed(&active.info);
         }
     }
 }
@@ -660,11 +685,7 @@ fn on_voice_server(inner: &ClientInner, update: &crate::internal::gateway::Voice
         // Server going away; a new update will follow.
         return;
     };
-    let mut pending = inner
-        .voice
-        .pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let mut pending = inner.voice.pending();
     if let Some(join) = pending.get_mut(&update.guild_id) {
         join.server = Some((update.token.clone(), endpoint));
         if join.try_complete() {
@@ -673,14 +694,48 @@ fn on_voice_server(inner: &ClientInner, update: &crate::internal::gateway::Voice
         return;
     }
     drop(pending);
-    if let Some(connection) = inner
-        .voice
-        .connections
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&update.guild_id)
-    {
-        let _ = connection.update_server(update.token.clone(), endpoint);
+    if let Some(active) = inner.voice.connections().get_mut(&update.guild_id) {
+        active.info.token.clone_from(&update.token);
+        active.info.endpoint = endpoint;
+        if let Some(backend) = &active.backend {
+            backend.server_changed(&active.info);
+        }
+    }
+}
+
+/// Leaves the voice channel if joining it fails or is cancelled.
+#[cfg(feature = "voice")]
+struct JoinGuard<'a> {
+    client: &'a DiscordClient,
+    guild_id: Snowflake,
+    id: u64,
+}
+
+#[cfg(feature = "voice")]
+impl Drop for JoinGuard<'_> {
+    fn drop(&mut self) {
+        let voice = &self.client.inner.voice;
+        let mut pending = voice.pending();
+        let was_pending = pending
+            .get(&self.guild_id)
+            .is_some_and(|join| join.id == self.id);
+        if was_pending {
+            pending.remove(&self.guild_id);
+        }
+        drop(pending);
+        let mut connections = voice.connections();
+        // The backend is only set once the channel was joined.
+        let was_connecting = connections
+            .get(&self.guild_id)
+            .is_some_and(|active| active.id == self.id && active.backend.is_none());
+        if was_connecting {
+            connections.remove(&self.guild_id);
+        }
+        drop(connections);
+        // Otherwise, the client was disconnected or is joining another channel.
+        if was_pending || was_connecting {
+            let _ = self.client.send_voice_leave(self.guild_id);
+        }
     }
 }
 
@@ -701,12 +756,52 @@ impl DiscordClient {
         crate::internal::voice::VoiceConnection,
         crate::internal::voice::VoiceEvents,
     )> {
+        use crate::internal::voice::VoiceConnection;
+
+        let mut events = None;
+        let received = &mut events;
+        let connection = self
+            .join_voice_with::<_, crate::internal::Error, _>(
+                guild_id,
+                channel_id,
+                self_mute,
+                self_deaf,
+                |info| async {
+                    let (connection, events) = VoiceConnection::connect(info, options).await?;
+                    *received = Some(events);
+                    Ok(Arc::new(connection.with_client(self)))
+                },
+            )
+            .await?;
+        let events = events.ok_or(crate::internal::Error::Closed)?;
+        Ok(((*connection).clone(), events))
+    }
+
+    /// Joins a voice channel with another kind of voice connection.
+    ///
+    /// `connect` is called with the voice server to connect to. The client keeps the backend it
+    /// returns until it leaves the channel, and leaves the channel if it fails.
+    pub async fn join_voice_with<B, E, F>(
+        &self,
+        guild_id: Snowflake,
+        channel_id: Snowflake,
+        self_mute: bool,
+        self_deaf: bool,
+        connect: impl FnOnce(crate::internal::voice::VoiceConnectionInfo) -> F,
+    ) -> Result<Arc<B>, E>
+    where
+        B: crate::internal::voice::VoiceBackend,
+        E: From<crate::internal::Error>,
+        F: Future<Output = Result<Arc<B>, E>>,
+    {
+        use std::sync::atomic::Ordering;
         use std::time::Duration;
 
         use crate::internal::Error;
         use crate::internal::gateway::UpdateVoiceState;
-        use crate::internal::voice::{VoiceConnection, VoiceConnectionInfo};
+        use crate::internal::voice::{VoiceBackend, VoiceConnectionInfo};
 
+        let voice = &self.inner.voice;
         let user_id = self
             .inner
             .gateway
@@ -714,57 +809,41 @@ impl DiscordClient {
             .get()
             .copied()
             .ok_or_else(|| Error::Other("client is not ready yet".into()))?;
-        if let Some(old) = self
-            .inner
-            .voice
-            .connections
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&guild_id)
-        {
-            old.disconnect();
+        let old = voice.connections().remove(&guild_id);
+        if let Some(old) = old.and_then(|active| active.backend) {
+            old.disconnect().await;
         }
 
+        let id = voice.next_id.fetch_add(1, Ordering::Relaxed);
         let (done, wait) = tokio::sync::oneshot::channel();
-        self.inner
-            .voice
-            .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(
-                guild_id,
-                PendingVoice {
-                    session_id: None,
-                    server: None,
-                    done: Some(done),
-                },
-            );
-
-        let cleanup = || {
-            self.inner
-                .voice
-                .pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&guild_id);
+        voice.pending().insert(
+            guild_id,
+            PendingVoice {
+                id,
+                session_id: None,
+                server: None,
+                done: Some(done),
+            },
+        );
+        let _guard = JoinGuard {
+            client: self,
+            guild_id,
+            id,
         };
-        if let Err(error) = self.update_voice_state(UpdateVoiceState {
+        self.update_voice_state(UpdateVoiceState {
             guild_id,
             channel_id: Some(channel_id),
             self_mute,
             self_deaf,
-        }) {
-            cleanup();
-            return Err(error);
-        }
+        })?;
         let (session_id, token, endpoint) =
             match tokio::time::timeout(Duration::from_secs(10), wait).await {
                 Ok(Ok(values)) => values,
                 _ => {
-                    cleanup();
                     return Err(Error::Timeout(
                         "voice state/server update (channel full or missing permissions?)",
-                    ));
+                    )
+                    .into());
                 }
             };
 
@@ -776,73 +855,117 @@ impl DiscordClient {
             token,
             endpoint,
         };
-        let (connection, events) = VoiceConnection::connect(info, options).await?;
-        let connection = connection.with_client(self);
-        self.inner
-            .voice
-            .connections
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(guild_id, connection.clone());
-        Ok((connection, events))
+        // Changes that are received while the backend connects are kept here.
+        let replaced = voice.connections().insert(
+            guild_id,
+            ActiveVoice {
+                id,
+                info: info.clone(),
+                backend: None,
+            },
+        );
+        if let Some(replaced) = replaced.and_then(|active| active.backend) {
+            replaced.disconnect().await;
+        }
+        let backend = connect(info.clone()).await?;
+
+        let is_active = match voice.connections().get_mut(&guild_id) {
+            Some(active) if active.id == id => {
+                if active.info.token != info.token || active.info.endpoint != info.endpoint {
+                    backend.server_changed(&active.info);
+                }
+                if active.info.channel_id != info.channel_id
+                    || active.info.session_id != info.session_id
+                {
+                    backend.channel_changed(&active.info);
+                }
+                active.backend = Some(backend.clone());
+                true
+            }
+            _ => false,
+        };
+        if !is_active {
+            VoiceBackend::disconnect(&*backend).await;
+            return Err(
+                Error::Voice("the client left the channel while it was connecting".into()).into(),
+            );
+        }
+        Ok(backend)
     }
 
     /// Leaves the voice channel and closes the voice connection.
     pub async fn leave_voice(&self, guild_id: Snowflake) -> crate::internal::Result<()> {
-        self.leave_voice_inner(guild_id, None)
+        self.leave_voice_if(
+            guild_id,
+            None::<fn(&dyn crate::internal::voice::VoiceBackend) -> bool>,
+        )
+        .await
     }
 
-    pub(crate) fn leave_voice_connection(
-        &self,
-        connection: &crate::internal::voice::VoiceConnection,
-    ) -> crate::internal::Result<()> {
-        self.leave_voice_inner(connection.guild_id(), Some(connection))
-    }
-
-    fn leave_voice_inner(
+    /// Leaves the voice channel, if the client still uses the connection that `expected` accepts.
+    pub(crate) async fn leave_voice_if(
         &self,
         guild_id: Snowflake,
-        expected: Option<&crate::internal::voice::VoiceConnection>,
+        expected: Option<impl FnOnce(&dyn crate::internal::voice::VoiceBackend) -> bool + Send>,
     ) -> crate::internal::Result<()> {
-        use crate::internal::gateway::UpdateVoiceState;
-
-        let mut connections = self
-            .inner
-            .voice
-            .connections
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if let Some(expected) = expected
-            && !connections
-                .get(&guild_id)
-                .is_some_and(|active| active.same_connection(expected))
-        {
-            return Ok(());
-        }
-        let result = self.update_voice_state(UpdateVoiceState {
-            guild_id,
-            channel_id: None,
-            self_mute: false,
-            self_deaf: false,
-        });
-        if let Some(connection) = connections.remove(&guild_id) {
-            connection.disconnect();
+        let active = {
+            let mut connections = self.inner.voice.connections();
+            if let Some(expected) = expected {
+                let active = connections.get(&guild_id);
+                let backend = active.and_then(|active| active.backend.as_deref());
+                if !backend.is_some_and(expected) {
+                    return Ok(());
+                }
+            }
+            connections.remove(&guild_id)
+        };
+        let result = self.send_voice_leave(guild_id);
+        if let Some(backend) = active.and_then(|active| active.backend) {
+            backend.disconnect().await;
         }
         result
     }
 
-    /// Returns the client's voice connection in a guild, if there is one.
+    fn send_voice_leave(&self, guild_id: Snowflake) -> crate::internal::Result<()> {
+        self.update_voice_state(crate::internal::gateway::UpdateVoiceState {
+            guild_id,
+            channel_id: None,
+            self_mute: false,
+            self_deaf: false,
+        })
+    }
+
+    /// Returns what the client uses for its voice connection in a guild, if there is one.
+    pub fn voice_backend(
+        &self,
+        guild_id: Snowflake,
+    ) -> Option<Arc<dyn crate::internal::voice::VoiceBackend>> {
+        let connections = self.inner.voice.connections();
+        let backend = connections.get(&guild_id)?.backend.clone()?;
+        drop(connections);
+        (!backend.is_closed()).then_some(backend)
+    }
+
+    /// Returns what the client uses for each of its voice connections.
+    pub fn voice_backends(&self) -> Vec<Arc<dyn crate::internal::voice::VoiceBackend>> {
+        let mut backends: Vec<_> = self
+            .inner
+            .voice
+            .connections()
+            .values()
+            .filter_map(|active| active.backend.clone())
+            .collect();
+        backends.retain(|backend| !backend.is_closed());
+        backends
+    }
+
+    /// Returns the client's voice connection in a guild, if there is one. This is ``None`` for
+    /// backends that do not use the connection of the library.
     pub fn voice_connection(
         &self,
         guild_id: Snowflake,
     ) -> Option<crate::internal::voice::VoiceConnection> {
-        self.inner
-            .voice
-            .connections
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&guild_id)
-            .cloned()
+        self.voice_backend(guild_id)?.connection().cloned()
     }
 }
 

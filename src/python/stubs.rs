@@ -334,11 +334,12 @@ from ._component_types import (
     ModalComponent,
     ModalComponentLike,
 )
-from .channels import DMChannel, PublicThread, Thread
+from .channels import DMChannel, PublicThread, StageChannel, Thread, VoiceChannel
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
 from .ratelimits import RateLimiter
 from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
+from .voice import VoiceProtocol
 
 def _register_channel_types(classes: Mapping[int, type[Channel]]) -> None: ...
 
@@ -524,7 +525,10 @@ fn native_docstrings(source: &str) -> String {
                 .strip_prefix("def ")
                 .or_else(|| signature.strip_prefix("async def "));
             if let Some(declaration) = declaration {
-                function = Some((declaration.split('(').next().unwrap_or_default(), indent));
+                function = Some((
+                    declaration.split(['(', '[']).next().unwrap_or_default(),
+                    indent,
+                ));
             }
             if let Some((name, indent)) = function
                 && let Some(header) = line.strip_suffix(" ...")

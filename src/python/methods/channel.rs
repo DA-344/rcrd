@@ -1,6 +1,8 @@
 //! The Python methods of channels.
 
 use pyo3::prelude::*;
+#[cfg(feature = "voice")]
+use pyo3::types::PyType;
 use serde_json::Value;
 
 use crate::internal::http::{
@@ -30,14 +32,16 @@ impl PyChannel {
     ///
     /// Parameters
     /// -----------
+    /// cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+    ///     The class of the voice connection. Defaults to :class:`VoiceConnection`.
     /// self_mute: :class:`bool`
     ///     Whether to join with the client muted.
     /// self_deaf: :class:`bool`
     ///     Whether to join with the client deafened.
     /// receive_audio: :class:`bool`
-    ///     Whether to receive the audio of other users.
+    ///     Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
     /// e2ee: :class:`bool`
-    ///     Whether to use end-to-end encryption.
+    ///     Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
     ///
     /// Raises
     /// -------
@@ -45,42 +49,42 @@ impl PyChannel {
     ///     Connecting to the voice channel failed.
     /// ClientException
     ///     The channel is not attached to a connected client.
+    /// TypeError
+    ///     ``cls`` is not a subclass of :class:`VoiceConnection` or :class:`VoiceProtocol`.
     ///
     /// Returns
     /// --------
-    /// :class:`VoiceConnection`
-    ///     The established voice connection.
+    /// :class:`VoiceConnection` | :class:`VoiceProtocol`
+    ///     The established voice connection, which is an instance of ``cls``.
     #[cfg(feature = "voice")]
-    #[pyo3(name = "_connect_voice", signature = (*, self_mute = false, self_deaf = false, receive_audio = false, e2ee = true))]
+    #[pyo3(name = "_connect_voice", signature = (*, cls = None, self_mute = false, self_deaf = false, receive_audio = false, e2ee = true))]
     fn py_connect_voice<'py>(
-        &self,
-        py: Python<'py>,
+        slf: &Bound<'py, Self>,
+        cls: Option<Bound<'py, PyType>>,
         self_mute: bool,
         self_deaf: bool,
         receive_audio: bool,
         e2ee: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        use crate::internal::models::Channel;
-        use crate::python::voice::{PyVoiceConnection, voice_options};
+        use crate::internal::models::VoiceChannelRef;
+        use crate::python::voice::{connect_voice, voice_options};
 
-        let channel = (*self.clone()).clone();
-        awaitable(py, async move {
-            let options = voice_options(receive_audio, e2ee);
-            let (connection, events) = match channel {
-                Channel::GuildVoice(channel) => {
-                    channel.connect(self_mute, self_deaf, options).await?
-                }
-                Channel::GuildStageVoice(channel) => {
-                    channel.connect(self_mute, self_deaf, options).await?
-                }
-                _ => {
-                    return Err(crate::internal::Error::Other(
-                        "only voice and stage channels can connect".into(),
-                    ));
-                }
-            };
-            Ok(PyVoiceConnection::new(connection, Some(events)))
-        })
+        let channel = slf.get();
+        if !matches!(
+            channel.kind,
+            ChannelType::GuildVoice | ChannelType::GuildStageVoice
+        ) {
+            return Err(crate::internal::Error::Other(
+                "only voice and stage channels can connect".into(),
+            )
+            .into());
+        }
+        let guild_id = channel
+            .guild_id
+            .ok_or(crate::internal::Error::MissingField("guild_id"))?;
+        let target = VoiceChannelRef::new(guild_id, channel.id).with_client(channel.http()?);
+        let options = voice_options(receive_audio, e2ee);
+        connect_voice(slf.as_any(), target, cls, self_mute, self_deaf, options)
     }
 
     /// |coro|
@@ -1511,6 +1515,5 @@ stubs! {
 
 #[cfg(feature = "voice")]
 stubs! {
-    "Channel" => "    async def _connect_voice(self, *, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection: ...
-",
+    "Channel" => crate::python::voice::connect_stub!("_connect_voice"),
 }

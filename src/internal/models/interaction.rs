@@ -12,7 +12,7 @@ use super::{
     AllowedMentions, Attachment, AttachmentRequest, Channel, Embed, Entitlement, Member, Message,
     MessageFlags, Permissions, Role, Snowflake, User,
 };
-use crate::internal::macros::{api_model, attachable, int_enum};
+use crate::internal::macros::{api_model, attachable, int_enum, received_model};
 
 int_enum! {
     /// The type of an interaction.
@@ -127,7 +127,7 @@ pub struct Interaction {
 }
 
 /// The data of an interaction. Which fields are set depends on the type of the interaction.
-#[apply(attachable)]
+#[apply(received_model)]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InteractionData {
     /// The ID of the invoked command.
@@ -166,7 +166,7 @@ pub struct InteractionData {
 }
 
 /// The entities referenced by an interaction, mapped by their IDs.
-#[apply(attachable)]
+#[apply(received_model)]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResolvedData {
     /// The resolved users.

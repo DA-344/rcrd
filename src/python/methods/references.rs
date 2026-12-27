@@ -1,15 +1,21 @@
 //! The Python methods of guild and channel references.
 
 use pyo3::prelude::*;
+#[cfg(feature = "voice")]
+use pyo3::types::PyType;
 
 use crate::internal::gateway::GuildMemberRequest;
 use crate::internal::models::{
     Guild, GuildRef, PartialGuild, Snowflake, UnavailableGuild, VoiceChannelRef,
 };
+#[cfg(feature = "voice")]
+use crate::internal::models::{Interaction, Message};
 use crate::python::convert::awaitable;
 use crate::python::stubs::stubs;
 #[cfg(feature = "voice")]
-use crate::python::voice::{PyVoiceConnection, voice_options};
+use crate::python::voice::{
+    connect_stub, connect_voice, voice_connection, voice_connection_stub, voice_options,
+};
 
 macro_rules! guild_commands {
     ($($guild:ident),+ $(,)?) => {$(
@@ -80,21 +86,33 @@ macro_rules! guild_commands {
                 awaitable(py, async move { guild.leave_voice().await })
             }
 
-            /// Returns the client's voice connection in the guild.
+            /// Returns the client's voice connection in the guild. This is the same object that was
+            /// returned by ``connect()``, so it does not have to be stored.
+            ///
+            /// Parameters
+            /// -----------
+            /// cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            ///     The expected class of the voice connection, which is useful for type checking.
             ///
             /// Raises
             /// -------
             /// ClientException
             ///     The guild is not attached to a connected client.
+            /// TypeError
+            ///     The voice connection is not an instance of ``cls``.
             ///
             /// Returns
             /// --------
-            /// :class:`VoiceConnection` | :data:`None`
+            /// :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
             ///     The voice connection, or :data:`None` if the client is not connected to voice.
             #[cfg(feature = "voice")]
-            #[pyo3(name = "voice_connection")]
-            fn py_voice_connection(&self) -> PyResult<Option<PyVoiceConnection>> {
-                Ok(self.voice_connection()?.map(|connection| PyVoiceConnection::new(connection, None)))
+            #[pyo3(name = "voice_connection", signature = (cls = None))]
+            fn py_voice_connection<'py>(
+                &self,
+                py: Python<'py>,
+                cls: Option<Bound<'py, PyType>>,
+            ) -> PyResult<Option<Bound<'py, PyAny>>> {
+                voice_connection(py, self.http()?, self.id, cls)
             }
         }
 
@@ -106,9 +124,8 @@ macro_rules! guild_commands {
 
         #[cfg(feature = "voice")]
         stubs! {
-            stringify!($guild) => r#"    async def leave_voice(self) -> None: ...
-    def voice_connection(self) -> VoiceConnection | None: ...
-"#,
+            stringify!($guild) => "    async def leave_voice(self) -> None: ...\n",
+            stringify!($guild) => voice_connection_stub!(),
         }
     )+};
 }
@@ -189,14 +206,16 @@ impl VoiceChannelRef {
     ///
     /// Parameters
     /// -----------
+    /// cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+    ///     The class of the voice connection. Defaults to :class:`VoiceConnection`.
     /// self_mute: :class:`bool`
     ///     Whether to join with the client muted.
     /// self_deaf: :class:`bool`
     ///     Whether to join with the client deafened.
     /// receive_audio: :class:`bool`
-    ///     Whether to receive the audio of other users.
+    ///     Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
     /// e2ee: :class:`bool`
-    ///     Whether to use end-to-end encryption.
+    ///     Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
     ///
     /// Raises
     /// -------
@@ -204,28 +223,26 @@ impl VoiceChannelRef {
     ///     Connecting to the voice channel failed.
     /// ClientException
     ///     The channel is not attached to a connected client.
+    /// TypeError
+    ///     ``cls`` is not a subclass of :class:`VoiceConnection` or :class:`VoiceProtocol`.
     ///
     /// Returns
     /// --------
-    /// :class:`VoiceConnection`
-    ///     The established voice connection.
+    /// :class:`VoiceConnection` | :class:`VoiceProtocol`
+    ///     The established voice connection, which is an instance of ``cls``.
     #[cfg(feature = "voice")]
-    #[pyo3(name = "connect", signature = (*, self_mute = false, self_deaf = false, receive_audio = false, e2ee = true))]
+    #[pyo3(name = "connect", signature = (*, cls = None, self_mute = false, self_deaf = false, receive_audio = false, e2ee = true))]
     fn py_connect<'py>(
-        &self,
-        py: Python<'py>,
+        slf: &Bound<'py, Self>,
+        cls: Option<Bound<'py, PyType>>,
         self_mute: bool,
         self_deaf: bool,
         receive_audio: bool,
         e2ee: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let channel = self.clone();
-        awaitable(py, async move {
-            let (connection, events) = channel
-                .connect(self_mute, self_deaf, voice_options(receive_audio, e2ee))
-                .await?;
-            Ok(PyVoiceConnection::new(connection, Some(events)))
-        })
+        let channel = slf.get().clone();
+        let options = voice_options(receive_audio, e2ee);
+        connect_voice(slf.as_any(), channel, cls, self_mute, self_deaf, options)
     }
 }
 
@@ -238,6 +255,53 @@ stubs! {
 
 #[cfg(feature = "voice")]
 stubs! {
-    "VoiceChannelRef" => "    async def connect(self, *, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection: ...
-",
+    "VoiceChannelRef" => connect_stub!("connect"),
 }
+
+// The object that was returned by ``connect()``, from what the callbacks of commands receive.
+#[cfg(feature = "voice")]
+macro_rules! voice_connection_in_guild {
+    ($($model:ident),+ $(,)?) => {$(
+        #[pymethods]
+        impl $model {
+            /// Returns the client's voice connection in the guild. This is the same object that was
+            /// returned by ``connect()``, so it does not have to be stored.
+            ///
+            /// Parameters
+            /// -----------
+            /// cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            ///     The expected class of the voice connection, which is useful for type checking.
+            ///
+            /// Raises
+            /// -------
+            /// ClientException
+            ///     The object is not attached to a connected client.
+            /// TypeError
+            ///     The voice connection is not an instance of ``cls``.
+            ///
+            /// Returns
+            /// --------
+            /// :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            ///     The voice connection, or :data:`None` if the client is not connected to voice or
+            ///     if the object is not from a guild.
+            #[pyo3(name = "voice_connection", signature = (cls = None))]
+            fn py_voice_connection<'py>(
+                &self,
+                py: Python<'py>,
+                cls: Option<Bound<'py, PyType>>,
+            ) -> PyResult<Option<Bound<'py, PyAny>>> {
+                match self.guild_id {
+                    Some(guild_id) => voice_connection(py, self.http()?, guild_id, cls),
+                    None => Ok(None),
+                }
+            }
+        }
+
+        stubs! {
+            stringify!($model) => voice_connection_stub!(),
+        }
+    )+};
+}
+
+#[cfg(feature = "voice")]
+voice_connection_in_guild!(Interaction, Message);

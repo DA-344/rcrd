@@ -7,7 +7,7 @@ use crate::internal::models::{
     MessageFlags, Modal, Snowflake,
 };
 use crate::python::component::cache_data as cache_data_builder;
-use crate::python::convert::{Json, Maybe, ToPy, awaitable, cleared, json, json_null};
+use crate::python::convert::{Json, Maybe, PyFields, ToPy, awaitable, cleared, json, json_null};
 use crate::python::http::{PyFile, files};
 use crate::python::stubs::{init_doc, stubs};
 
@@ -35,7 +35,7 @@ impl Interaction {
     /// :class:`User` | :data:`None`: The user who triggered the interaction.
     #[getter(author)]
     fn py_author<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.author().cloned().to_py(py)
+        self.py_property(py, "author", || self.author().cloned())
     }
 
     /// :class:`str` | :data:`None`: The custom ID of the component or modal.

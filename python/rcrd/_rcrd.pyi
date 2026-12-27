@@ -17,11 +17,12 @@ from ._component_types import (
     ModalComponent,
     ModalComponentLike,
 )
-from .channels import DMChannel, PublicThread, Thread
+from .channels import DMChannel, PublicThread, StageChannel, Thread, VoiceChannel
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
 from .ratelimits import RateLimiter
 from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
+from .voice import VoiceProtocol
 
 def _register_channel_types(classes: Mapping[int, type[Channel]]) -> None:
     """Registers the Python class used for each channel type."""
@@ -3449,6 +3450,72 @@ class Channel:
         HTTPException
             Removing the user failed.
         """
+    @overload
+    async def _connect_voice(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
+        """|coro|
+
+        Connects to the voice channel.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The class of the voice connection. Defaults to :class:`VoiceConnection`.
+        self_mute: :class:`bool`
+            Whether to join with the client muted.
+        self_deaf: :class:`bool`
+            Whether to join with the client deafened.
+        receive_audio: :class:`bool`
+            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+        e2ee: :class:`bool`
+            Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
+
+        Raises
+        -------
+        GatewayException
+            Connecting to the voice channel failed.
+        ClientException
+            The channel is not attached to a connected client.
+        TypeError
+            ``cls`` is not a subclass of :class:`VoiceConnection` or :class:`VoiceProtocol`.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol`
+            The established voice connection, which is an instance of ``cls``.
+        """
+    @overload
+    async def _connect_voice[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceT:
+        """|coro|
+
+        Connects to the voice channel.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The class of the voice connection. Defaults to :class:`VoiceConnection`.
+        self_mute: :class:`bool`
+            Whether to join with the client muted.
+        self_deaf: :class:`bool`
+            Whether to join with the client deafened.
+        receive_audio: :class:`bool`
+            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+        e2ee: :class:`bool`
+            Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
+
+        Raises
+        -------
+        GatewayException
+            Connecting to the voice channel failed.
+        ClientException
+            The channel is not attached to a connected client.
+        TypeError
+            ``cls`` is not a subclass of :class:`VoiceConnection` or :class:`VoiceProtocol`.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol`
+            The established voice connection, which is an instance of ``cls``.
+        """
     @property
     def guild(self) -> Guild | None:
         """:class:`Guild` | :data:`None`: The guild the object belongs to. This is the guild it was fetched from, or else the guild in the cache.
@@ -3460,34 +3527,6 @@ class Channel:
         """:class:`Channel` | :data:`None`: The category of the channel, or the channel of the thread, if it is cached.
 
         This is :data:`None` if the cache is asynchronous, use :meth:`get_parent` in that case.
-        """
-    async def _connect_voice(self, *, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
-        """|coro|
-
-        Connects to the voice channel.
-
-        Parameters
-        -----------
-        self_mute: :class:`bool`
-            Whether to join with the client muted.
-        self_deaf: :class:`bool`
-            Whether to join with the client deafened.
-        receive_audio: :class:`bool`
-            Whether to receive the audio of other users.
-        e2ee: :class:`bool`
-            Whether to use end-to-end encryption.
-
-        Raises
-        -------
-        GatewayException
-            Connecting to the voice channel failed.
-        ClientException
-            The channel is not attached to a connected client.
-
-        Returns
-        --------
-        :class:`VoiceConnection`
-            The established voice connection.
         """
     async def get_guild(self) -> Guild | None:
         """|coro|
@@ -7131,6 +7170,50 @@ class Guild:
         :class:`NewMemberWelcome` | :data:`None`
             The guide, or :data:`None` if there is none.
         """
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](self, cls: type[VoiceT]) -> VoiceT | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
     async def fetch_audit_log(self, *, user_id: SnowflakeLike | None = None, action_type: AuditLogAction | int | None = None, before: SnowflakeLike | None = None, after: SnowflakeLike | None = None, limit: int | None = None) -> AuditLog:
         """|coro|
 
@@ -7169,19 +7252,6 @@ class Guild:
         -------
         ClientException
             The guild is not attached to a connected client.
-        """
-    def voice_connection(self) -> VoiceConnection | None:
-        """Returns the client's voice connection in the guild.
-
-        Raises
-        -------
-        ClientException
-            The guild is not attached to a connected client.
-
-        Returns
-        --------
-        :class:`VoiceConnection` | :data:`None`
-            The voice connection, or :data:`None` if the client is not connected to voice.
         """
     def reference(self) -> GuildRef:
         """Creates a reference to the guild that only holds its ID.
@@ -7773,6 +7843,50 @@ class GuildRef:
         :class:`GuildRef`
             The created object.
         """
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](self, cls: type[VoiceT]) -> VoiceT | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
     async def fetch(self) -> Guild:
         """|coro|
 
@@ -7797,19 +7911,6 @@ class GuildRef:
         -------
         ClientException
             The guild is not attached to a connected client.
-        """
-    def voice_connection(self) -> VoiceConnection | None:
-        """Returns the client's voice connection in the guild.
-
-        Raises
-        -------
-        ClientException
-            The guild is not attached to a connected client.
-
-        Returns
-        --------
-        :class:`VoiceConnection` | :data:`None`
-            The voice connection, or :data:`None` if the client is not connected to voice.
         """
     def voice_channel(self, channel_id: SnowflakeLike) -> VoiceChannelRef:
         """Creates a reference to a voice or stage channel of the guild.
@@ -9939,6 +10040,52 @@ class Interaction:
         :class:`Message`
             The edited message.
         """
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The object is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice or
+            if the object is not from a guild.
+        """
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](self, cls: type[VoiceT]) -> VoiceT | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The object is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice or
+            if the object is not from a guild.
+        """
     async def get_channel(self) -> Channel | None:
         """|coro|
 
@@ -11925,6 +12072,52 @@ class Message:
         :class:`Message`
             The message with the poll.
         """
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The object is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice or
+            if the object is not from a guild.
+        """
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](self, cls: type[VoiceT]) -> VoiceT | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The object is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice or
+            if the object is not from a guild.
+        """
     @property
     def channel(self) -> Channel | None:
         """:class:`Channel` | :data:`None`: The channel the object belongs to, if it is cached.
@@ -13345,6 +13538,50 @@ class PartialGuild:
     @property
     def banner(self) -> Asset | None:
         """:class:`Asset` | :data:`None`: The guild's banner, if it has one."""
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](self, cls: type[VoiceT]) -> VoiceT | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
     async def leave_voice(self) -> None:
         """|coro|
 
@@ -13354,19 +13591,6 @@ class PartialGuild:
         -------
         ClientException
             The guild is not attached to a connected client.
-        """
-    def voice_connection(self) -> VoiceConnection | None:
-        """Returns the client's voice connection in the guild.
-
-        Raises
-        -------
-        ClientException
-            The guild is not attached to a connected client.
-
-        Returns
-        --------
-        :class:`VoiceConnection` | :data:`None`
-            The voice connection, or :data:`None` if the client is not connected to voice.
         """
     def reference(self) -> GuildRef:
         """Creates a reference to the guild that only holds its ID.
@@ -16381,6 +16605,50 @@ class UnavailableGuild:
         :class:`UnavailableGuild`
             The created object.
         """
+    @overload
+    def voice_connection(self, cls: None = None) -> VoiceConnection | Any | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
+    @overload
+    def voice_connection[VoiceT: VoiceConnection | VoiceProtocol](self, cls: type[VoiceT]) -> VoiceT | None:
+        """Returns the client's voice connection in the guild. This is the same object that was
+        returned by ``connect()``, so it does not have to be stored.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The expected class of the voice connection, which is useful for type checking.
+
+        Raises
+        -------
+        ClientException
+            The guild is not attached to a connected client.
+        TypeError
+            The voice connection is not an instance of ``cls``.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol` | :data:`None`
+            The voice connection, or :data:`None` if the client is not connected to voice.
+        """
     async def leave_voice(self) -> None:
         """|coro|
 
@@ -16390,19 +16658,6 @@ class UnavailableGuild:
         -------
         ClientException
             The guild is not attached to a connected client.
-        """
-    def voice_connection(self) -> VoiceConnection | None:
-        """Returns the client's voice connection in the guild.
-
-        Raises
-        -------
-        ClientException
-            The guild is not attached to a connected client.
-
-        Returns
-        --------
-        :class:`VoiceConnection` | :data:`None`
-            The voice connection, or :data:`None` if the client is not connected to voice.
         """
     def reference(self) -> GuildRef:
         """Creates a reference to the guild that only holds its ID.
@@ -16994,27 +17249,24 @@ class VoiceChannelRef:
         :class:`VoiceChannelRef`
             The created object.
         """
-    @property
-    def guild(self) -> Guild | None:
-        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
-
-        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
-        """
-    async def connect(self, *, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
+    @overload
+    async def connect(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
         """|coro|
 
         Connects to the voice channel.
 
         Parameters
         -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The class of the voice connection. Defaults to :class:`VoiceConnection`.
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
             Whether to join with the client deafened.
         receive_audio: :class:`bool`
-            Whether to receive the audio of other users.
+            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
         e2ee: :class:`bool`
-            Whether to use end-to-end encryption.
+            Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 
         Raises
         -------
@@ -17022,11 +17274,52 @@ class VoiceChannelRef:
             Connecting to the voice channel failed.
         ClientException
             The channel is not attached to a connected client.
+        TypeError
+            ``cls`` is not a subclass of :class:`VoiceConnection` or :class:`VoiceProtocol`.
 
         Returns
         --------
-        :class:`VoiceConnection`
-            The established voice connection.
+        :class:`VoiceConnection` | :class:`VoiceProtocol`
+            The established voice connection, which is an instance of ``cls``.
+        """
+    @overload
+    async def connect[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceT:
+        """|coro|
+
+        Connects to the voice channel.
+
+        Parameters
+        -----------
+        cls: type[:class:`VoiceConnection` | :class:`VoiceProtocol`] | :data:`None`
+            The class of the voice connection. Defaults to :class:`VoiceConnection`.
+        self_mute: :class:`bool`
+            Whether to join with the client muted.
+        self_deaf: :class:`bool`
+            Whether to join with the client deafened.
+        receive_audio: :class:`bool`
+            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+        e2ee: :class:`bool`
+            Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
+
+        Raises
+        -------
+        GatewayException
+            Connecting to the voice channel failed.
+        ClientException
+            The channel is not attached to a connected client.
+        TypeError
+            ``cls`` is not a subclass of :class:`VoiceConnection` or :class:`VoiceProtocol`.
+
+        Returns
+        --------
+        :class:`VoiceConnection` | :class:`VoiceProtocol`
+            The established voice connection, which is an instance of ``cls``.
+        """
+    @property
+    def guild(self) -> Guild | None:
+        """:class:`Guild` | :data:`None`: The guild the object belongs to, if it is cached.
+
+        This is :data:`None` if the cache is asynchronous, use :meth:`get_guild` in that case.
         """
     async def fetch(self) -> Channel:
         """|coro|
@@ -19293,6 +19586,11 @@ class GatewayClient:
     @property
     def is_ready(self) -> bool:
         """:class:`bool`: Whether the connection is ready."""
+    @property
+    def voice_connections(self) -> list[VoiceConnection | VoiceProtocol]:
+        """list[:class:`VoiceConnection` | :class:`VoiceProtocol`]: The client's voice connections. These
+        are the same objects that were returned by ``connect()``.
+        """
     async def login(self) -> User:
         """|coro|
 
@@ -19544,12 +19842,45 @@ class MemoryRateLimiter:
     def clear(self) -> None:
         """Forgets every limit."""
 
+def _leave_voice(channel: VoiceChannel | StageChannel | VoiceChannelRef, protocol: VoiceProtocol) -> Awaitable[None]:
+    """Leaves the voice channel of a protocol, if the client still uses it."""
+
+class VoiceConnectionInfo:
+    """The voice server that a :class:`VoiceProtocol` has to connect to."""
+    @property
+    def guild_id(self) -> int:
+        """:class:`int`: The ID of the guild."""
+    @property
+    def channel_id(self) -> int | None:
+        """:class:`int` | :data:`None`: The ID of the channel."""
+    @property
+    def user_id(self) -> int:
+        """:class:`int`: The ID of the client's user."""
+    @property
+    def session_id(self) -> str:
+        """:class:`str`: The ID of the voice session."""
+    @property
+    def token(self) -> str:
+        """:class:`str`: The token of the voice server. It must be kept secret."""
+    @property
+    def endpoint(self) -> str:
+        """:class:`str`: The address of the voice server, without a scheme."""
+
 class VoiceConnection:
     """Represents a connection to a voice channel.
 
     End-to-end encryption is handled automatically. Audio is sent and received as Opus frames with a sample rate of 48 kHz, two channels and a
     duration of 20 milliseconds.
+
+    A subclass can be passed to ``connect()``, to add methods and attributes. It is created with the
+    established connection as its only argument.
+
+    Parameters
+    -----------
+    connection: :class:`VoiceConnection`
+        The connection to use.
     """
+    def __init__(self, connection: VoiceConnection) -> None: ...
     @property
     def guild_id(self) -> int:
         """:class:`int`: The ID of the guild the connection belongs to."""

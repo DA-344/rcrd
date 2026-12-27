@@ -17,7 +17,7 @@
 use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
-use crate::internal::macros::{api_model, attachable, int_enum, string_enum};
+use crate::internal::macros::{api_model, attachable, int_enum, received_model, string_enum};
 use macro_rules_attribute::apply;
 use serde::de::Error as _;
 use serde::ser::SerializeMap;
@@ -39,7 +39,7 @@ use super::{
 };
 
 /// The audit log of a guild, with the objects its entries refer to.
-#[apply(attachable)]
+#[apply(received_model)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditLog {
     /// The entries of the audit log.

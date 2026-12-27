@@ -44,6 +44,7 @@ fn models_are_python_classes() {
                 "GatewayClient",
                 "MemoryCache",
                 "VoiceConnection",
+                "VoiceConnectionInfo",
             ])
             .chain([
                 "DiscordException",
@@ -254,7 +255,7 @@ for node in tree.body:
             sig = inspect.signature(cls if name == "__init__" else attr)
         except (TypeError, ValueError):
             continue
-        real = [(p.name, p.kind == p.KEYWORD_ONLY) for p in sig.parameters.values() if p.name not in ("self", "slf", "cls")]
+        real = [(p.name, p.kind == p.KEYWORD_ONLY) for p in sig.parameters.values() if p.name not in ("self", "slf", "cls") or p.kind == p.KEYWORD_ONLY]
         args = item.args
         params = args.posonlyargs + args.args
         want = [(a.arg, False) for a in params if a.arg not in ("self", "cls")] + [(a.arg, True) for a in args.kwonlyargs]
@@ -771,6 +772,96 @@ asyncio.run(main())
         .unwrap_or_else(|err| {
             err.print(py);
             panic!("Python rate limiter integration failed");
+        });
+    });
+}
+
+#[cfg(feature = "voice")]
+#[test]
+fn voice_connections_can_be_subclassed() {
+    Python::initialize();
+    Python::attach(|py| {
+        let globals = PyDict::new(py);
+        globals.set_item("native", module(py)).unwrap();
+        let server = include_str!("../../python/tests/fake_discord.py");
+        let server = std::ffi::CString::new(server).unwrap();
+        py.run(&server, Some(&globals), None).unwrap();
+        py.run(
+            cr#"
+import asyncio
+import gc
+import weakref
+
+class Player(native.VoiceConnection):
+    def __init__(self, connection):
+        super().__init__(connection)
+        self.queue = []
+
+class Broken(native.VoiceConnection):
+    def __init__(self, connection):
+        raise LookupError("broken player")
+
+async def main():
+    async with FakeDiscord() as discord:
+        http = native.Http("test", base_url=discord.base_url)
+        gateway = native.GatewayClient("test", 0, http=http, compress=False)
+        await gateway.start()
+        assert (await gateway.next_event())[0] == "READY"
+        guild = gateway.guild(30)
+        channel = guild.voice_channel(42)
+
+        player = await channel.connect(cls=Player)
+        assert type(player) is Player and player.is_connected
+        assert repr(player) == "<Player guild_id=30 connected=true>"
+        player.queue.append("song")
+        del player
+        gc.collect()
+        player = guild.voice_connection(Player)
+        assert player.queue == ["song"] and player.guild_id == 30
+        assert gateway.voice_connections == [player]
+        # Events are not limited to the object that connect() returned.
+        name, data = await player.recv()
+        assert name == "ready" and data["ssrc"] == 7
+
+        # Without a class, it is the same object every time as well.
+        connection = await channel.connect()
+        assert type(connection) is native.VoiceConnection
+        assert guild.voice_connection() is connection
+        assert (await guild.voice_connection().recv())[0] == "ready"
+        await until(lambda: not player.is_connected)
+        await player.leave()  # It was replaced, so this does nothing.
+        assert guild.voice_connection() is connection
+        reference = weakref.ref(player)
+        del player
+        gc.collect()
+        assert reference() is None
+
+        await connection.leave()
+        assert guild.voice_connection() is None and gateway.voice_connections == []
+        await until(lambda: discord.voice_updates == ["42", "42", None])
+
+        try:
+            await channel.connect(cls=Broken)
+            raise SystemExit("expected LookupError")
+        except LookupError:
+            pass
+        await until(lambda: discord.voice_updates[3:] == ["42", None])
+        assert guild.voice_connection() is None
+
+        # A connection that ended is not returned.
+        connection = await channel.connect(cls=Player)
+        connection.disconnect()
+        await until(lambda: guild.voice_connection() is None)
+        gateway.close()
+
+asyncio.run(main())
+"#,
+            Some(&globals),
+            None,
+        )
+        .unwrap_or_else(|err| {
+            err.print(py);
+            panic!("voice connections failed");
         });
     });
 }

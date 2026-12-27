@@ -341,6 +341,10 @@ macro_rules! api_model {
                 #[cfg(feature = "http")]
                 #[serde(skip)]
                 pub(crate) http: ::core::option::Option<$crate::internal::http::Http>,
+                /// The data of the language bindings. It is never serialized.
+                #[serde(skip)]
+                #[allow(dead_code)]
+                pub(crate) binding_data: $crate::BindingData,
                 $($extra)*
             }
         }
@@ -396,6 +400,38 @@ macro_rules! child_model {
     };
 }
 
+// `#[apply(received_model)]`: an `attachable` that is only received from Discord. Unlike the ones that
+// users create, it can have a hidden field for the language bindings.
+macro_rules! received_model {
+    (
+        $(#[$meta:meta])*
+        $vis:vis struct $name:ident {
+            $(
+                $( #[$($fmeta:tt)*] )*
+                $fvis:vis $field:ident : $fty:ty
+            ),* $(,)?
+        }
+    ) => {
+        $crate::model_hook! {
+            $(#[$meta])*
+            $vis struct $name {
+                $(
+                    $( #[$($fmeta)*] )*
+                    $fvis $field: $fty,
+                )*
+            }
+            hidden {
+                /// The data of the language bindings. It is never serialized.
+                #[serde(skip)]
+                #[allow(dead_code)]
+                pub(crate) binding_data: $crate::BindingData,
+            }
+        }
+
+        $crate::internal::macros::attachable!(@impl $name [self, http => {}] $($field)*);
+    };
+}
+
 macro_rules! attachable {
     (@impl $name:ident [$self:ident, $http:ident => $set:block] $($field:ident)*) => {
         #[cfg(feature = "http")]
@@ -437,5 +473,5 @@ macro_rules! attachable {
 
 #[allow(unused_imports)]
 pub(crate) use json_map;
-pub(crate) use {api_model, attachable, child_model, component_model};
+pub(crate) use {api_model, attachable, child_model, component_model, received_model};
 pub(crate) use {flags, int_enum, string_enum};

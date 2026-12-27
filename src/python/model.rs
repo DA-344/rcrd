@@ -5,7 +5,8 @@
 //!
 //! * attribute access for every field (`message.author.id`), using the Rust
 //!   field names, converted by [`ToPy`](super::convert::ToPy): models become
-//!   instances of their class, IDs `int`, other data `dict`/`list`/... ;
+//!   instances of their class, IDs `int`, other data `dict`/`list`/... ; the
+//!   converted value is remembered, see [`memo`](super::memo);
 //! * `to_dict()` (the Discord wire format, IDs as `int`) and
 //!   `Class.from_dict(data)`;
 //! * `__repr__`, `__dir__`;
@@ -62,7 +63,7 @@ macro_rules! model_hook {
             $($( #[$($fmeta)*] )* $fvis $field: $fty,)*
             $($hidden)*
         }
-        $crate::python::model::model_hook!(@fields ChannelData [$($field),*]);
+        $crate::python::model::model_hook!(@fields ChannelData [$($field),*] [binding_data]);
 
         impl ChannelData {
             /// The name, Rust type and documentation of each field.
@@ -112,7 +113,7 @@ macro_rules! model_hook {
             )*)?
         }
 
-        $crate::python::model::model_hook!(@fields $name [$($field),*]);
+        $crate::python::model::model_hook!(@fields $name [$($field),*] [$($($hfield)*)?]);
 
         impl $crate::python::convert::ToPy for $name {
             /// Converts the value to a Python object.
@@ -200,14 +201,19 @@ macro_rules! model_hook {
             }
         }
     };
-    (@fields $name:ident [$($field:ident),*]) => {
+    (@fields $name:ident [$($field:ident),*] [$($hidden:ident)*]) => {
         impl $crate::python::convert::PyFields for $name {
             /// The names of the fields.
             const FIELDS: &'static [&'static str] = &[$(stringify!($field)),*];
 
-            /// Returns a field as a Python object, or :data:`None` if it does not exist.
+            #[allow(unreachable_code)]
+            fn memo(&self) -> ::core::option::Option<&$crate::python::memo::FieldMemo> {
+                $($crate::python::model::model_hook!(@memo self $hidden);)*
+                None
+            }
+
             #[allow(clippy::needless_borrow, unused_imports, unused_variables)]
-            fn py_field<'py>(
+            fn convert_field<'py>(
                 &self,
                 py: ::pyo3::Python<'py>,
                 name: &str,
@@ -223,6 +229,8 @@ macro_rules! model_hook {
             }
         }
     };
+    (@memo $self:ident binding_data) => { return Some(&$self.binding_data) };
+    (@memo $self:ident $hidden:ident) => {};
     (@id $name:ident id) => {
         #[::pyo3::pymethods]
         impl $name {
