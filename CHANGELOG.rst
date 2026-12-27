@@ -9,6 +9,27 @@ Unreleased
 Added
 ~~~~~
 
+Changed
+~~~~~~~
+
+Deprecated
+~~~~~~~~~~
+
+Removed
+~~~~~~~
+
+Fixed
+~~~~~
+
+Security
+~~~~~~~~
+
+0.1.1 (2026-12-24)
+------------------
+
+Added
+~~~~~
+
 - ``UNSET``, the default of the parameters of ``edit`` methods. A parameter that is ``UNSET`` or left out is
   not changed.
 - ``Http.request`` makes a request to any route, with the same rate limits and exceptions as the other
