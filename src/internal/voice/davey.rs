@@ -192,6 +192,8 @@ impl DaveSession for DaveySession {
     fn init(&mut self, user_id: Snowflake, channel_id: Option<Snowflake>) {
         self.user_id = user_id.0;
         self.channel_id = channel_id.map_or(0, |id| id.0);
+        self.recognized.clear();
+        self.pending.clear();
     }
 
     fn on_session_description(&mut self, protocol_version: u16) -> Vec<DaveOutgoing> {

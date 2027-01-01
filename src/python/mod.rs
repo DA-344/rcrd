@@ -14,6 +14,7 @@
 //! * [`component`]: component constructors, `cache_data` builders and
 //!   component arguments.
 //! * [`memo`]: remembers the converted fields of a model.
+//! * `voice_receive`: `AudioFrame`, and what the sinks in `python/rcrd/sinks.py` are built on.
 //! * `methods`: the Python methods of the models (`message.reply(...)`).
 //! * [`event`]: gateway events to Python.
 //! * [`stubs`]: `.pyi` / enum / event file generation.
@@ -34,6 +35,8 @@ pub mod ratelimit;
 pub mod stubs;
 #[cfg(feature = "voice")]
 pub mod voice;
+#[cfg(feature = "voice")]
+mod voice_receive;
 
 use pyo3::prelude::*;
 

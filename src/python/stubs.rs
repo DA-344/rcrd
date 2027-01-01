@@ -338,6 +338,7 @@ from .channels import DMChannel, PublicThread, StageChannel, Thread, VoiceChanne
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
 from .ratelimits import RateLimiter
+from .sinks import AudioSink
 from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
 from .voice import VoiceProtocol
 
@@ -355,8 +356,8 @@ UNSET: Final[Unset]
 In the methods that edit something, :data:`None` is different: it removes the value. Pass this constant to
 leave a parameter out depending on a condition. It is false, like :data:`None`."""
 
-type VoiceEventKind = Literal["ready", "speaking", "clients_connect", "client_disconnect", "client_flags", "backend_version", "audio", "reconnecting", "resumed", "disconnected"]
-"""The name of a voice event."""
+type VoiceEventKind = Literal["ready", "speaking", "clients_connect", "client_disconnect", "client_flags", "backend_version", "reconnecting", "resumed", "disconnected"]
+"""The name of an event of a voice connection."""
 
 class DiscordException(Exception):
     """The base exception of the library."""

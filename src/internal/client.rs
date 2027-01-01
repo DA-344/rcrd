@@ -326,7 +326,8 @@ mod gateway_support {
 
         use tokio::sync::oneshot;
 
-        use crate::internal::models::Snowflake;
+        use crate::internal::gateway::VoiceServerUpdate;
+        use crate::internal::models::{Snowflake, VoiceState};
         use crate::internal::voice::{VoiceBackend, VoiceConnectionInfo};
 
         pub(in crate::internal::client) struct PendingVoice {
@@ -359,6 +360,31 @@ mod gateway_support {
             pub info: VoiceConnectionInfo,
             /// This is not set while the backend is connecting.
             pub backend: Option<Arc<dyn VoiceBackend>>,
+            /// What was received while the backend is connecting.
+            pub missed: Vec<(VoiceUpdate, VoiceConnectionInfo)>,
+        }
+
+        pub(in crate::internal::client) enum VoiceUpdate {
+            State(Box<VoiceState>),
+            Server(VoiceServerUpdate),
+        }
+
+        impl VoiceUpdate {
+            pub fn send(&self, backend: &dyn VoiceBackend, info: &VoiceConnectionInfo) {
+                match self {
+                    Self::State(state) => backend.state_updated(state, info),
+                    Self::Server(update) => backend.server_updated(update, info),
+                }
+            }
+        }
+
+        impl ActiveVoice {
+            pub fn update(&mut self, update: VoiceUpdate) {
+                match &self.backend {
+                    Some(backend) => update.send(&**backend, &self.info),
+                    None => self.missed.push((update, self.info.clone())),
+                }
+            }
         }
 
         #[derive(Default)]
@@ -631,7 +657,7 @@ async fn dispatch(
                 if Some(state.user_id) == inner.gateway.user_id.get().copied()
                     && let Some(guild_id) = state.guild_id
                 {
-                    on_own_voice_state(&inner, guild_id, state.channel_id, &state.session_id);
+                    on_own_voice_state(&inner, guild_id, state);
                 }
             }
             #[cfg(feature = "voice")]
@@ -648,19 +674,18 @@ async fn dispatch(
 fn on_own_voice_state(
     inner: &ClientInner,
     guild_id: Snowflake,
-    channel_id: Option<Snowflake>,
-    session_id: &str,
+    state: &crate::internal::models::VoiceState,
 ) {
     let mut pending = inner.voice.pending();
     if let Some(join) = pending.get_mut(&guild_id) {
-        join.session_id = Some(session_id.to_owned());
+        join.session_id = Some(state.session_id.clone());
         if join.try_complete() {
             pending.remove(&guild_id);
         }
         return;
     }
     drop(pending);
-    if channel_id.is_none() {
+    if state.channel_id.is_none() {
         let left = inner.voice.connections().remove(&guild_id);
         if let Some(backend) = left.and_then(|active| active.backend) {
             // It is closed without waiting for it.
@@ -668,26 +693,21 @@ fn on_own_voice_state(
         }
         return;
     }
-    if let Some(active) = inner.voice.connections().get_mut(&guild_id)
-        && (active.info.channel_id != channel_id || active.info.session_id != session_id)
-    {
-        active.info.channel_id = channel_id;
-        session_id.clone_into(&mut active.info.session_id);
-        if let Some(backend) = &active.backend {
-            backend.channel_changed(&active.info);
-        }
+    if let Some(active) = inner.voice.connections().get_mut(&guild_id) {
+        active.info.channel_id = state.channel_id;
+        active.info.session_id.clone_from(&state.session_id);
+        active.update(VoiceUpdate::State(Box::new(state.clone())));
     }
 }
 
 #[cfg(feature = "voice")]
 fn on_voice_server(inner: &ClientInner, update: &crate::internal::gateway::VoiceServerUpdate) {
-    let Some(endpoint) = update.endpoint.clone() else {
-        // Server going away; a new update will follow.
-        return;
-    };
     let mut pending = inner.voice.pending();
     if let Some(join) = pending.get_mut(&update.guild_id) {
-        join.server = Some((update.token.clone(), endpoint));
+        // Without an endpoint, the server is going away and a new update will follow.
+        if let Some(endpoint) = update.endpoint.clone() {
+            join.server = Some((update.token.clone(), endpoint));
+        }
         if join.try_complete() {
             pending.remove(&update.guild_id);
         }
@@ -695,11 +715,11 @@ fn on_voice_server(inner: &ClientInner, update: &crate::internal::gateway::Voice
     }
     drop(pending);
     if let Some(active) = inner.voice.connections().get_mut(&update.guild_id) {
-        active.info.token.clone_from(&update.token);
-        active.info.endpoint = endpoint;
-        if let Some(backend) = &active.backend {
-            backend.server_changed(&active.info);
+        if let Some(endpoint) = &update.endpoint {
+            active.info.token.clone_from(&update.token);
+            active.info.endpoint.clone_from(endpoint);
         }
+        active.update(VoiceUpdate::Server(update.clone()));
     }
 }
 
@@ -768,6 +788,7 @@ impl DiscordClient {
                 self_deaf,
                 |info| async {
                     let (connection, events) = VoiceConnection::connect(info, options).await?;
+                    connection.set_deafened(self_deaf);
                     *received = Some(events);
                     Ok(Arc::new(connection.with_client(self)))
                 },
@@ -862,6 +883,7 @@ impl DiscordClient {
                 id,
                 info: info.clone(),
                 backend: None,
+                missed: Vec::new(),
             },
         );
         if let Some(replaced) = replaced.and_then(|active| active.backend) {
@@ -871,13 +893,8 @@ impl DiscordClient {
 
         let is_active = match voice.connections().get_mut(&guild_id) {
             Some(active) if active.id == id => {
-                if active.info.token != info.token || active.info.endpoint != info.endpoint {
-                    backend.server_changed(&active.info);
-                }
-                if active.info.channel_id != info.channel_id
-                    || active.info.session_id != info.session_id
-                {
-                    backend.channel_changed(&active.info);
+                for (update, info) in std::mem::take(&mut active.missed) {
+                    update.send(&*backend, &info);
                 }
                 active.backend = Some(backend.clone());
                 true

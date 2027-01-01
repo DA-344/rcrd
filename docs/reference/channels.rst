@@ -71,6 +71,26 @@ Voice
 
 .. autotype:: rcrd.VoiceEventKind
 
+.. autoclass:: rcrd.AudioSink
+
+.. autoclass:: rcrd.AudioFrame
+
+.. autoclass:: rcrd.MultiSink
+
+.. autoclass:: rcrd.RecordingSink
+
+.. autoclass:: rcrd.PCMSink
+
+.. autoclass:: rcrd.WAVSink
+
+.. autoclass:: rcrd.OggSink
+
+.. autoclass:: rcrd.FFmpegSink
+
+.. autoclass:: rcrd.MP3Sink
+
+.. autoclass:: rcrd.M4ASink
+
 .. autoclass:: rcrd.VoiceChannelRef
 
 .. autoclass:: rcrd.VoiceState

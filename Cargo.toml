@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 default = ["http", "gateway", "voice", "python"]
 http = ["dep:reqwest", "dep:bon", "dep:tokio"]
 gateway = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:flate2"]
-voice = ["gateway", "dep:aes-gcm", "dep:chacha20poly1305", "dep:davey"]
+voice = ["gateway", "dep:aes-gcm", "dep:chacha20poly1305", "dep:davey", "dep:opus-pure"]
 # One wheel for every version of CPython since 3.12. PyO3 ignores this for PyPy and free-threaded
 # builds, which do not support it.
 abi3 = ["python", "pyo3/abi3-py312"]
@@ -45,6 +45,8 @@ aes-gcm = { version = "0.10", optional = true }
 chacha20poly1305 = { version = "0.10", optional = true }
 # DAVE end-to-end encryption (MLS), required by Discord for voice.
 davey = { version = "0.2", optional = true }
+# Decodes received audio. It is pure Rust, so the wheels do not need a C library.
+opus-pure = { version = "0.2.7", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "sync", "time", "test-util"] }

@@ -57,7 +57,7 @@ Guide
   The objects the client stores.
 - :doc:`guide/voice`
 
-  Join voice channels, also with your own classes.
+  Join and record voice channels, also with your own classes.
 - :doc:`guide/audit-logs`
 
   What was changed in a guild, and by whom.

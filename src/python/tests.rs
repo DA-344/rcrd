@@ -45,6 +45,7 @@ fn models_are_python_classes() {
                 "MemoryCache",
                 "VoiceConnection",
                 "VoiceConnectionInfo",
+                "AudioFrame",
             ])
             .chain([
                 "DiscordException",
@@ -820,14 +821,14 @@ async def main():
         assert player.queue == ["song"] and player.guild_id == 30
         assert gateway.voice_connections == [player]
         # Events are not limited to the object that connect() returned.
-        name, data = await player.recv()
+        name, data = await player.next_event()
         assert name == "ready" and data["ssrc"] == 7
 
         # Without a class, it is the same object every time as well.
         connection = await channel.connect()
         assert type(connection) is native.VoiceConnection
         assert guild.voice_connection() is connection
-        assert (await guild.voice_connection().recv())[0] == "ready"
+        assert (await guild.voice_connection().next_event())[0] == "ready"
         await until(lambda: not player.is_connected)
         await player.leave()  # It was replaced, so this does nothing.
         assert guild.voice_connection() is connection
@@ -862,6 +863,238 @@ asyncio.run(main())
         .unwrap_or_else(|err| {
             err.print(py);
             panic!("voice connections failed");
+        });
+    });
+}
+
+/// Encrypts an RTP packet like the voice server of the tests.
+#[cfg(feature = "voice")]
+#[pyfunction]
+fn voice_packet(ssrc: u32, sequence: u16, timestamp: u32, opus: Vec<u8>) -> Vec<u8> {
+    use crate::internal::voice::{Cipher, EncryptionMode, rtp::RtpHeader};
+
+    let cipher = Cipher::new(&EncryptionMode::AeadXChaCha20Poly1305Rtpsize, &[1; 32]).unwrap();
+    let header = RtpHeader::build(sequence, timestamp, ssrc);
+    cipher
+        .encrypt_packet(&header, &opus, sequence.into())
+        .unwrap()
+}
+
+/// Returns Opus frames with a tone.
+#[cfg(feature = "voice")]
+#[pyfunction]
+fn opus_tone(count: usize) -> Vec<Vec<u8>> {
+    let mut encoder =
+        opus_pure::OpusEncoder::new(48_000, 2, opus_pure::Application::Audio).unwrap();
+    (0..count)
+        .map(|frame| {
+            let pcm: Vec<i16> = (0..960)
+                .flat_map(|i| {
+                    let time = (frame * 960 + i) as f32 / 48_000.0;
+                    [((time * 440.0 * std::f32::consts::TAU).sin() * 8000.0) as i16; 2]
+                })
+                .collect();
+            let mut packet = vec![0; opus_pure::MAX_PACKET_BYTES];
+            let size = encoder.encode_s16(&pcm, 960, &mut packet).unwrap();
+            packet.truncate(size);
+            packet
+        })
+        .collect()
+}
+
+#[cfg(feature = "voice")]
+#[test]
+fn voice_connections_can_be_recorded() {
+    Python::initialize();
+    Python::attach(|py| {
+        let globals = PyDict::new(py);
+        globals.set_item("native", module(py)).unwrap();
+        globals
+            .set_item("voice_packet", wrap_pyfunction!(voice_packet, py).unwrap())
+            .unwrap();
+        globals
+            .set_item("opus_tone", wrap_pyfunction!(opus_tone, py).unwrap())
+            .unwrap();
+        globals
+            .set_item(
+                "package",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/python").to_owned(),
+            )
+            .unwrap();
+        let server = include_str!("../../python/tests/fake_discord.py");
+        let server = std::ffi::CString::new(server).unwrap();
+        py.run(&server, Some(&globals), None).unwrap();
+        py.run(
+            cr#"
+import array
+import asyncio
+import importlib.metadata
+import io
+import sys
+import wave
+
+# The sinks are written in Python. They use the module of this test.
+version = importlib.metadata.version
+importlib.metadata.version = lambda name: "0.0.0" if name == "rcrd" else version(name)
+sys.modules["rcrd._rcrd"] = native
+sys.path.insert(0, package)
+import rcrd
+
+def loudness(pcm):
+    samples = array.array("h", pcm)
+    return (sum(s * s for s in samples) / max(len(samples), 1)) ** 0.5
+
+class Live(rcrd.AudioSink):
+    def __init__(self):
+        self.calls = []
+        self.frames = []
+
+    async def on_start(self):
+        self.calls.append("start")
+
+    async def on_ssrc(self, user_id, ssrc):
+        self.calls.append(("ssrc", user_id, ssrc))
+
+    async def on_user_connect(self, user):
+        self.calls.append(("connect", user.id))
+
+    async def on_speaking_start(self, user):
+        self.calls.append(("speaking", user.username))
+
+    async def on_speaking_stop(self, user):
+        self.calls.append("silent")
+
+    async def on_audio(self, frame):
+        self.frames.append(frame)
+
+    async def on_stop(self):
+        self.calls.append("stop")
+
+async def main():
+    frames = opus_tone(50)
+    async with FakeDiscord() as discord:
+        http = native.Http("test", base_url=discord.base_url)
+        gateway = native.GatewayClient("test", 0, http=http, compress=False)
+        await gateway.start()
+        assert (await gateway.next_event())[0] == "READY"
+        channel = gateway.guild(30).voice_channel(42)
+
+        def speak(start, stop, ssrc=9):
+            for i in range(start, stop):
+                discord.send_audio(voice_packet(ssrc, (65530 + i) % 65536, i * 960, frames[i]))
+
+        connection = await channel.connect()
+        assert connection.sink is None
+        speak(0, 3)  # Nothing is recorded yet.
+        await asyncio.sleep(0.1)
+        sink = Live()
+        await connection.start_recording(sink)
+        assert connection.sink is sink and sink.connection is connection
+        for other, error in ((Live(), rcrd.ClientException), (object(), TypeError)):
+            try:
+                await connection.start_recording(other)
+                raise SystemExit("expected an error")
+            except error:
+                pass
+        # The client sends silence first, which some voice servers wait for.
+        await until(lambda: discord.audio.packets >= 5)
+
+        # The first packets arrive before the user is known, and two are in the wrong order.
+        speak(3, 5)
+        speak(6, 7)
+        speak(5, 6)
+        await asyncio.sleep(0.05)
+        assert not sink.frames
+        discord.voice_socket.send(11, {"user_ids": ["40"]}, seq=1)
+        discord.voice_socket.send(5, {"speaking": 1, "ssrc": 9, "user_id": "40"}, seq=2)
+        speak(7, 20)
+        await until(lambda: len(sink.frames) == 17)
+        assert [f.opus for f in sink.frames] == frames[3:20]
+        assert all(f.user_id == 40 and f.ssrc == 9 and f.duration == 0.02 for f in sink.frames)
+        assert [f.sequence for f in sink.frames][:5] == [65533, 65534, 65535, 0, 1]
+        assert abs(sink.frames[-1].time - sink.frames[0].time - 16 * 0.02) < 0.001
+        assert len(sink.frames[-1].pcm) == 960 * 4 and loudness(sink.frames[-1].pcm) > 4000
+        assert connection.user_for_ssrc(9) == 40
+        await until(lambda: sink.calls[-1] == "silent")
+        assert sink.calls == ["start", ("connect", 40), ("ssrc", 40, 9), ("speaking", "bot"), "silent"]
+        assert await connection.stop_recording() is sink
+        assert sink.calls[-1] == "stop" and connection.sink is None and sink.connection is None
+        try:
+            await connection.stop_recording()
+            raise SystemExit("expected ClientException")
+        except rcrd.ClientException:
+            pass
+        speak(20, 22)
+        await asyncio.sleep(0.05)
+
+        # Known users are still known to the next sink, which continues after a move.
+        sink = rcrd.WAVSink(keep_silence=False)
+        await connection.start_recording(sink)
+        await asyncio.sleep(0.1)
+        speak(22, 30)
+        await until(lambda: sink.users == [40])
+        await asyncio.sleep(0.1)
+        old = discord.voice_socket
+        discord.send_state("43")
+        old.close(4014)
+        await asyncio.sleep(0.05)
+        discord.send_server("new")
+        await until(lambda: discord.voice_socket is not old and connection.is_connected)
+        while (event := await connection.next_event())[0] != "reconnecting":
+            pass
+        assert (await connection.next_event())[0] == "ready"
+        assert connection.user_for_ssrc(9) is None
+        discord.voice_socket.send(5, {"speaking": 1, "ssrc": 10, "user_id": "40"}, seq=1)
+        await until(lambda: connection.user_for_ssrc(10) == 40)
+        speak(30, 40, ssrc=10)
+        await asyncio.sleep(0.1)
+
+        # Leaving ends the recording, but the audio is still there.
+        ended = asyncio.Event()
+
+        @sink.event
+        async def on_stop():
+            ended.set()
+
+        await connection.leave()
+        await asyncio.wait_for(ended.wait(), 5)
+        await until(lambda: connection.sink is None)
+        with wave.open(io.BytesIO(await sink.get_audio(40))) as file:
+            assert (file.getframerate(), file.getnchannels(), file.getsampwidth()) == (48000, 2, 2)
+            assert file.getnframes() == 18 * 960, file.getnframes()
+            assert loudness(file.readframes(file.getnframes())) > 4000
+        try:
+            await connection.start_recording(sink)
+            raise SystemExit("expected GatewayException")
+        except rcrd.GatewayException:
+            pass
+
+        # Nothing would be received.
+        connection = await channel.connect(self_deaf=True)
+        try:
+            await connection.start_recording(sink)
+            raise SystemExit("expected GatewayException")
+        except rcrd.GatewayException as error:
+            assert "deafened" in str(error)
+        discord.send_state("42", self_deaf=False)
+        for _ in range(100):
+            try:
+                await connection.start_recording(sink)
+                break
+            except rcrd.GatewayException:
+                await asyncio.sleep(0.01)
+        assert connection.sink is sink
+        await connection.leave()
+        gateway.close()
+
+asyncio.run(main())
+"#,
+            Some(&globals),
+            None,
+        )
+        .unwrap_or_else(|err| {
+            err.print(py);
+            panic!("recording failed");
         });
     });
 }

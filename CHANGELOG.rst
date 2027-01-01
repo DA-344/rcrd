@@ -12,6 +12,14 @@ Added
 - ``connect()`` has a ``cls`` parameter for the class of the voice connection. It is a subclass of
   ``VoiceConnection``, or of the new ``VoiceProtocol`` to connect with something else, such as Lavalink.
 - ``voice_connection()`` for interactions, messages and contexts, and ``Client.voice_connections``.
+- ``VoiceConnection.start_recording`` and ``stop_recording`` receive the audio of other users with a sink. The
+  audio is sorted, decrypted and decoded.
+
+  - ``OggSink``, ``WAVSink``, ``PCMSink``, ``MP3Sink``, ``M4ASink`` and ``FFmpegSink`` return the audio of each
+    user, or of everybody together, as a file.
+  - ``AudioSink`` can be subclassed to use the audio immediately, and ``RecordingSink`` to add a format.
+  - ``MultiSink`` uses several sinks for the same recording.
+  - ``sink.event`` and ``sink.listen`` add listeners, for example for users who start speaking.
 
 Changed
 ~~~~~~~
@@ -21,6 +29,7 @@ Changed
   they can be changed.
 - ``voice_connection()`` returns the same object as ``connect()``, which can also receive events. It returns
   :data:`None` if the connection has ended.
+- ``VoiceConnection.recv`` is now ``next_event``. It only returns the events of the connection, and not audio.
 - ``Client.close`` leaves the voice channels. The client also leaves a channel if connecting to it fails.
 
 Deprecated
@@ -29,8 +38,12 @@ Deprecated
 Removed
 ~~~~~~~
 
+- The ``receive_audio`` parameter of ``connect()``. Use ``VoiceConnection.start_recording`` at any time instead.
+
 Fixed
 ~~~~~
+
+- Voice connections are not closed anymore when somebody moves the client to another channel.
 
 Security
 ~~~~~~~~

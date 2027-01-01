@@ -7,8 +7,10 @@
 //!
 //! Audio is sent as already-encoded Opus frames (48 kHz stereo, 20 ms);
 //! [`VoiceConnection::send_opus`] paces them at one frame per 20 ms.
+//! [`VoiceConnection::start_receiving`] receives the audio of other users.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, RwLock, Weak};
 use std::time::Duration;
 
@@ -18,21 +20,22 @@ use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 use tokio::net::{TcpStream, UdpSocket};
-use tokio::sync::{Mutex, mpsc, oneshot};
+use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, sleep, sleep_until, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use super::crypto::{Cipher, EncryptionMode};
-use super::dave::{self, DaveOutgoing, DaveSession};
+use super::dave::{self, DaveOutgoing, DaveSession, ProtocolFrame};
 use super::opcode::{VoiceCloseCode, VoiceOpCode};
 use super::payload::{
     ClientDisconnect, ClientFlags, ClientsConnect, SelectProtocol, SelectProtocolData,
     SessionDescription, Speaking, SpeakingFlags, VoiceBackendVersion, VoiceClientFlags,
     VoiceHeartbeat, VoiceHello, VoiceIdentify, VoiceReady, VoiceResume,
 };
+use super::receive::{Decrypt, Receiving, VoiceReceiver};
 use super::rtp::{
     FRAME_DURATION, RtpHeader, SAMPLES_PER_FRAME, SILENCE_FRAME, SILENCE_FRAMES_BEFORE_STOP,
     ip_discovery_request, is_rtcp, parse_ip_discovery,
@@ -40,12 +43,20 @@ use super::rtp::{
 use crate::internal::error::{Error, Result};
 use crate::internal::gateway::random_u64;
 use crate::internal::models::Snowflake;
+#[cfg(feature = "http")]
+use crate::internal::models::{Member, User};
 
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// The version of the voice gateway.
 pub const VOICE_GATEWAY_VERSION: u8 = 8;
 const MAX_RESUME_ATTEMPTS: u32 = 5;
+/// How long to wait for another voice server after the client was moved.
+const MOVE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often a packet is sent while audio is received, so that routers keep the UDP port open.
+const KEEP_ALIVE: Duration = Duration::from_secs(10);
+/// How often missing packets and the end of speaking are checked.
+const RECEIVE_TICK: Duration = Duration::from_millis(20);
 
 /// The information needed to connect to a voice server.
 #[derive(Debug, Clone)]
@@ -69,8 +80,6 @@ pub struct VoiceOptions {
     /// The session used for end-to-end encryption. If this is ``None``, channels that require
     /// end-to-end encryption cannot be joined.
     pub dave: Option<Box<dyn DaveSession>>,
-    /// Whether to receive the audio of other users.
-    pub receive_audio: bool,
     /// How long to wait until the connection is established.
     pub handshake_timeout: Duration,
 }
@@ -79,7 +88,6 @@ impl Default for VoiceOptions {
     fn default() -> Self {
         Self {
             dave: Some(Box::new(super::DaveySession::new())),
-            receive_audio: false,
             handshake_timeout: Duration::from_secs(15),
         }
     }
@@ -89,31 +97,13 @@ impl std::fmt::Debug for VoiceOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VoiceOptions")
             .field("dave", &self.dave.is_some())
-            .field("receive_audio", &self.receive_audio)
             .field("handshake_timeout", &self.handshake_timeout)
             .finish()
     }
 }
 
-/// An audio packet received from another user.
-#[derive(Debug, Clone)]
-pub struct VoicePacket {
-    /// The SSRC of the user.
-    pub ssrc: u32,
-    /// The ID of the user, if it is known.
-    pub user_id: Option<Snowflake>,
-    /// The sequence number of the packet.
-    pub sequence: u16,
-    /// The RTP timestamp of the packet.
-    pub timestamp: u32,
-    /// The Opus frame.
-    pub opus: Vec<u8>,
-    /// Whether the frame is still end-to-end encrypted, because there is no session or
-    /// decrypting it failed.
-    pub e2ee_encrypted: bool,
-}
-
-/// An event received from a voice connection.
+/// An event received from a voice connection. The audio of other users is received with
+/// [`VoiceConnection::start_receiving`] instead.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum VoiceEvent {
@@ -144,8 +134,6 @@ pub enum VoiceEvent {
         voice: Option<String>,
         rtc_worker: Option<String>,
     },
-    /// An audio packet was received.
-    Audio(VoicePacket),
     /// The connection was lost and is being restored.
     Reconnecting { code: Option<u16>, reason: String },
     /// The connection was restored.
@@ -174,7 +162,14 @@ enum WsCommand {
     Speaking(SpeakingFlags, oneshot::Sender<Result<()>>),
     MediaSinkWants(Value),
     BackendVersion,
-    NewServer { token: String, endpoint: String },
+    NewServer {
+        token: String,
+        endpoint: String,
+    },
+    NewState {
+        channel_id: Option<Snowflake>,
+        session_id: String,
+    },
     Disconnect,
 }
 
@@ -182,14 +177,12 @@ struct Transport {
     udp: Arc<UdpSocket>,
     ssrc: u32,
     cipher: Arc<Cipher>,
-    receiver: Option<JoinHandle<()>>,
+    receiver: JoinHandle<()>,
 }
 
 impl Drop for Transport {
     fn drop(&mut self) {
-        if let Some(task) = self.receiver.take() {
-            task.abort();
-        }
+        self.receiver.abort();
     }
 }
 
@@ -203,16 +196,61 @@ struct SendState {
 
 type SharedDave = Arc<StdMutex<Box<dyn DaveSession>>>;
 
-struct Inner {
+pub(super) struct Inner {
     guild_id: Snowflake,
     commands: mpsc::UnboundedSender<WsCommand>,
     transport: RwLock<Option<Arc<Transport>>>,
     sender: Mutex<SendState>,
     dave: Option<SharedDave>,
     users: RwLock<HashMap<u32, Snowflake>>,
+    is_deafened: AtomicBool,
+    next_receiver: AtomicU64,
+    /// This is locked before `dave` and `users`.
+    receiving: StdMutex<Option<Receiving>>,
+    is_receiving: watch::Sender<bool>,
 }
 
 impl Inner {
+    fn receiving<R>(&self, f: impl FnOnce(&mut Receiving, &mut Decrypt<'_>) -> R) -> Option<R> {
+        let mut receiving = self.receiving.lock().unwrap_or_else(|e| e.into_inner());
+        Some(f(receiving.as_mut()?, &mut |user_id, frame| {
+            self.decrypt(user_id, frame)
+        }))
+    }
+
+    fn decrypt(&self, user_id: Snowflake, frame: Vec<u8>) -> Option<Vec<u8>> {
+        // Frames without the marker are not encrypted, for example during a transition.
+        if ProtocolFrame::parse(&frame).is_none() {
+            return Some(frame);
+        }
+        lock(self.dave.as_ref()?).decrypt_opus(user_id, &frame).ok()
+    }
+
+    fn identify(&self, ssrc: u32, user_id: Snowflake) {
+        let mut receiving = self.receiving.lock().unwrap_or_else(|e| e.into_inner());
+        self.users
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(ssrc, user_id);
+        if let Some(receiving) = receiving.as_mut() {
+            receiving.identify(ssrc, user_id, Instant::now(), &mut |user_id, frame| {
+                self.decrypt(user_id, frame)
+            });
+        }
+    }
+
+    /// Stops the receiver with an ID, or any. The events that it already has are kept.
+    pub(super) fn stop_receiving(&self, id: Option<u64>) {
+        let mut receiving = self.receiving.lock().unwrap_or_else(|e| e.into_inner());
+        let stopped = receiving.take_if(|receiving| id.is_none_or(|id| receiving.id == id));
+        if let Some(mut stopped) = stopped {
+            stopped.reset(Instant::now(), &mut |user_id, frame| {
+                self.decrypt(user_id, frame)
+            });
+            self.is_receiving.send_replace(false);
+        }
+    }
+
     fn transport(&self) -> Result<Arc<Transport>> {
         self.transport
             .read()
@@ -247,10 +285,7 @@ impl VoiceConnection {
     ) -> Result<(Self, VoiceEvents)> {
         let (events_tx, events_rx) = mpsc::unbounded_channel();
         let (commands_tx, commands_rx) = mpsc::unbounded_channel();
-        let dave = options.dave.map(|mut session| {
-            session.init(info.user_id, info.channel_id);
-            Arc::new(StdMutex::new(session))
-        });
+        let dave = options.dave.map(|session| Arc::new(StdMutex::new(session)));
         let max_dave = dave.as_ref().map_or(0, |d| lock(d).max_protocol_version());
         let initial = random_u64();
         let inner = Arc::new(Inner {
@@ -266,6 +301,10 @@ impl VoiceConnection {
             }),
             dave: dave.clone(),
             users: RwLock::new(HashMap::new()),
+            is_deafened: AtomicBool::new(false),
+            next_receiver: AtomicU64::new(0),
+            receiving: StdMutex::new(None),
+            is_receiving: watch::Sender::new(false),
         });
 
         let mut actor = Actor {
@@ -275,7 +314,6 @@ impl VoiceConnection {
             max_dave,
             events: events_tx,
             commands: commands_rx,
-            receive_audio: options.receive_audio,
             ws: None,
             seq_ack: -1,
             heartbeat_interval: Duration::from_secs(5),
@@ -366,6 +404,65 @@ impl VoiceConnection {
         self.set_speaking(SpeakingFlags::empty()).await
     }
 
+    /// Starts receiving the audio of other users, which can be decoded from Opus.
+    ///
+    /// Receiving continues if the connection moves to another voice server. It stops when the
+    /// receiver is dropped, with [`Self::stop_receiving`], or when the connection is closed.
+    /// This fails if audio is already received, or if the client is deafened, because Discord does
+    /// not send audio then.
+    pub fn start_receiving(&self, decode: bool) -> Result<VoiceReceiver> {
+        let inner = &self.inner;
+        if self.is_closed() {
+            return Err(Error::Closed);
+        }
+        if inner.is_deafened.load(Ordering::Relaxed) {
+            return Err(Error::Voice(
+                "the client is deafened, so Discord does not send it audio".into(),
+            ));
+        }
+        let mut active = inner.receiving.lock().unwrap_or_else(|e| e.into_inner());
+        if active.is_some() {
+            return Err(Error::Voice("audio is already being received".into()));
+        }
+        let id = inner.next_receiver.fetch_add(1, Ordering::Relaxed);
+        let (sender, events) = mpsc::unbounded_channel();
+        let now = Instant::now();
+        let mut receiving = Receiving::new(id, sender, now);
+        let users = inner.users.read().unwrap_or_else(|e| e.into_inner());
+        for (ssrc, user_id) in &*users {
+            receiving.identify(*ssrc, *user_id, now, &mut |_, _| None);
+        }
+        drop(users);
+        *active = Some(receiving);
+        drop(active);
+        inner.is_receiving.send_replace(true);
+        Ok(VoiceReceiver {
+            events,
+            decoders: decode.then(HashMap::new),
+            connection: Arc::downgrade(inner),
+            id,
+        })
+    }
+
+    /// Stops receiving audio. The receiver still returns the audio that was received before.
+    pub fn stop_receiving(&self) {
+        self.inner.stop_receiving(None);
+    }
+
+    /// Some voice servers only send audio after the client has sent some, so this sends silence.
+    async fn request_audio(&self) -> Result<()> {
+        let mut state = self.inner.sender.lock().await;
+        if state.speaking {
+            return Ok(());
+        }
+        self.set_speaking(SpeakingFlags::MICROPHONE).await?;
+        for _ in 0..SILENCE_FRAMES_BEFORE_STOP {
+            self.send_frame(&mut state, &SILENCE_FRAME).await?;
+        }
+        state.next_frame = None;
+        self.set_speaking(SpeakingFlags::empty()).await
+    }
+
     /// Plays a sequence of Opus frames, followed by silence.
     pub async fn play<I, F>(&self, frames: I) -> Result<()>
     where
@@ -447,6 +544,23 @@ impl VoiceConnection {
             .map_err(|_| Error::Closed)
     }
 
+    /// Sets the channel and voice session of the client, which are used for the next voice server.
+    /// [`DiscordClient`](crate::internal::DiscordClient) does this automatically.
+    pub fn update_state(&self, channel_id: Option<Snowflake>, session_id: String) -> Result<()> {
+        self.inner
+            .commands
+            .send(WsCommand::NewState {
+                channel_id,
+                session_id,
+            })
+            .map_err(|_| Error::Closed)
+    }
+
+    /// Sets whether the client is deafened, in which case it cannot receive audio.
+    pub(crate) fn set_deafened(&self, is_deafened: bool) {
+        self.inner.is_deafened.store(is_deafened, Ordering::Relaxed);
+    }
+
     pub(crate) fn with_client(mut self, client: &crate::internal::DiscordClient) -> Self {
         self.client = Some(Arc::downgrade(&client.inner));
         self
@@ -456,8 +570,7 @@ impl VoiceConnection {
         Arc::ptr_eq(&self.inner, &other.inner)
     }
 
-    /// Leaves the voice channel.
-    pub async fn leave(&self) -> Result<()> {
+    fn client(&self) -> Result<crate::internal::DiscordClient> {
         let inner = self
             .client
             .as_ref()
@@ -465,7 +578,36 @@ impl VoiceConnection {
             .ok_or_else(|| {
                 Error::Other("this voice connection has no attached Discord client".into())
             })?;
-        crate::internal::DiscordClient { inner }
+        Ok(crate::internal::DiscordClient { inner })
+    }
+
+    /// Returns a user in the voice channel as a member, or as a user if they are not in the guild
+    /// anymore. They are only fetched from Discord if they are not cached.
+    #[cfg(feature = "http")]
+    pub async fn fetch_user(
+        &self,
+        user_id: Snowflake,
+    ) -> Result<std::result::Result<Member, Box<User>>> {
+        let client = self.client()?;
+        let cached = client.cache().member(self.guild_id(), user_id).await;
+        if let Some(member) = cached.filter(|member| member.user.is_some()) {
+            return Ok(Ok(member));
+        }
+        let state = client.cache().voice_state(self.guild_id(), user_id).await;
+        let member = state.and_then(|state| state.member);
+        if let Some(member) = member.filter(|member| member.user.is_some()) {
+            return Ok(Ok(member));
+        }
+        let http = client.http();
+        match http.get_guild_member(self.guild_id(), user_id).await {
+            Ok(member) if member.user.is_some() => Ok(Ok(member)),
+            _ => http.get_user(user_id).await.map(|user| Err(Box::new(user))),
+        }
+    }
+
+    /// Leaves the voice channel.
+    pub async fn leave(&self) -> Result<()> {
+        self.client()?
             .leave_voice_if(
                 self.guild_id(),
                 Some(|active: &dyn super::VoiceBackend| {
@@ -536,7 +678,6 @@ struct Actor {
     max_dave: u16,
     events: mpsc::UnboundedSender<VoiceEvent>,
     commands: mpsc::UnboundedReceiver<WsCommand>,
-    receive_audio: bool,
     ws: Option<WsStream>,
     seq_ack: i64,
     heartbeat_interval: Duration,
@@ -647,6 +788,18 @@ impl Actor {
     }
 
     async fn establish(&mut self) -> Result<()> {
+        // Another voice server has other SSRCs and another group for end-to-end encryption.
+        if let Some(inner) = self.inner.upgrade() {
+            inner.receiving(|receiving, decrypt| receiving.reset(Instant::now(), decrypt));
+            inner
+                .users
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+        }
+        if let Some(dave) = &self.dave {
+            lock(dave).init(self.info.user_id, self.info.channel_id);
+        }
         self.open_ws().await?;
         let identify = VoiceIdentify {
             server_id: self.info.guild_id,
@@ -690,22 +843,21 @@ impl Actor {
             self.send_dave(outgoing).await?;
         }
 
+        let inner = self.inner.upgrade().ok_or(Error::Closed)?;
         let udp = Arc::new(udp);
-        let receiver = self.receive_audio.then(|| {
-            tokio::spawn(receive_loop(
-                udp.clone(),
-                cipher.clone(),
-                self.inner.clone(),
-                self.events.clone(),
-            ))
-        });
+        let receiver = tokio::spawn(receive_loop(
+            udp.clone(),
+            cipher.clone(),
+            ready.ssrc,
+            self.inner.clone(),
+            inner.is_receiving.subscribe(),
+        ));
         let transport = Arc::new(Transport {
             udp,
             ssrc: ready.ssrc,
             cipher,
             receiver,
         });
-        let inner = self.inner.upgrade().ok_or(Error::Closed)?;
         *inner.transport.write().unwrap_or_else(|e| e.into_inner()) = Some(transport);
         drop(inner);
 
@@ -804,11 +956,7 @@ impl Actor {
             VoiceOpCode::Speaking => {
                 if let Ok(speaking) = serde_json::from_str::<Speaking>(data) {
                     if let (Some(user_id), Some(inner)) = (speaking.user_id, self.inner.upgrade()) {
-                        inner
-                            .users
-                            .write()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .insert(speaking.ssrc, user_id);
+                        inner.identify(speaking.ssrc, user_id);
                     }
                     self.emit(VoiceEvent::Speaking {
                         user_id: speaking.user_id,
@@ -822,12 +970,19 @@ impl Actor {
                     if let Some(session) = &self.dave {
                         lock(session).on_clients_connect(&connect.user_ids);
                     }
+                    if let Some(inner) = self.inner.upgrade() {
+                        inner.receiving(|receiving, _| receiving.connected(&connect.user_ids));
+                    }
                     self.emit(VoiceEvent::ClientsConnect(connect.user_ids));
                 }
             }
             VoiceOpCode::ClientDisconnect => {
                 if let Ok(disconnect) = serde_json::from_str::<ClientDisconnect>(data) {
                     if let Some(inner) = self.inner.upgrade() {
+                        // The last audio is decrypted before the session forgets the user.
+                        inner.receiving(|receiving, decrypt| {
+                            receiving.disconnected(disconnect.user_id, Instant::now(), decrypt);
+                        });
                         inner
                             .users
                             .write()
@@ -913,14 +1068,16 @@ impl Actor {
                     None
                 }
                 Step::Command(Some(WsCommand::NewServer { token, endpoint })) => {
-                    self.info.token = token;
-                    self.info.endpoint = endpoint;
-                    self.seq_ack = -1;
-                    if let Err(error) = self.establish().await {
-                        self.shutdown(None, format!("voice server change failed: {error}"))
-                            .await;
+                    if !self.change_server(token, endpoint).await {
                         return;
                     }
+                    None
+                }
+                Step::Command(Some(WsCommand::NewState {
+                    channel_id,
+                    session_id,
+                })) => {
+                    self.change_state(channel_id, session_id);
                     None
                 }
             };
@@ -933,7 +1090,56 @@ impl Actor {
         }
     }
 
+    fn change_state(&mut self, channel_id: Option<Snowflake>, session_id: String) {
+        self.info.channel_id = channel_id;
+        self.info.session_id = session_id;
+    }
+
+    /// Returns whether the connection can still be used.
+    async fn change_server(&mut self, token: String, endpoint: String) -> bool {
+        self.info.token = token;
+        self.info.endpoint = endpoint;
+        self.seq_ack = -1;
+        if let Err(error) = self.establish().await {
+            self.shutdown(None, format!("voice server change failed: {error}"))
+                .await;
+            return false;
+        }
+        true
+    }
+
+    /// Waits for the voice server of the channel the client was moved to. Returns nothing if it was
+    /// disconnected instead.
+    async fn wait_for_server(&mut self) -> Option<(String, String)> {
+        loop {
+            match self.commands.recv().await? {
+                WsCommand::NewServer { token, endpoint } => return Some((token, endpoint)),
+                WsCommand::NewState {
+                    channel_id,
+                    session_id,
+                } => self.change_state(channel_id, session_id),
+                WsCommand::Disconnect => return None,
+                WsCommand::Speaking(_, ack) => {
+                    let _ = ack.send(Err(Error::Closed));
+                }
+                WsCommand::MediaSinkWants(_) | WsCommand::BackendVersion => {}
+            }
+        }
+    }
+
     async fn recover(&mut self, lost: Lost) -> bool {
+        // Discord also closes the connection if somebody moves the client to another channel.
+        if lost.code.map(VoiceCloseCode::from_value) == Some(VoiceCloseCode::Disconnected) {
+            self.ws = None;
+            if let Ok(Some((token, endpoint))) = timeout(MOVE_TIMEOUT, self.wait_for_server()).await
+            {
+                self.emit(VoiceEvent::Reconnecting {
+                    code: lost.code,
+                    reason: lost.reason,
+                });
+                return self.change_server(token, endpoint).await;
+            }
+        }
         let resumable = lost
             .code
             .is_none_or(|code| VoiceCloseCode::from_value(code).can_resume());
@@ -987,6 +1193,7 @@ impl Actor {
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
                 .take();
+            inner.stop_receiving(None);
         }
         self.emit(VoiceEvent::Disconnected { code, reason });
     }
@@ -1006,62 +1213,72 @@ async fn discover_ip(udp: &UdpSocket, ssrc: u32) -> Result<(String, u16)> {
     Err(Error::Voice("IP discovery got no response".into()))
 }
 
+/// Receives packets while the connection has a receiver.
 async fn receive_loop(
     udp: Arc<UdpSocket>,
     cipher: Arc<Cipher>,
+    ssrc: u32,
     inner: Weak<Inner>,
-    events: mpsc::UnboundedSender<VoiceEvent>,
+    mut is_receiving: watch::Receiver<bool>,
 ) {
     let mut buffer = vec![0u8; 4096];
-    let mut errors = 0u32;
     loop {
-        let len = match udp.recv(&mut buffer).await {
-            Ok(len) => {
-                errors = 0;
-                len
-            }
-            Err(_) => {
-                // e.g. ICMP port unreachable surfacing as ConnectionReset on Windows
-                errors += 1;
-                if errors > 50 {
-                    return;
-                }
-                continue;
-            }
-        };
-        let packet = &buffer[..len];
-        if is_rtcp(packet) {
-            continue;
-        }
-        let Ok((header, mut opus)) = cipher.decrypt_packet(packet) else {
-            continue;
-        };
-        let Some(inner) = inner.upgrade() else { return };
-        let user_id = inner
-            .users
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&header.ssrc)
-            .copied();
-        let mut e2ee_encrypted = dave::is_protocol_frame(&opus);
-        if e2ee_encrypted
-            && let (Some(session), Some(user_id)) = (&inner.dave, user_id)
-            && let Ok(plain) = lock(session).decrypt_opus(user_id, &opus)
-        {
-            opus = plain;
-            e2ee_encrypted = false;
-        }
-        drop(inner);
-        let packet = VoicePacket {
-            ssrc: header.ssrc,
-            user_id,
-            sequence: header.sequence,
-            timestamp: header.timestamp,
-            opus,
-            e2ee_encrypted,
-        };
-        if events.send(VoiceEvent::Audio(packet)).is_err() {
+        if is_receiving.wait_for(|active| *active).await.is_err() {
             return;
+        }
+        // These arrived before audio was wanted.
+        while udp.try_recv(&mut buffer).is_ok() {}
+        let Some(connection) = inner.upgrade() else {
+            return;
+        };
+        tokio::spawn(async move {
+            let connection = VoiceConnection {
+                inner: connection,
+                client: None,
+            };
+            let _ = connection.request_audio().await;
+        });
+
+        let mut tick = interval(RECEIVE_TICK);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut keep_alive = interval(KEEP_ALIVE);
+        loop {
+            tokio::select! {
+                received = udp.recv(&mut buffer) => {
+                    // Errors can come from earlier packets, for example on Windows if a port was
+                    // not reachable, so they do not end the connection.
+                    let Ok(len) = received else {
+                        sleep(Duration::from_millis(1)).await;
+                        continue;
+                    };
+                    let packet = &buffer[..len];
+                    if is_rtcp(packet) {
+                        continue;
+                    }
+                    let Ok((header, payload)) = cipher.decrypt_packet(packet) else {
+                        continue;
+                    };
+                    let Some(inner) = inner.upgrade() else { return };
+                    inner.receiving(|receiving, decrypt| {
+                        receiving.packet(&header, payload, Instant::now(), decrypt);
+                    });
+                }
+                _ = tick.tick() => {
+                    let Some(inner) = inner.upgrade() else { return };
+                    inner.receiving(|receiving, decrypt| receiving.tick(Instant::now(), decrypt));
+                }
+                _ = keep_alive.tick() => {
+                    let _ = udp.send(&ip_discovery_request(ssrc)).await;
+                }
+                changed = is_receiving.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    if !*is_receiving.borrow() {
+                        break;
+                    }
+                }
+            }
         }
     }
 }

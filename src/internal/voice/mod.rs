@@ -5,8 +5,9 @@
 //! * [`VoiceBackend`]: what a client needs from a connection, to use another one.
 //! * [`dave`]: DAVE E2EE framing helpers and the [`DaveSession`] plug-in
 //!   trait (an MLS implementation must be supplied; see the module docs).
+//! * [`VoiceReceiver`]: the audio of other users, and [`Recording`] to keep it.
 //!
-//! Opus encoding/decoding is out of scope: send and receive Opus frames.
+//! Audio is sent as Opus frames. Received audio can be decoded.
 
 pub mod backend;
 pub mod connection;
@@ -15,14 +16,16 @@ pub mod dave;
 pub mod davey;
 pub mod opcode;
 pub mod payload;
+pub mod receive;
+pub mod recording;
 pub mod rtp;
 
 pub use self::davey::DaveySession;
 pub use backend::VoiceBackend;
-pub use connection::{
-    VoiceConnection, VoiceConnectionInfo, VoiceEvent, VoiceEvents, VoiceOptions, VoicePacket,
-};
+pub use connection::{VoiceConnection, VoiceConnectionInfo, VoiceEvent, VoiceEvents, VoiceOptions};
 pub use crypto::{Cipher, EncryptionMode};
 pub use dave::{DaveError, DaveOutgoing, DaveSession};
 pub use opcode::{VoiceCloseCode, VoiceOpCode};
 pub use payload::{SpeakingFlags, VoiceClientFlags};
+pub use receive::{AudioFrame, ReceiveEvent, VoiceReceiver};
+pub use recording::{Recording, RecordingReader};

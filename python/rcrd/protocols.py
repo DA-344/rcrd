@@ -191,7 +191,6 @@ class Connectable(Protocol):
         cls: None = None,
         self_mute: bool = False,
         self_deaf: bool = False,
-        receive_audio: bool = False,
         e2ee: bool = True,
     ) -> Awaitable[VoiceConnection]: ...
 
@@ -202,7 +201,6 @@ class Connectable(Protocol):
         cls: type[VoiceT],
         self_mute: bool = False,
         self_deaf: bool = False,
-        receive_audio: bool = False,
         e2ee: bool = True,
     ) -> Awaitable[VoiceT]: ...
 
@@ -212,7 +210,6 @@ class Connectable(Protocol):
         cls: type[Any] | None = None,
         self_mute: bool = False,
         self_deaf: bool = False,
-        receive_audio: bool = False,
         e2ee: bool = True,
     ) -> Awaitable[Any]:
         """Connects to the voice channel.
@@ -224,9 +221,7 @@ class Connectable(Protocol):
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
-            Whether to join with the client deafened.
-        receive_audio: :class:`bool`
-            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+            Whether to join with the client deafened. It cannot record audio then.
         e2ee: :class:`bool`
             Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 

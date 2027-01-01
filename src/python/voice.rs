@@ -3,14 +3,14 @@
 //! The client keeps the Python object of each connection, in a [`VoiceBackend`]. It is released when
 //! the client leaves the channel.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
 
 use futures_util::future::BoxFuture;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyBytes, PyDict, PyTuple, PyType};
+use pyo3::types::{PyDict, PyTuple, PyType};
 use pyo3_async_runtimes::TaskLocals;
 use tokio::sync::{Mutex, mpsc};
 
@@ -18,18 +18,17 @@ use super::callback::call_python;
 use super::channel::PyChannel;
 use super::convert::{ToPy, awaitable, spawn};
 use super::stubs::stubs;
+use super::voice_receive::PyVoiceReceiver;
+use crate::internal::gateway::VoiceServerUpdate;
 use crate::internal::http::Http;
-use crate::internal::models::{Snowflake, VoiceChannelRef};
+use crate::internal::models::{Snowflake, VoiceChannelRef, VoiceState};
 use crate::internal::voice::{
     SpeakingFlags, VoiceBackend, VoiceConnection, VoiceConnectionInfo, VoiceEvent, VoiceEvents,
     VoiceOptions,
 };
 
-pub(super) fn voice_options(receive_audio: bool, e2ee: bool) -> VoiceOptions {
-    let mut options = VoiceOptions {
-        receive_audio,
-        ..Default::default()
-    };
+pub(super) fn voice_options(e2ee: bool) -> VoiceOptions {
+    let mut options = VoiceOptions::default();
     if !e2ee {
         options.dave = None;
     }
@@ -38,8 +37,9 @@ pub(super) fn voice_options(receive_audio: bool, e2ee: bool) -> VoiceOptions {
 
 /// Represents a connection to a voice channel.
 ///
-/// End-to-end encryption is handled automatically. Audio is sent and received as Opus frames with a sample rate of 48 kHz, two channels and a
-/// duration of 20 milliseconds.
+/// End-to-end encryption is handled automatically. Audio is sent as Opus frames with a sample rate of
+/// 48 kHz, two channels and a duration of 20 milliseconds. Use :meth:`start_recording` to receive the
+/// audio of other users.
 ///
 /// A subclass can be passed to ``connect()``, to add methods and attributes. It is created with the
 /// established connection as its only argument.
@@ -59,6 +59,8 @@ pub(super) fn voice_options(receive_audio: bool, e2ee: bool) -> VoiceOptions {
 pub struct PyVoiceConnection {
     connection: VoiceConnection,
     events: Option<Arc<Mutex<VoiceEvents>>>,
+    /// The sink is removed when the recording ends, so this is not a permanent reference cycle.
+    sink: Arc<StdMutex<Option<Py<PyAny>>>>,
 }
 
 impl PyVoiceConnection {
@@ -66,7 +68,12 @@ impl PyVoiceConnection {
         Self {
             connection,
             events: events.map(|events| Arc::new(Mutex::new(events))),
+            sink: Arc::default(),
         }
+    }
+
+    fn sink_slot(&self) -> std::sync::MutexGuard<'_, Option<Py<PyAny>>> {
+        self.sink.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -113,15 +120,6 @@ fn event_to_py<'py>(
             data.set_item("voice", voice)?;
             data.set_item("rtc_worker", rtc_worker)?;
             "backend_version"
-        }
-        VoiceEvent::Audio(packet) => {
-            data.set_item("ssrc", packet.ssrc)?;
-            data.set_item("user_id", packet.user_id.map(|id| id.0))?;
-            data.set_item("sequence", packet.sequence)?;
-            data.set_item("timestamp", packet.timestamp)?;
-            data.set_item("opus", PyBytes::new(py, &packet.opus))?;
-            data.set_item("e2ee_encrypted", packet.e2ee_encrypted)?;
-            "audio"
         }
         VoiceEvent::Reconnecting { code, reason } => {
             data.set_item("code", code)?;
@@ -260,13 +258,14 @@ impl PyVoiceConnection {
 
     /// |coro|
     ///
-    /// Waits for the next voice event.
+    /// Waits for the next event of the connection, for example because it was lost or restored.
+    /// This does not include audio, which is received by a sink: see :meth:`start_recording`.
     ///
     /// Returns
     /// --------
     /// tuple[:class:`VoiceEventKind`, dict[:class:`str`, Any]] | :data:`None`
     ///     The name and data of the event, or :data:`None` if the connection was closed.
-    fn recv<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+    fn next_event<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let events = self.events.clone().ok_or_else(|| {
             PyRuntimeError::new_err("events belong to the connection returned by connect()")
         })?;
@@ -280,6 +279,90 @@ impl PyVoiceConnection {
                 None => Ok(py.None()),
             })
         })
+    }
+
+    /// |coro|
+    ///
+    /// Starts receiving the audio of the other users in the channel.
+    ///
+    /// Recording continues if the client is moved to another channel. It ends with
+    /// :meth:`stop_recording`, or when the client leaves the channel.
+    ///
+    /// Parameters
+    /// -----------
+    /// sink: :class:`AudioSink`
+    ///     What to do with the audio.
+    ///
+    /// Raises
+    /// -------
+    /// ClientException
+    ///     The connection is already recording, or the sink is already used.
+    /// GatewayException
+    ///     The connection is closed, or the client is deafened and cannot receive audio.
+    /// TypeError
+    ///     ``sink`` is not an :class:`AudioSink`.
+    fn start_recording<'py>(
+        slf: &Bound<'py, Self>,
+        sink: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        static START: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+        START
+            .import(slf.py(), "rcrd.sinks", "_start")?
+            .call1((slf, sink))
+    }
+
+    /// |coro|
+    ///
+    /// Stops receiving audio, and waits until the sink has handled everything that was received.
+    ///
+    /// Raises
+    /// -------
+    /// ClientException
+    ///     The connection is not recording.
+    ///
+    /// Returns
+    /// --------
+    /// :class:`AudioSink`
+    ///     The sink that was passed to :meth:`start_recording`.
+    fn stop_recording<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        static STOP: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+        STOP.import(slf.py(), "rcrd.sinks", "_stop")?.call1((slf,))
+    }
+
+    /// :class:`AudioSink` | :data:`None`: The sink that receives the audio, or :data:`None` if the
+    /// connection is not recording.
+    #[getter]
+    fn sink(&self, py: Python<'_>) -> Option<Py<PyAny>> {
+        self.sink_slot().as_ref().map(|sink| sink.clone_ref(py))
+    }
+
+    fn _set_sink(&self, sink: Option<Py<PyAny>>) {
+        let previous = std::mem::replace(&mut *self.sink_slot(), sink);
+        // Dropping it can run code of the user.
+        drop(previous);
+    }
+
+    fn _receive(&self, decode: bool) -> PyResult<PyVoiceReceiver> {
+        let receiver = self.connection.start_receiving(decode)?;
+        Ok(PyVoiceReceiver(Arc::new(Mutex::new(receiver))))
+    }
+
+    fn _stop_receiving(&self) {
+        self.connection.stop_receiving();
+    }
+
+    fn _fetch_user<'py>(&self, py: Python<'py>, user_id: Snowflake) -> PyResult<Bound<'py, PyAny>> {
+        let connection = self.connection.clone();
+        spawn(
+            py,
+            Box::pin(async move {
+                let user = connection.fetch_user(user_id).await?;
+                Python::attach(|py| match user {
+                    Ok(member) => Ok(member.to_py(py)?.unbind()),
+                    Err(user) => Ok(user.to_py(py)?.unbind()),
+                })
+            }),
+        )
     }
 
     /// |coro|
@@ -391,8 +474,12 @@ impl VoiceBackend for PyNative {
         self.connection.is_closed()
     }
 
-    fn server_changed(&self, info: &VoiceConnectionInfo) {
-        self.connection.server_changed(info);
+    fn server_updated(&self, update: &VoiceServerUpdate, info: &VoiceConnectionInfo) {
+        self.connection.server_updated(update, info);
+    }
+
+    fn state_updated(&self, state: &VoiceState, info: &VoiceConnectionInfo) {
+        self.connection.state_updated(state, info);
     }
 
     fn disconnect(&self) -> BoxFuture<'static, ()> {
@@ -400,11 +487,16 @@ impl VoiceBackend for PyNative {
     }
 }
 
+enum ProtocolUpdate {
+    State(Box<VoiceState>),
+    Server(VoiceServerUpdate),
+}
+
 /// A :class:`VoiceProtocol`.
 struct PyProtocol {
     object: Arc<Py<PyAny>>,
     locals: TaskLocals,
-    updates: mpsc::UnboundedSender<VoiceConnectionInfo>,
+    updates: mpsc::UnboundedSender<(ProtocolUpdate, VoiceConnectionInfo)>,
     is_closed: Arc<AtomicBool>,
 }
 
@@ -419,11 +511,28 @@ impl PyProtocol {
         pyo3_async_runtimes::tokio::get_runtime().spawn(pyo3_async_runtimes::tokio::scope(
             locals.clone(),
             async move {
-                while let Some(info) = received.recv().await {
+                while let Some((update, info)) = received.recv().await {
                     if closed.load(Ordering::Acquire) {
                         break;
                     }
-                    call_protocol(&target, "update", Some(info)).await;
+                    let result = call_python(
+                        &target,
+                        match update {
+                            ProtocolUpdate::State(_) => "on_voice_state_update",
+                            ProtocolUpdate::Server(_) => "on_voice_server_update",
+                        },
+                        |py| {
+                            set_protocol_info(py, &target, info)?;
+                            let update = match update {
+                                ProtocolUpdate::State(state) => state.to_py(py)?,
+                                ProtocolUpdate::Server(server) => server.to_py(py)?,
+                            };
+                            PyTuple::new(py, [update])
+                        },
+                        |_| Ok(()),
+                    )
+                    .await;
+                    report(&target, result);
                 }
             },
         ));
@@ -437,24 +546,28 @@ impl PyProtocol {
 }
 
 // The client cannot raise these exceptions anywhere, like the ones of caches.
-async fn call_protocol(object: &Py<PyAny>, method: &str, info: Option<VoiceConnectionInfo>) {
-    if let Err(error) = try_call_protocol(object, method, info).await {
+fn report(object: &Py<PyAny>, result: PyResult<Option<()>>) {
+    if let Err(error) = result {
         Python::attach(|py| error.write_unraisable(py, Some(object.bind(py))));
     }
 }
 
-async fn try_call_protocol(
+/// Changes the `info` attribute, and returns it.
+fn set_protocol_info<'py>(
+    py: Python<'py>,
     object: &Py<PyAny>,
-    method: &str,
-    info: Option<VoiceConnectionInfo>,
-) -> PyResult<()> {
+    info: VoiceConnectionInfo,
+) -> PyResult<Bound<'py, PyVoiceConnectionInfo>> {
+    let info = Bound::new(py, PyVoiceConnectionInfo(info))?;
+    object.bind(py).call_method1("_set_info", (&info,))?;
+    Ok(info)
+}
+
+async fn connect_protocol(object: &Py<PyAny>, info: VoiceConnectionInfo) -> PyResult<()> {
     call_python(
         object,
-        method,
-        |py| match info {
-            Some(info) => PyTuple::new(py, [Bound::new(py, PyVoiceConnectionInfo(info))?]),
-            None => Ok(PyTuple::empty(py)),
-        },
+        "connect",
+        |py| PyTuple::new(py, [set_protocol_info(py, object, info)?]),
         |_| Ok(()),
     )
     .await?;
@@ -466,12 +579,14 @@ impl VoiceBackend for PyProtocol {
         self.is_closed.load(Ordering::Acquire)
     }
 
-    fn server_changed(&self, info: &VoiceConnectionInfo) {
-        let _ = self.updates.send(info.clone());
+    fn server_updated(&self, update: &VoiceServerUpdate, info: &VoiceConnectionInfo) {
+        let update = ProtocolUpdate::Server(update.clone());
+        let _ = self.updates.send((update, info.clone()));
     }
 
-    fn channel_changed(&self, info: &VoiceConnectionInfo) {
-        let _ = self.updates.send(info.clone());
+    fn state_updated(&self, state: &VoiceState, info: &VoiceConnectionInfo) {
+        let update = ProtocolUpdate::State(Box::new(state.clone()));
+        let _ = self.updates.send((update, info.clone()));
     }
 
     fn disconnect(&self) -> BoxFuture<'static, ()> {
@@ -481,7 +596,14 @@ impl VoiceBackend for PyProtocol {
         let object = self.object.clone();
         let task = pyo3_async_runtimes::tokio::get_runtime().spawn(
             pyo3_async_runtimes::tokio::scope(self.locals.clone(), async move {
-                call_protocol(&object, "disconnect", None).await;
+                let result = call_python(
+                    &object,
+                    "disconnect",
+                    |py| Ok(PyTuple::empty(py)),
+                    |_| Ok(()),
+                )
+                .await;
+                report(&object, result);
             }),
         );
         Box::pin(async move {
@@ -544,6 +666,7 @@ pub(super) fn connect_voice<'py>(
                         |info| async move {
                             let (connection, events) =
                                 VoiceConnection::connect(info, options).await?;
+                            connection.set_deafened(self_deaf);
                             let connection = connection.with_client(&weak);
                             let result = Python::attach(|py| {
                                 let base = PyVoiceConnection::new(connection.clone(), Some(events));
@@ -590,7 +713,7 @@ pub(super) fn connect_voice<'py>(
                     self_mute,
                     self_deaf,
                     |info| async move {
-                        try_call_protocol(&object, "connect", Some(info)).await?;
+                        connect_protocol(&object, info).await?;
                         PyResult::Ok(Arc::new(PyProtocol::new(object, locals)))
                     },
                 )
@@ -668,10 +791,10 @@ macro_rules! connect_stub {
         concat!(
             "    @overload\n    async def ",
             $name,
-            "(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection: ...\n",
+            "(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, e2ee: bool = True) -> VoiceConnection: ...\n",
             "    @overload\n    async def ",
             $name,
-            "[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceT: ...\n",
+            "[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, e2ee: bool = True) -> VoiceT: ...\n",
         )
     };
 }
@@ -720,7 +843,15 @@ class VoiceConnection:
     async def stop_speaking(self) -> None: ...
     async def send_opus(self, frame: bytes) -> None: ...
     async def play(self, frames: Sequence[bytes]) -> None: ...
-    async def recv(self) -> tuple[VoiceEventKind, dict[str, Any]] | None: ...
+    async def next_event(self) -> tuple[VoiceEventKind, dict[str, Any]] | None: ...
+    async def start_recording(self, sink: AudioSink) -> None: ...
+    async def stop_recording(self) -> AudioSink: ...
+    @property
+    def sink(self) -> AudioSink | None: ...
+    def _set_sink(self, sink: AudioSink | None) -> None: ...
+    def _receive(self, decode: bool) -> _VoiceReceiver: ...
+    def _stop_receiving(self) -> None: ...
+    async def _fetch_user(self, user_id: SnowflakeLike) -> Member | User: ...
     async def leave(self) -> None: ...
     def disconnect(self) -> None: ...
     def request_backend_version(self) -> None: ...
@@ -730,5 +861,6 @@ class VoiceConnection:
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyVoiceConnection>()?;
     module.add_class::<PyVoiceConnectionInfo>()?;
+    super::voice_receive::register(module)?;
     module.add_function(wrap_pyfunction!(_leave_voice, module)?)
 }

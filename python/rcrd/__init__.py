@@ -78,12 +78,24 @@ from .protocols import (
     SnowflakeLike,
 )
 from .ratelimits import BaseRateLimiter, RateLimiter
+from .sinks import (
+    AudioSink,
+    FFmpegSink,
+    M4ASink,
+    MP3Sink,
+    MultiSink,
+    OggSink,
+    PCMSink,
+    RecordingSink,
+    WAVSink,
+)
 from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
 from .voice import VoiceProtocol
 
 __all__ = (
     "AnnouncementChannel",
     "AnnouncementThread",
+    "AudioSink",
     "BaseCache",
     "BaseRateLimiter",
     "Bundle",
@@ -103,6 +115,7 @@ __all__ = (
     "DirectoryChannel",
     "DiscordException",
     "EventListener",
+    "FFmpegSink",
     "Forbidden",
     "ForumChannel",
     "GatewayException",
@@ -114,6 +127,8 @@ __all__ = (
     "Hashable",
     "InteractionGuild",
     "InteractiveComponent",
+    "M4ASink",
+    "MP3Sink",
     "MediaChannel",
     "Mentionable",
     "MessageComponent",
@@ -122,13 +137,17 @@ __all__ = (
     "Messageable",
     "ModalComponent",
     "ModalComponentLike",
+    "MultiSink",
     "NotFound",
+    "OggSink",
+    "PCMSink",
     "Postable",
     "PrivateChannel",
     "PrivateThread",
     "PublicThread",
     "RateLimitExceeded",
     "RateLimiter",
+    "RecordingSink",
     "Refreshable",
     "RolePosition",
     "Snowflake",
@@ -140,6 +159,7 @@ __all__ = (
     "VoiceChannel",
     "VoiceChannelRef",
     "VoiceProtocol",
+    "WAVSink",
     "__version__",
     "after_invoke",
     "before_invoke",

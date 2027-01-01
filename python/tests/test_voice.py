@@ -3,6 +3,7 @@ import gc
 import sys
 import unittest
 import weakref
+from typing import Any
 
 import rcrd
 from fake_discord import FakeDiscord, until
@@ -17,9 +18,13 @@ class Player(rcrd.VoiceProtocol):
     async def connect(self, info):
         self.calls.append(("connect", info.channel_id, info.token))
 
-    async def update(self, info):
+    async def on_voice_state_update(self, state):
         await asyncio.sleep(0)
-        self.calls.append(("update", info.channel_id, info.token))
+        self.calls.append(("state", state.channel_id, state.self_mute))
+
+    async def on_voice_server_update(self, server):
+        await asyncio.sleep(0)
+        self.calls.append(("server", server.token, self.info.channel_id))
 
     async def disconnect(self):
         await asyncio.sleep(0)
@@ -90,13 +95,16 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_updates_are_received_in_order(self):
         player = await self.channel.connect(cls=Player)
+        self.assertEqual(player.info.token, "token")
         self.discord.send_state("43")
-        self.discord.send_state("43")  # Nothing changed, for example after muting.
+        self.discord.send_state("43", self_mute=True)
         self.discord.send_server("new")
-        await until(lambda: len(player.calls) == 3)
+        await until(lambda: len(player.calls) == 4)
         self.assertEqual(
-            player.calls[1:], [("update", 43, "token"), ("update", 43, "new")]
+            player.calls[1:],
+            [("state", 43, False), ("state", 43, True), ("server", "new", 43)],
         )
+        self.assertEqual((player.info.channel_id, player.info.token), (43, "new"))
 
         # Somebody disconnects the client.
         self.discord.send_state(None)
@@ -106,6 +114,32 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         other = await self.channel.connect(cls=Player)
         await player.leave()
         self.assertIs(self.guild.voice_connection(), other)
+
+    async def test_updates_connect_again_by_default(self):
+        class Simple(rcrd.VoiceProtocol):
+            calls: list[Any] = []
+
+            async def connect(self, info):
+                self.calls.append((info.channel_id, info.token, info.session_id))
+
+            async def disconnect(self): ...
+
+        await self.channel.connect(cls=Simple)
+        self.discord.send_state("42", self_mute=True)
+        self.discord.send_state("43")
+        self.discord.send_server("gone", endpoint=False)
+        self.discord.send_server("new")
+        self.discord.send_state("43", "other")
+        await until(lambda: len(Simple.calls) == 4)
+        self.assertEqual(
+            Simple.calls,
+            [
+                (42, "token", "session"),
+                (43, "token", "session"),
+                (43, "new", "session"),
+                (43, "new", "other"),
+            ],
+        )
 
     async def test_changes_while_connecting_are_not_lost(self):
         discord = self.discord
@@ -118,7 +152,7 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
 
         player = await self.channel.connect(cls=Slow)
         await until(lambda: len(player.calls) == 2)
-        self.assertEqual(player.calls[1], ("update", 42, "newer"))
+        self.assertEqual(player.calls[1], ("server", "newer", 42))
 
     async def test_joining_again_replaces_the_connection(self):
         first = await self.channel.connect(cls=Player)

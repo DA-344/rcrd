@@ -21,6 +21,7 @@ from .channels import DMChannel, PublicThread, StageChannel, Thread, VoiceChanne
 from .enums import *
 from .protocols import SnowflakeLike as SnowflakeLike
 from .ratelimits import RateLimiter
+from .sinks import AudioSink
 from .typed_dicts import ChannelPosition, InteractionGuild, RolePosition
 from .voice import VoiceProtocol
 
@@ -40,8 +41,8 @@ UNSET: Final[Unset]
 In the methods that edit something, :data:`None` is different: it removes the value. Pass this constant to
 leave a parameter out depending on a condition. It is false, like :data:`None`."""
 
-type VoiceEventKind = Literal["ready", "speaking", "clients_connect", "client_disconnect", "client_flags", "backend_version", "audio", "reconnecting", "resumed", "disconnected"]
-"""The name of a voice event."""
+type VoiceEventKind = Literal["ready", "speaking", "clients_connect", "client_disconnect", "client_flags", "backend_version", "reconnecting", "resumed", "disconnected"]
+"""The name of an event of a voice connection."""
 
 class DiscordException(Exception):
     """The base exception of the library."""
@@ -3451,7 +3452,7 @@ class Channel:
             Removing the user failed.
         """
     @overload
-    async def _connect_voice(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
+    async def _connect_voice(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, e2ee: bool = True) -> VoiceConnection:
         """|coro|
 
         Connects to the voice channel.
@@ -3463,9 +3464,7 @@ class Channel:
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
-            Whether to join with the client deafened.
-        receive_audio: :class:`bool`
-            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+            Whether to join with the client deafened. It cannot record audio then.
         e2ee: :class:`bool`
             Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 
@@ -3484,7 +3483,7 @@ class Channel:
             The established voice connection, which is an instance of ``cls``.
         """
     @overload
-    async def _connect_voice[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceT:
+    async def _connect_voice[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, e2ee: bool = True) -> VoiceT:
         """|coro|
 
         Connects to the voice channel.
@@ -3496,9 +3495,7 @@ class Channel:
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
-            Whether to join with the client deafened.
-        receive_audio: :class:`bool`
-            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+            Whether to join with the client deafened. It cannot record audio then.
         e2ee: :class:`bool`
             Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 
@@ -17250,7 +17247,7 @@ class VoiceChannelRef:
             The created object.
         """
     @overload
-    async def connect(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceConnection:
+    async def connect(self, *, cls: None = None, self_mute: bool = False, self_deaf: bool = False, e2ee: bool = True) -> VoiceConnection:
         """|coro|
 
         Connects to the voice channel.
@@ -17262,9 +17259,7 @@ class VoiceChannelRef:
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
-            Whether to join with the client deafened.
-        receive_audio: :class:`bool`
-            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+            Whether to join with the client deafened. It cannot record audio then.
         e2ee: :class:`bool`
             Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 
@@ -17283,7 +17278,7 @@ class VoiceChannelRef:
             The established voice connection, which is an instance of ``cls``.
         """
     @overload
-    async def connect[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, receive_audio: bool = False, e2ee: bool = True) -> VoiceT:
+    async def connect[VoiceT: VoiceConnection | VoiceProtocol](self, *, cls: type[VoiceT], self_mute: bool = False, self_deaf: bool = False, e2ee: bool = True) -> VoiceT:
         """|coro|
 
         Connects to the voice channel.
@@ -17295,9 +17290,7 @@ class VoiceChannelRef:
         self_mute: :class:`bool`
             Whether to join with the client muted.
         self_deaf: :class:`bool`
-            Whether to join with the client deafened.
-        receive_audio: :class:`bool`
-            Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+            Whether to join with the client deafened. It cannot record audio then.
         e2ee: :class:`bool`
             Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
 
@@ -18203,6 +18196,87 @@ class WelcomeScreenChannel:
         :class:`WelcomeScreenChannel`
             The created object.
         """
+
+class AudioFrame:
+    """A short piece of audio that was received from a user, which is usually 20 milliseconds long."""
+    def __init__(self, user_id: SnowflakeLike, opus: bytes, *, pcm: bytes | None = None, time: float = 0.0, ssrc: int = 0, sequence: int = 0, timestamp: int = 0) -> None:
+        """Creates a frame. This is only needed to test sinks, because frames are normally received.
+
+        Parameters
+        -----------
+        user_id: :class:`int`
+            The ID of the user who is speaking.
+        opus: :class:`bytes`
+            The Opus frame.
+        pcm: :class:`bytes` | :data:`None`
+            The decoded audio.
+        time: :class:`float`
+            When the frame starts, in seconds since the recording started.
+        ssrc: :class:`int`
+            The SSRC of the user.
+        sequence: :class:`int`
+            The sequence number of the packet.
+        timestamp: :class:`int`
+            The RTP timestamp of the packet.
+
+        Raises
+        -------
+        ValueError
+            The time is not valid.
+        """
+    @property
+    def user_id(self) -> int:
+        """:class:`int`: The ID of the user who is speaking."""
+    @property
+    def time(self) -> float:
+        """:class:`float`: When the frame starts, in seconds since the recording started. This is
+        comparable between users.
+        """
+    @property
+    def duration(self) -> float:
+        """:class:`float`: The duration of the frame in seconds."""
+    @property
+    def opus(self) -> bytes:
+        """:class:`bytes`: The decrypted Opus frame."""
+    @property
+    def pcm(self) -> bytes:
+        """:class:`bytes`: The decoded audio: signed 16-bit little-endian samples, with a sample rate of
+        48 kHz and two channels.
+
+        :exc:`ValueError` is raised if :attr:`AudioSink.decode` is :data:`False`.
+        """
+    @property
+    def ssrc(self) -> int:
+        """:class:`int`: The SSRC of the user, which identifies their audio in the voice connection."""
+    @property
+    def sequence(self) -> int:
+        """:class:`int`: The sequence number of the packet. It starts again at 0 after 65535."""
+    @property
+    def timestamp(self) -> int:
+        """:class:`int`: The RTP timestamp of the packet. :attr:`time` is usually easier to use, because
+        each user has another start.
+        """
+
+class _VoiceReceiver:
+    """The audio received by a voice connection. Receiving stops when this is deleted."""
+    async def next_events(self) -> list[tuple[str, tuple[Any, ...]]]:
+        """Returns the names and arguments of the next events, or nothing if receiving has stopped."""
+
+class _Recording:
+    """The storage of a recording sink."""
+    def __init__(self) -> None: ...
+    def push(self, frame: AudioFrame) -> None:
+        """Adds a frame."""
+    def resume(self) -> None:
+        """Continues after the existing audio."""
+    def clear(self) -> None:
+        """Removes the audio."""
+    def users(self) -> list[int]:
+        """Returns the IDs of the users."""
+    def read(self, user_id: SnowflakeLike | None, keep_silence: bool) -> Iterator[bytes] | None:
+        """Returns an iterator over the decoded audio, or nothing if there is none."""
+    def to_ogg(self, user_id: SnowflakeLike | None, keep_silence: bool) -> bytes | None:
+        """Returns an Ogg Opus file, or nothing if there is no audio."""
 
 class Http:
     """Represents the HTTP client that makes requests to Discord.
@@ -19869,8 +19943,9 @@ class VoiceConnectionInfo:
 class VoiceConnection:
     """Represents a connection to a voice channel.
 
-    End-to-end encryption is handled automatically. Audio is sent and received as Opus frames with a sample rate of 48 kHz, two channels and a
-    duration of 20 milliseconds.
+    End-to-end encryption is handled automatically. Audio is sent as Opus frames with a sample rate of
+    48 kHz, two channels and a duration of 20 milliseconds. Use :meth:`start_recording` to receive the
+    audio of other users.
 
     A subclass can be passed to ``connect()``, to add methods and attributes. It is created with the
     established connection as its only argument.
@@ -19961,16 +20036,63 @@ class VoiceConnection:
         GatewayException
             Sending the audio failed.
         """
-    async def recv(self) -> tuple[VoiceEventKind, dict[str, Any]] | None:
+    async def next_event(self) -> tuple[VoiceEventKind, dict[str, Any]] | None:
         """|coro|
 
-        Waits for the next voice event.
+        Waits for the next event of the connection, for example because it was lost or restored.
+        This does not include audio, which is received by a sink: see :meth:`start_recording`.
 
         Returns
         --------
         tuple[:class:`VoiceEventKind`, dict[:class:`str`, Any]] | :data:`None`
             The name and data of the event, or :data:`None` if the connection was closed.
         """
+    async def start_recording(self, sink: AudioSink) -> None:
+        """|coro|
+
+        Starts receiving the audio of the other users in the channel.
+
+        Recording continues if the client is moved to another channel. It ends with
+        :meth:`stop_recording`, or when the client leaves the channel.
+
+        Parameters
+        -----------
+        sink: :class:`AudioSink`
+            What to do with the audio.
+
+        Raises
+        -------
+        ClientException
+            The connection is already recording, or the sink is already used.
+        GatewayException
+            The connection is closed, or the client is deafened and cannot receive audio.
+        TypeError
+            ``sink`` is not an :class:`AudioSink`.
+        """
+    async def stop_recording(self) -> AudioSink:
+        """|coro|
+
+        Stops receiving audio, and waits until the sink has handled everything that was received.
+
+        Raises
+        -------
+        ClientException
+            The connection is not recording.
+
+        Returns
+        --------
+        :class:`AudioSink`
+            The sink that was passed to :meth:`start_recording`.
+        """
+    @property
+    def sink(self) -> AudioSink | None:
+        """:class:`AudioSink` | :data:`None`: The sink that receives the audio, or :data:`None` if the
+        connection is not recording.
+        """
+    def _set_sink(self, sink: AudioSink | None) -> None: ...
+    def _receive(self, decode: bool) -> _VoiceReceiver: ...
+    def _stop_receiving(self) -> None: ...
+    async def _fetch_user(self, user_id: SnowflakeLike) -> Member | User: ...
     async def leave(self) -> None:
         """|coro|
 

@@ -55,6 +55,7 @@ INTERNAL = {
     "ModuleSource",
     "Prefix",
     "_Field",
+    "_ListenerDecorator",
     "_MaybeAwaitable",
     "_Resolved",
 }

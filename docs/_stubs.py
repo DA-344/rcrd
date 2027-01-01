@@ -34,7 +34,7 @@ class _StubLoader(SourceFileLoader):
                 node
                 for node in tree.body
                 if isinstance(node, ast.ImportFrom)
-                and node.module in ("channels", "protocols")
+                and node.module in ("channels", "protocols", "sinks")
             ]
             tree.body = [node for node in tree.body if node not in late] + late
             # The stubs only have its type, but it is the default of many parameters.

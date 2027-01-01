@@ -5,6 +5,8 @@ use std::any::Any;
 use futures_util::future::BoxFuture;
 
 use super::{VoiceConnection, VoiceConnectionInfo};
+use crate::internal::gateway::VoiceServerUpdate;
+use crate::internal::models::VoiceState;
 
 /// A connection that a client keeps while it is in a voice channel.
 ///
@@ -24,11 +26,18 @@ pub trait VoiceBackend: Any + Send + Sync {
         false
     }
 
-    /// Called when Discord moves the connection to another voice server.
-    fn server_changed(&self, info: &VoiceConnectionInfo);
+    /// Called for every voice server update that is received after connecting. `info` is the
+    /// current state of the connection, which includes the update.
+    ///
+    /// The update has no endpoint if the voice server is not available anymore. Another update
+    /// follows when there is a new one.
+    fn server_updated(&self, update: &VoiceServerUpdate, info: &VoiceConnectionInfo);
 
-    /// Called when the client is moved to another channel, or gets another voice session.
-    fn channel_changed(&self, _info: &VoiceConnectionInfo) {}
+    /// Called for every voice state of the client that is received after connecting, for example
+    /// because it was moved to another channel or muted. `info` is the current state of the
+    /// connection, which includes the update. [`Self::disconnect`] is called instead when the
+    /// client leaves.
+    fn state_updated(&self, _state: &VoiceState, _info: &VoiceConnectionInfo) {}
 
     /// Closes the connection, because the client left the voice channel. This has to start
     /// immediately. The future completes when the connection is closed.
@@ -44,8 +53,15 @@ impl VoiceBackend for VoiceConnection {
         self.is_closed()
     }
 
-    fn server_changed(&self, info: &VoiceConnectionInfo) {
-        let _ = self.update_server(info.token.clone(), info.endpoint.clone());
+    fn server_updated(&self, update: &VoiceServerUpdate, _info: &VoiceConnectionInfo) {
+        if let Some(endpoint) = &update.endpoint {
+            let _ = self.update_server(update.token.clone(), endpoint.clone());
+        }
+    }
+
+    fn state_updated(&self, state: &VoiceState, _info: &VoiceConnectionInfo) {
+        self.set_deafened(state.deaf || state.self_deaf);
+        let _ = self.update_state(state.channel_id, state.session_id.clone());
     }
 
     fn disconnect(&self) -> BoxFuture<'static, ()> {

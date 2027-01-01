@@ -39,6 +39,9 @@ class Socket:
         )
         self.writer.write(b"\x81" + size + text)
 
+    def close(self, code):
+        self.writer.write(b"\x88\x02" + struct.pack(">H", code))
+
     async def receive(self):
         """Returns the next JSON message, or None if the connection was closed."""
         while True:
@@ -58,10 +61,16 @@ class Socket:
 
 
 class IpDiscovery(asyncio.DatagramProtocol):
+    address: Any = None
+    packets = 0
+
     def connection_made(self, transport):
         self.transport = transport
 
     def datagram_received(self, data, addr):
+        self.address = addr
+        if data[0] == 0x80:
+            self.packets += 1
         if data[:2] == b"\x00\x01":
             address = addr[0].encode().ljust(64, b"\0")
             reply = b"\x00\x02" + data[2:8] + address + struct.pack(">H", addr[1])
@@ -71,20 +80,25 @@ class IpDiscovery(asyncio.DatagramProtocol):
 class FakeDiscord:
     """Answers the requests of a client, and lets it join voice channels.
 
-    ``voice_updates`` has the channel ID of every voice state that the client sent.
+    ``voice_updates`` has the channel ID of every voice state that the client sent, and
+    ``voice_socket`` is the last connection to the voice server.
     """
 
     def __init__(self):
         self.voice_updates = []
         self.sequence = 0
         self.gateway: Any = None
+        self.voice_socket: Any = None
         self.tasks = set()
         self.writers = []
 
     async def __aenter__(self):
         self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
         self.voice = await asyncio.start_server(self.handle_voice, "127.0.0.1", 0)
-        self.udp, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+        (
+            self.udp,
+            self.audio,
+        ) = await asyncio.get_running_loop().create_datagram_endpoint(
             IpDiscovery, local_addr=("127.0.0.1", 0)
         )
         self.address = f"127.0.0.1:{self.server.sockets[0].getsockname()[1]}"
@@ -127,6 +141,8 @@ class FakeDiscord:
                 "shards": 1,
                 "session_start_limit": limit,
             }
+        elif "/members/" in path:
+            result = {"user": USER, "roles": [], "deaf": False, "mute": False}
         body = json.dumps(result).encode()
         writer.write(
             f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
@@ -139,7 +155,7 @@ class FakeDiscord:
         self.sequence += 1
         self.gateway.send(0, data, s=self.sequence, t=name)
 
-    def send_state(self, channel_id, session_id="session"):
+    def send_state(self, channel_id, session_id="session", **changes):
         state = {
             "guild_id": "30",
             "channel_id": channel_id,
@@ -152,6 +168,7 @@ class FakeDiscord:
             "self_video": False,
             "suppress": False,
             "request_to_speak_timestamp": None,
+            **changes,
         }
         self.dispatch("VOICE_STATE_UPDATE", state)
 
@@ -159,9 +176,13 @@ class FakeDiscord:
         server = {
             "guild_id": "30",
             "token": token,
-            "endpoint": endpoint or self.endpoint,
+            "endpoint": self.endpoint if endpoint is None else endpoint or None,
         }
         self.dispatch("VOICE_SERVER_UPDATE", server)
+
+    def send_audio(self, packet):
+        """Sends a packet to the last client that used the voice server."""
+        self.udp.sendto(packet, self.audio.address)
 
     async def run_gateway(self, socket):
         self.gateway = socket
@@ -189,6 +210,7 @@ class FakeDiscord:
     async def handle_voice(self, reader, writer):
         _, headers = await self.read_request(reader, writer)
         socket = await Socket.accept(reader, writer, headers)
+        self.voice_socket = socket
         socket.send(8, {"heartbeat_interval": 60000, "v": 8})
         mode = "aead_xchacha20_poly1305_rtpsize"
         while (message := await socket.receive()) is not None:

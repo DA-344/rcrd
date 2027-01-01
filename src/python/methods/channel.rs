@@ -37,9 +37,7 @@ impl PyChannel {
     /// self_mute: :class:`bool`
     ///     Whether to join with the client muted.
     /// self_deaf: :class:`bool`
-    ///     Whether to join with the client deafened.
-    /// receive_audio: :class:`bool`
-    ///     Whether to receive the audio of other users. A :class:`VoiceProtocol` does not use this.
+    ///     Whether to join with the client deafened. It cannot record audio then.
     /// e2ee: :class:`bool`
     ///     Whether to use end-to-end encryption. A :class:`VoiceProtocol` does not use this.
     ///
@@ -57,13 +55,12 @@ impl PyChannel {
     /// :class:`VoiceConnection` | :class:`VoiceProtocol`
     ///     The established voice connection, which is an instance of ``cls``.
     #[cfg(feature = "voice")]
-    #[pyo3(name = "_connect_voice", signature = (*, cls = None, self_mute = false, self_deaf = false, receive_audio = false, e2ee = true))]
+    #[pyo3(name = "_connect_voice", signature = (*, cls = None, self_mute = false, self_deaf = false, e2ee = true))]
     fn py_connect_voice<'py>(
         slf: &Bound<'py, Self>,
         cls: Option<Bound<'py, PyType>>,
         self_mute: bool,
         self_deaf: bool,
-        receive_audio: bool,
         e2ee: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         use crate::internal::models::VoiceChannelRef;
@@ -83,7 +80,7 @@ impl PyChannel {
             .guild_id
             .ok_or(crate::internal::Error::MissingField("guild_id"))?;
         let target = VoiceChannelRef::new(guild_id, channel.id).with_client(channel.http()?);
-        let options = voice_options(receive_audio, e2ee);
+        let options = voice_options(e2ee);
         connect_voice(slf.as_any(), target, cls, self_mute, self_deaf, options)
     }
 

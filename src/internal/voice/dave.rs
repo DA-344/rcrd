@@ -40,7 +40,8 @@ pub trait DaveSession: Send + 'static {
     /// Returns the highest supported version of the protocol.
     fn max_protocol_version(&self) -> u16;
 
-    /// Prepares the session for a user and channel. This is called before identifying.
+    /// Prepares the session for a user and channel. This is called before identifying, which also
+    /// happens when the connection moves to another voice server.
     fn init(&mut self, _user_id: Snowflake, _channel_id: Option<Snowflake>) {}
 
     /// Handles the protocol version chosen by the server. A value of 0 means end-to-end encryption
