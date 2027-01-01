@@ -9,9 +9,6 @@ Unreleased
 Added
 ~~~~~
 
-- ``connect()`` has a ``cls`` parameter for the class of the voice connection. It is a subclass of
-  ``VoiceConnection``, or of the new ``VoiceProtocol`` to connect with something else, such as Lavalink.
-- ``voice_connection()`` for interactions, messages and contexts, and ``Client.voice_connections``.
 - ``VoiceConnection.start_recording`` and ``stop_recording`` receive the audio of other users with a sink. The
   audio is sorted, decrypted and decoded.
 
@@ -24,13 +21,9 @@ Added
 Changed
 ~~~~~~~
 
-- The attributes of objects are only converted to Python once, and released together with the object. Before,
-  every access created a new object, so ``message.author`` was copied each time. Lists are still new, because
-  they can be changed.
-- ``voice_connection()`` returns the same object as ``connect()``, which can also receive events. It returns
-  :data:`None` if the connection has ended.
+- ``VoiceProtocol.update`` is now split into ``on_voice_server_update`` and ``on_voice_state_update``, which
+  receive the events separately. The current values of both are in ``VoiceProtocol.info``.
 - ``VoiceConnection.recv`` is now ``next_event``. It only returns the events of the connection, and not audio.
-- ``Client.close`` leaves the voice channels. The client also leaves a channel if connecting to it fails.
 
 Deprecated
 ~~~~~~~~~~
@@ -47,6 +40,26 @@ Fixed
 
 Security
 ~~~~~~~~
+
+0.2.0 (2026-12-27)
+------------------
+
+Added
+~~~~~
+
+- ``connect()`` has a ``cls`` parameter for the class of the voice connection. It is a subclass of
+  ``VoiceConnection``, or of the new ``VoiceProtocol`` to connect with something else, such as Lavalink.
+- ``voice_connection()`` for interactions, messages and contexts, and ``Client.voice_connections``.
+
+Changed
+~~~~~~~
+
+- The attributes of objects are only converted to Python once, and released together with the object. Before,
+  every access created a new object, so ``message.author`` was copied each time. Lists are still new, because
+  they can be changed.
+- ``voice_connection()`` returns the same object as ``connect()``, which can also receive events. It returns
+  :data:`None` if the connection has ended.
+- ``Client.close`` leaves the voice channels. The client also leaves a channel if connecting to it fails.
 
 0.1.1 (2026-12-24)
 ------------------
